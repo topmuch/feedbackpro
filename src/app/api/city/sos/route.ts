@@ -10,16 +10,19 @@
 //        Body : { plateId?, qrToken?, photoDataUrl?, audioDataUrl?,
 //                  gpsLat?, gpsLng?, citizenPhone? }
 //        Crée un CityIncident (type="emergency", category="sécurité",
-//          description="SOS silencieux déclenché", assignedTo="Police").
-//        Stocke photo/audio/GPS dans la description (préfixes
-//          SOS_PHOTO: / SOS_AUDIO: / SOS_GPS:) car le modèle
-//          CityIncident n'a pas de champs dédiés pour ces médias.
+//          description="SOS silencieux déclenché", assignedTo="Police",
+//          status="assigned").
+//        Persiste la photo dans photoUrl, l'audio dans audioUrl,
+//          le GPS en description, le citoyen dans citizenPhone.
+//        Déclenche dispatchNotification('city_sos_silent', ...) en
+//          fire-and-forget (ne bloque jamais la réponse citoyen).
 //        Retourne 201 { ok: true, data: { sos: { id, incidentId } } }
 // ============================================================
 
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { dispatchNotification } from '@/lib/notification-engine'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -74,6 +77,16 @@ export async function POST(req: NextRequest) {
 
   // --- plateId (optionnel) ---
   let plateId: string | null = null
+
+  /** Plaque résolue (depuis plateId ou qrToken) — garde mairieId + label
+   *  pour le tenant scoping et le dispatch de notification. */
+  let resolvedPlate: {
+    id: string
+    plateNumber: string
+    label: string
+    mairieId: string | null
+  } | null = null
+
   if (b.plateId !== undefined && b.plateId !== null) {
     if (typeof b.plateId !== 'string' || b.plateId.trim().length === 0) {
       return fail('plateId invalide', 400)
@@ -94,10 +107,11 @@ export async function POST(req: NextRequest) {
     if (!plateId) {
       const plate = await db.cityPlate.findUnique({
         where: { qrToken: token },
-        select: { id: true, plateNumber: true },
+        select: { id: true, plateNumber: true, label: true, mairieId: true },
       })
       if (plate) {
         plateId = plate.id
+        resolvedPlate = plate
         qrTokenResolved = token
         console.log(
           `[city-sos] Plaque ${plate.plateNumber} résolue via qrToken`,
@@ -109,6 +123,18 @@ export async function POST(req: NextRequest) {
       }
     } else {
       qrTokenResolved = token
+    }
+  }
+
+  // Si on a un plateId explicite mais qu'on n'a pas encore chargé la plaque
+  // (cas : plateId fourni sans qrToken), on résout maintenant mairieId + label.
+  if (plateId && !resolvedPlate) {
+    const plate = await db.cityPlate.findUnique({
+      where: { id: plateId },
+      select: { id: true, plateNumber: true, label: true, mairieId: true },
+    })
+    if (plate) {
+      resolvedPlate = plate
     }
   }
 
@@ -132,36 +158,36 @@ export async function POST(req: NextRequest) {
   }
 
   // --- photoDataUrl / audioDataUrl (optionnels, data URLs) ---
-  // On borne la longueur pour éviter un payload démesuré mais on
-  // accepte les data URLs JPEG/PNG/WebP typiques (< 500 KB base64 ≈ 700k chars).
+  // On borne la longueur pour éviter un payload démesuré (500 KB base64 max).
+  // Validation stricte du préfixe : photo → data:image/, audio → data:audio/.
   const photoDataUrl =
-    typeof b.photoDataUrl === 'string' && b.photoDataUrl.startsWith('data:')
-      ? b.photoDataUrl.slice(0, 500_000)
+    typeof b.photoDataUrl === 'string' &&
+    b.photoDataUrl.startsWith('data:image/') &&
+    b.photoDataUrl.length <= 500_000
+      ? b.photoDataUrl
       : null
 
   const audioDataUrl =
-    typeof b.audioDataUrl === 'string' && b.audioDataUrl.startsWith('data:')
-      ? b.audioDataUrl.slice(0, 500_000)
+    typeof b.audioDataUrl === 'string' &&
+    b.audioDataUrl.startsWith('data:audio/') &&
+    b.audioDataUrl.length <= 500_000
+      ? b.audioDataUrl
       : null
 
   // ---------------------------------------------------------------
-  // Construction de la description — on concatène les médias et le GPS
-  // avec des préfixes pour pouvoir les extraire côté dashboard si besoin.
-  // Le modèle CityIncident n'a pas de champ photo/audio dédié, donc on
-  // stocke tout dans description (champ texte libre).
+  // Construction de la description — on concatène UNIQUEMENT les
+  // métadonnées GPS et un marqueur de présence des médias.
+  // La photo et l'audio sont persistées dans les champs dédiés
+  // (photoUrl / audioUrl) du modèle CityIncident — plus de stockage
+  // du data URL dans la description (causait une perte d'information
+  // car on ne gardait que `SOS_PHOTO:<len>chars`).
   // ---------------------------------------------------------------
   const descParts: string[] = ['SOS silencieux déclenché']
 
-  if (citizenPhone) {
-    descParts.push(`citizen:${citizenPhone}`)
-  }
   if (gpsLat !== null && gpsLng !== null) {
     descParts.push(`SOS_GPS:${gpsLat.toFixed(6)},${gpsLng.toFixed(6)}`)
   }
   if (photoDataUrl) {
-    // On stocke un marqueur indiquant qu'une photo a été capturée.
-    // La photo elle-même (data URL) est trop volumineuse pour la stocker
-    // dans description ; on signale sa présence et on logge sa taille.
     descParts.push(`SOS_PHOTO:${photoDataUrl.length}chars`)
   }
   if (audioDataUrl) {
@@ -173,10 +199,13 @@ export async function POST(req: NextRequest) {
   // ---------------------------------------------------------------
   // Création de l'incident emergency → Police
   // status="assigned" car un SOS doit être pris en charge immédiatement.
+  // photoUrl / audioUrl / citizenPhone persistés dans les champs dédiés.
+  // mairieId hérité de la plaque résolue (tenant scoping).
   // ---------------------------------------------------------------
   const incident = await db.cityIncident.create({
     data: {
       plateId,
+      mairieId: resolvedPlate?.mairieId ?? null,
       qrToken: qrTokenResolved,
       type: 'emergency',
       category: 'sécurité',
@@ -185,6 +214,14 @@ export async function POST(req: NextRequest) {
       gpsLng,
       status: 'assigned',
       assignedTo: 'Police',
+      citizenPhone: citizenPhone ?? null,
+      photoUrl: photoDataUrl,
+      audioUrl: audioDataUrl,
+    },
+    include: {
+      plate: {
+        select: { id: true, plateNumber: true, label: true, district: true },
+      },
     },
   })
 
@@ -195,6 +232,20 @@ export async function POST(req: NextRequest) {
       (photoDataUrl ? ' | photo=oui' : '') +
       (audioDataUrl ? ' | audio=oui' : ''),
   )
+
+  // ---------------------------------------------------------------
+  // Notification au canal ville (silent SOS) — fire-and-forget.
+  // Le déclencheur 'city_sos_silent' est configurable depuis le centre
+  // de notifications (templates + canaux). On ne bloque jamais la
+  // réponse citoyen même si le dispatch échoue.
+  // ---------------------------------------------------------------
+  dispatchNotification('city_sos_silent', {
+    tenant: 'city',
+    incidentId: incident.id,
+    zone: incident.plate?.label,
+    citizenPhone: citizenPhone ?? undefined,
+    link: `/city-staff?incident=${incident.id}`,
+  }).catch(() => {})
 
   return ok(
     {

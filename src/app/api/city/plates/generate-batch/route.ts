@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import crypto from 'crypto'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -9,7 +10,12 @@ export const dynamic = 'force-dynamic'
 // POST /api/city/plates/generate-batch
 // Body: { count, prefix?, startNumber? }
 // Génère un lot de plaques QR avec tokens uniques (sans lieu assigné)
+// Mairie only — mairieId hérité de la session.
 export async function POST(req: NextRequest) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') {
     return fail('Body JSON invalide', 400)
@@ -35,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const created = []
+  const created: { id: string; plateNumber: string; qrToken: string; status: string }[] = []
   for (let i = 0; i < count; i++) {
     const num = nextNum + i
     const plateNumber = `${prefix}${String(num).padStart(4, '0')}`
@@ -47,6 +53,7 @@ export async function POST(req: NextRequest) {
         qrToken,
         label: 'Plaque non assignée',
         status: 'pending', // pending = générée mais pas encore posée
+        mairieId: ctx.mairieId,
       },
     })
     created.push({

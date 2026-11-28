@@ -24,6 +24,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -127,6 +128,10 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID manquant', 400)
 
@@ -151,9 +156,14 @@ export async function PATCH(
     priceGrid?: string | null
   }
 
-  const current = await db.cityArtisan.findUnique({ where: { id } })
+  // Scope par mairieId : la mairie ne peut modifier que ses propres commerces.
+  // Si le business n'appartient pas à cette mairie (mairieId null ou différent),
+  // on renvoie 404 pour ne pas divulguer l'existence de commerces tiers.
+  const current = await db.cityArtisan.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+  })
   if (!current) {
-    console.log(`[city-businesses] PATCH: business ${id} introuvable`)
+    console.log(`[city-businesses] PATCH: business ${id} introuvable pour cette mairie`)
     return fail('Business introuvable', 404)
   }
 
@@ -301,19 +311,25 @@ export async function PATCH(
 // DELETE — Delete business
 // ---------------------------------------------------------------
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID manquant', 400)
 
-  const existing = await db.cityArtisan.findUnique({
-    where: { id },
+  // Scope par mairieId — findFirst retourne null si le business n'existe
+  // pas ou n'appartient pas à cette mairie (404 uniforme).
+  const existing = await db.cityArtisan.findFirst({
+    where: { id, mairieId: ctx.mairieId },
     select: { id: true, name: true },
   })
 
   if (!existing) {
-    console.log(`[city-businesses] DELETE: business ${id} introuvable`)
+    console.log(`[city-businesses] DELETE: business ${id} introuvable pour cette mairie`)
     return fail('Business introuvable', 404)
   }
 

@@ -233,13 +233,13 @@ model Alerte {
 
 model Notification {
   id        String   @id @default(cuid())
-  userId    String
+  userId    String?                          // null = broadcast (bell global)
   type      String
   titre     String
   message   String
   lu        Boolean  @default(false)
   createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, lu])
   @@index([userId, createdAt])
@@ -877,10 +877,13 @@ model NotificationLog {
   cost        Float?
   // ReportId lié si applicable
   reportId    String?
+  // Projet/tenant : "airport" | "city" | "vip" | "classic" | "airline" | "platform"
+  tenantType  String?
   createdAt   DateTime @default(now())
 
   @@index([trigger, createdAt])
   @@index([canal, status])
+  @@index([tenantType])
 }
 
 // ============================================================
@@ -1806,6 +1809,7 @@ model ClientSession {
 
 model CityPlate {
   id              String   @id @default(cuid())
+  mairieId        String?                        // tenant: User.id de la mairie propriétaire
   plateNumber     String   @unique               // #0001, #0234, etc.
   qrToken         String   @unique               // token unique pour le QR code
   label           String                          // "Place de l'Indépendance", "Marché Sandaga"
@@ -1829,10 +1833,12 @@ model CityPlate {
   @@index([status])
   @@index([district])
   @@index([plateType])
+  @@index([mairieId])
 }
 
 model CityIncident {
   id              String   @id @default(cuid())
+  mairieId        String?
   plateId         String?
   plate           CityPlate? @relation(fields: [plateId], references: [id], onDelete: SetNull)
   qrToken         String?                         // token de la plaque scannée
@@ -1844,9 +1850,12 @@ model CityIncident {
   status          String   @default("pending")    // pending | assigned | in_progress | resolved
   assignedTo      String?                         // "Police", "ONAS", "Senelec", "Mairie"
   staffName       String?
+  citizenPhone    String?                         // téléphone du citoyen (indexé pour "Mes signalements")
   arrivedAt       DateTime?                       // SLA: scan arrivée agent
   beforePhoto     String?                         // SLA: photo avant intervention (data URL)
   afterPhoto      String?                         // SLA: photo après intervention (data URL)
+  photoUrl        String?                         // SOS: photo transmise par le citoyen (persistée)
+  audioUrl        String?                         // SOS: audio transmis par le citoyen (persisté)
   resolvedAt      DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -1854,10 +1863,13 @@ model CityIncident {
   @@index([status])
   @@index([type])
   @@index([plateId])
+  @@index([mairieId])
+  @@index([citizenPhone])
 }
 
 model CityArtisan {
   id              String   @id @default(cuid())
+  mairieId        String?
   name            String
   trade           String                          // "Plombier", "Électricien", "Menuisier"
   category        String   @default("artisan")    // artisan | commerce | restaurant | coiffure | mecanicien | telephonie | nettoyage
@@ -1890,10 +1902,12 @@ model CityArtisan {
   @@index([trade])
   @@index([category])
   @@index([status])
+  @@index([mairieId])
 }
 
 model CityReport {
   id              String   @id @default(cuid())
+  mairieId        String?
   type            String                          // daily | weekly | monthly
   period          String                          // "2026-11" or "2026-11-20"
   totalIncidents  Int      @default(0)
@@ -1907,6 +1921,7 @@ model CityReport {
   createdAt       DateTime @default(now())
 
   @@index([type, period])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -1915,6 +1930,7 @@ model CityReport {
 
 model CityTaxReport {
   id              String   @id @default(cuid())
+  mairieId        String?
   qrToken         String?                         // plaque scannée
   plateId         String?
   plate           CityPlate? @relation(fields: [plateId], references: [id], onDelete: SetNull)
@@ -1939,6 +1955,8 @@ model CityTaxReport {
 
   @@index([status])
   @@index([plateId])
+  @@index([mairieId])
+  @@index([citizenPhone])
 }
 
 model CityReward {
@@ -1967,6 +1985,7 @@ model CityReward {
 
 model CityAnnouncement {
   id              String   @id @default(cuid())
+  mairieId        String?
   title           String                            // titre court (badge)
   message         String                            // texte affiché à l'écran
   audioText       String?                           // texte à synthétiser vocalement (fallback = message)
@@ -1983,6 +2002,7 @@ model CityAnnouncement {
   @@index([status])
   @@index([priority])
   @@index([targetDistrict])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -1996,6 +2016,7 @@ model CityAnnouncement {
 
 model CityCitizen {
   id                String   @id @default(cuid())
+  mairieId          String?
   phone             String   @unique               // téléphone (format international)
   name              String?                          // nom optionnel
   points            Int      @default(0)            // points gamification
@@ -2006,6 +2027,7 @@ model CityCitizen {
   updatedAt         DateTime @updatedAt
 
   @@index([phone])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -2017,15 +2039,21 @@ model CityCitizen {
 
 model CitySchoolCheckin {
   id            String   @id @default(cuid())
+  mairieId      String?
   plateId       String?
   plate         CityPlate? @relation(fields: [plateId], references: [id], onDelete: SetNull)
   citizenPhone  String                           // téléphone du citoyen (enfant/parent)
+  parentPhone   String?                         // téléphone du parent à notifier
+  schoolName    String?                         // nom de l'école (dénormalisé pour le message)
   status        String                           // arrived | left | sos
+  parentNotified Boolean  @default(false)        // true = notification parent envoyée
+  notifiedAt    DateTime?
   createdAt     DateTime @default(now())
 
   @@index([citizenPhone])
   @@index([plateId])
   @@index([status])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -2037,6 +2065,7 @@ model CitySchoolCheckin {
 
 model CityAppointment {
   id            String   @id @default(cuid())
+  mairieId      String?
   reference     String   @unique               // ex: "RDV-1544DFF"
   name          String                          // nom + prénom du citoyen
   phone         String?                         // téléphone
@@ -2055,6 +2084,7 @@ model CityAppointment {
   @@index([status])
   @@index([reference])
   @@index([plateId])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -2067,6 +2097,7 @@ model CityAppointment {
 
 model CityQuartierAd {
   id          String   @id @default(cuid())
+  mairieId    String?
   type        String                          // vente | don | service
   title       String                          // titre court
   description String?
@@ -2088,6 +2119,7 @@ model CityQuartierAd {
   @@index([status])
   @@index([district])
   @@index([plateId])
+  @@index([mairieId])
 }
 
 // ============================================================
@@ -2098,6 +2130,7 @@ model CityQuartierAd {
 
 model CitySchool {
   id          String   @id @default(cuid())
+  mairieId    String?
   name        String
   type        String                          // creche | primaire | college | lycee | institut | formation | repetiteur
   levels      String?                         // "Maternelle à CM2", "6e à Terminale"...
@@ -2121,4 +2154,144 @@ model CitySchool {
   @@index([type])
   @@index([status])
   @@index([district])
+  @@index([mairieId])
+}
+
+// ============================================================
+// Ville Connectée — Mairie (tenant) + Chef de Quartier (53 communes)
+// ============================================================
+// CityMairie : profil mairie rattaché à un User (tenantType="city").
+//   - userId @unique : lien 1:1 avec le User propriétaire du compte mairie.
+//   - communeCode : code de la commune parmi les 53 (city-seed-data.ts).
+//   - plan : "standard" | "premium" (feature gating futur).
+//   - contactPhone/contactEmail : coordonnées affichées aux citoyens.
+//
+// CityChefQuartier : un chef de quartier par commune (configurable par
+// la mairie depuis le dashboard). Remplace les 5 chefs hardcodés.
+// ============================================================
+
+model CityMairie {
+  id            String   @id @default(cuid())
+  userId        String   @unique               // User.id du compte mairie
+  communeCode   String?                         // code commune (ex: "dakar_plateau")
+  communeName   String?                         // "Dakar-Plateau"
+  department    String?                         // "Dakar" | "Pikine" | "Guédiawaye" | "Keur Massar" | "Rufisque"
+  region        String   @default("Dakar")
+  centerLat     Float?
+  centerLng     Float?
+  contactPhone  String?
+  contactEmail  String?
+  plan          String   @default("standard")  // standard | premium
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([communeCode])
+}
+
+model CityChefQuartier {
+  id            String   @id @default(cuid())
+  mairieId      String?                         // tenant: User.id de la mairie
+  communeCode   String                           // code commune (city-seed-data)
+  communeName   String                           // "Dakar-Plateau"
+  chefName      String                           // nom du chef de quartier
+  phone         String?
+  whatsapp      String?
+  email         String?
+  hours         String?                          // "Lun-Ven 8h-16h"
+  address       String?                          // bureau de quartier
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([communeCode])
+}
+
+// ============================================================
+// Ville Connectée — Push subscriptions (persistées, multi-instance)
+// ============================================================
+// Remplace le Map en mémoire (city-push-store.ts). Survit aux redémarrages
+// et fonctionne en multi-instance (serverless / Coolify).
+// ============================================================
+
+model CityPushSubscription {
+  id            String   @id @default(cuid())
+  mairieId      String?                         // tenant: User.id de la mairie
+  endpoint      String   @unique               // URL push du navigateur
+  p256dh        String?
+  auth          String?
+  staffName     String?                         // agent staff ciblé (optionnel)
+  citizenPhone  String?                         // citoyen abonné (optionnel)
+  scope         String   @default("citizen")   // citizen | staff
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([staffName])
+  @@index([citizenPhone])
+}
+
+// ============================================================
+// Ville Connectée — Feedback citoyen (satisfaction réelle)
+// ============================================================
+// Remplace la fausse KPI "satisfaction = artisan rating".
+// Après résolution d'un incident, le citoyen reçoit un lien wa.me vers
+// une page de notation (/city/feedback?token=...) et note 1-5.
+// ============================================================
+
+model CityCitizenFeedback {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  incidentId    String?                         // CityIncident.id évalué
+  citizenPhone  String?
+  rating        Int                              // 1-5
+  comment       String?
+  createdAt     DateTime @default(now())
+
+  @@index([mairieId])
+  @@index([incidentId])
+  @@index([citizenPhone])
+}
+
+// ============================================================
+// Ville Connectée — Transactions de points (gamification auditée)
+// ============================================================
+// Chaque crédit de points est tracé (action, montant, source).
+// Permet le classement mensuel + la conversion en crédit mobile.
+// ============================================================
+
+model CityPointTransaction {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  citizenPhone  String
+  delta         Int                              // +10, +50, -1000 (conversion)
+  action        String                           // report | tax_report | quartier_ad | checkin | reward_convert
+  reference     String?                         // incidentId / taxReportId / etc.
+  createdAt     DateTime @default(now())
+
+  @@index([mairieId])
+  @@index([citizenPhone])
+  @@index([action])
+}
+
+// ============================================================
+// Ville Connectée — Journal d'audit mairie (responsabilité)
+// ============================================================
+// Trace chaque action admin mairie : approbation/suppression boutique,
+// activation premium, suppression annonce, résolution incident, etc.
+// ============================================================
+
+model CityAuditLog {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  actorUserId   String?                         // User.id de l'auteur
+  actorEmail    String?
+  action        String                           // business_approve | business_reject | business_delete | premium_toggle | announcement_delete | incident_resolve | ...
+  targetType    String                           // business | announcement | incident | plate | ...
+  targetId      String?
+  metadata      String?                         // JSON: détails contextuels
+  createdAt     DateTime @default(now())
+
+  @@index([mairieId])
+  @@index([actorUserId])
+  @@index([action])
 }

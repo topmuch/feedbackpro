@@ -1,26 +1,22 @@
 // ============================================================
 // notification-engine.ts — Moteur central de dispatch de notifications
 // ------------------------------------------------------------
-// Task N1 — Cœur métier du "Centre de Notifications" SuperAdmin.
-//
-// Pour chaque déclencheur (new_incident, escalation_15min, …), ce moteur :
+// Pour chaque déclencheur (new_incident, city_new_rdv, …), ce moteur :
 //   1. Récupère le NotificationTemplate associé en base
 //   2. Si le template est inactif → return (pas d'envoi)
-//   3. Pour chaque canal actif du template (push_pwa, sms_mtarget, whatsapp, email) :
+//   3. Pour chaque canal actif (push_pwa, sms_mtarget, whatsapp, email, bell) :
 //      - Vérifie que le canal est activé globalement (NotificationSetting)
-//      - Résout le destinataire (assigned_staff / terminal_staff / supervisor)
-//      - Envoie via le provider approprié (push interne, Mtarget SMS, etc.)
-//      - Logge l'envoi dans NotificationLog (succès + échec)
+//      - Résout le destinataire (assigned_staff / supervisor / secretariat /
+//        citizen / manager / director / terminal_staff)
+//      - Envoie via le provider approprié (push interne tenant-aware,
+//        Mtarget SMS, email, bell interne)
+//      - Logge l'envoi dans NotificationLog (succès + échec + tenantType)
 //   4. Fire-and-forget : ne lève jamais, ne bloque jamais l'appelant
 //
-// Variables de template supportées :
-//   {STAFF_NOM}     — nom de l'employé assigné
-//   {INCIDENT_ID}   — ID court du signalement (8 premiers caractères)
-//   {ZONE}          — nom de la zone (ex: "Terminal 2 — Porte B12")
-//   {TYPE}          — type de problème (ex: "Propreté", "Sécurité")
-//   {LIEN_DIRECT}   — URL vers le signalement dans la PWA staff
-//   {HEURE}         — heure locale formatée (HH:MM)
-//   {TEMPS}         — durée écoulée depuis la création (ex: "15 min")
+// Variables de template supportées (aéroport + ville) :
+//   {STAFF_NOM} {INCIDENT_ID} {ZONE} {TYPE} {LIEN_DIRECT} {HEURE} {TEMPS}
+//   {NAME} {MOTIF} {REFERENCE} {CATEGORY} {PLATE} {DESCRIPTION} {SERVICE}
+//   {COUNT} {ZONES} {TOTAL} {RESOLVED} {PENDING} {PLAN} {GPS} {CITIZEN_PHONE}
 // ============================================================
 
 import { db } from '@/lib/db'
@@ -31,27 +27,64 @@ import { sendEmail } from '@/lib/email'
 // ---------- Types ----------
 
 export interface NotificationContext {
-  /** Nom de l'employé assigné (pour {STAFF_NOM}). */
+  /** Projet/tenant : "airport" | "city" | "vip" | "classic" | "airline" | "platform".
+   *  Détermine le routing push (airport → /api/airport/push/send, city → /api/city/push/send). */
+  tenant?: string
+  /** Nom de l'employé assigné / du citoyen / du chef de quartier. */
   staffName?: string
   /** ID complet du signalement (sera tronqué pour {INCIDENT_ID}). */
   incidentId?: string
-  /** Nom de la zone (ex: "Terminal 2 — Porte B12"). */
+  /** Nom de la zone / quartier. */
   zone?: string
-  /** Type de problème (ex: "Propreté"). */
+  /** Type de problème / motif RDV. */
   type?: string
-  /** URL directe vers le signalement dans la PWA staff. */
+  /** URL directe vers le signalement / la page d'action. */
   link?: string
-  /** Durée écoulée depuis la création (ex: "15 min", "2 h 30"). */
+  /** Durée écoulée depuis la création. */
   temps?: string
-  /** Numéro de téléphone du destinataire (override, sinon résolu depuis le staff). */
+  /** Numéro de téléphone du destinataire (override). */
   recipientPhone?: string
-  /** Email du destinataire (override, sinon résolu depuis le staff/manager). */
+  /** Email du destinataire (override). */
   recipientEmail?: string
   /** Coût forcé (sinon calculé par le provider). */
   cost?: number
+
+  // --- Variables Ville Connectée ---
+  /** Nom du citoyen / enfant ({NAME}). */
+  name?: string
+  /** Motif de RDV ({MOTIF}). */
+  motif?: string
+  /** Référence de RDV / commande ({REFERENCE}). */
+  reference?: string
+  /** Catégorie d'incident ({CATEGORY}). */
+  category?: string
+  /** Label de plaque / école ({PLATE}). */
+  plate?: string
+  /** Description libre ({DESCRIPTION}). */
+  description?: string
+  /** Service assigné / résolu ({SERVICE}). */
+  service?: string
+  /** Compteur agrégé ({COUNT}). */
+  count?: string
+  /** Zones agrégées ({ZONES}). */
+  zones?: string
+  /** Total FCFA / points ({TOTAL}). */
+  total?: string
+  /** Nb résolus ({RESOLVED}). */
+  resolved?: string
+  /** Nb en attente ({PENDING}). */
+  pending?: string
+  /** Plan d'inscription ({PLAN}). */
+  plan?: string
+  /** Coordonnées GPS ({GPS}). */
+  gps?: string
+  /** Téléphone du citoyen ({CITIZEN_PHONE}). */
+  citizenPhone?: string
+  /** UserId cible pour le canal bell (null = broadcast). */
+  targetUserId?: string
 }
 
-type Canal = 'email' | 'whatsapp' | 'sms_mtarget' | 'push_pwa'
+type Canal = 'email' | 'whatsapp' | 'sms_mtarget' | 'push_pwa' | 'bell'
 
 // ---------- Helpers ----------
 
@@ -77,9 +110,21 @@ function parseConfig(json: string): Record<string, unknown> {
 }
 
 /**
+ * Récupère un setting ville depuis la table Setting (key-value).
+ * Évite le fallback hardcodé 'oni@gmail.com' : renvoie null si absent.
+ */
+async function getCitySetting(key: string): Promise<string | null> {
+  try {
+    const row = await db.setting.findUnique({ where: { key } })
+    return row?.value ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Substitue les variables {VAR} dans le template.
- * Les variables non fournies sont remplacées par une chaîne vide
- * (évite de laisser "{ZONE}" visible dans le message final).
+ * Les variables non fournies sont remplacées par une chaîne vide.
  */
 function renderTemplate(template: string, ctx: NotificationContext): string {
   const vars: Record<string, string> = {
@@ -90,8 +135,24 @@ function renderTemplate(template: string, ctx: NotificationContext): string {
     LIEN_DIRECT: ctx.link ?? '',
     HEURE: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
     TEMPS: ctx.temps ?? '',
+    // Ville Connectée
+    NAME: ctx.name ?? '',
+    MOTIF: ctx.motif ?? '',
+    REFERENCE: ctx.reference ?? '',
+    CATEGORY: ctx.category ?? '',
+    PLATE: ctx.plate ?? '',
+    DESCRIPTION: ctx.description ?? '',
+    SERVICE: ctx.service ?? '',
+    COUNT: ctx.count ?? '',
+    ZONES: ctx.zones ?? '',
+    TOTAL: ctx.total ?? '',
+    RESOLVED: ctx.resolved ?? '',
+    PENDING: ctx.pending ?? '',
+    PLAN: ctx.plan ?? '',
+    GPS: ctx.gps ?? '',
+    CITIZEN_PHONE: ctx.citizenPhone ?? '',
   }
-  return template.replace(/\{([A-Z_]+)\}/g, (match, key: string) => {
+  return template.replace(/\{([A-Z_]+)\}/g, (_match, key: string) => {
     return vars[key] !== undefined ? vars[key] : ''
   })
 }
@@ -99,21 +160,19 @@ function renderTemplate(template: string, ctx: NotificationContext): string {
 /**
  * Résout le destinataire selon le type demandé par le template.
  *
- * - "assigned_staff" : numéro de l'employé assigné au signalement
- * - "terminal_staff" : numéro du staff terrain de la zone
- * - "supervisor"     : email du manager (Pro) rattaché à la zone
+ * Rôles aéroport : assigned_staff, terminal_staff, supervisor.
+ * Rôles ville    : secretariat, citizen, manager, director.
  *
- * En l'absence d'un système d'attribution staff↔signalement complet,
- * on s'appuie sur les overrides passés dans le contexte (recipientPhone /
- * recipientEmail). Le résolveur reste tolérant : si rien n'est fourni,
- * on renvoie juste le staffName — les providers (push / whatsapp)
- * fonctionnent en mode "broadcast au staff" sans numéro explicite.
+ * En l'absence d'un système d'attribution complet, on s'appuie sur les
+ * overrides passés dans le contexte (recipientPhone / recipientEmail).
+ * Pour les rôles ville, on résout depuis la table Setting (email
+ * secretariat / director) ou depuis ctx.recipientPhone (citoyen).
  */
 async function resolveRecipient(
   recipient: string,
   ctx: NotificationContext,
 ): Promise<{ phone?: string; email?: string; staffName?: string }> {
-  // Overrides explicites depuis le contexte (le moteur reste pilotable de l'extérieur)
+  // 1. Overrides explicites depuis le contexte (priorité maximale)
   if (ctx.recipientPhone || ctx.recipientEmail) {
     return {
       phone: ctx.recipientPhone,
@@ -122,9 +181,29 @@ async function resolveRecipient(
     }
   }
 
-  // Tente de récupérer l'assigné + le manager via l'incidentId (AirportReport).
-  // AirportZone n'a pas de relation Pro — on récupère l'email du premier
-  // Pro "Aéroport" comme fallback pour le rôle "supervisor".
+  // 2. Rôle "citizen" : le téléphone du citoyen est dans ctx.citizenPhone
+  if (recipient === 'citizen') {
+    return { phone: ctx.citizenPhone, staffName: ctx.name ?? ctx.staffName }
+  }
+
+  // 3. Rôles ville : résolution depuis Setting (pas de fallback hardcodé)
+  if (recipient === 'secretariat') {
+    const email = await getCitySetting('city_secretariat_email')
+    if (email) return { email, staffName: ctx.staffName }
+    return { staffName: ctx.staffName }
+  }
+  if (recipient === 'director') {
+    const email = await getCitySetting('city_director_email')
+    const phone = await getCitySetting('city_director_phone')
+    return { email: email ?? undefined, phone: phone ?? undefined, staffName: ctx.staffName }
+  }
+  if (recipient === 'manager') {
+    // manager = email du compte mairie propriétaire (résolu via mairieId si dispo)
+    const email = await getCitySetting('city_secretariat_email')
+    return { email: email ?? undefined, staffName: ctx.staffName }
+  }
+
+  // 4. Rôle "supervisor" aéroport : email du premier Pro "Aéroport"
   if (ctx.incidentId && recipient === 'supervisor') {
     try {
       const proAeroport = await db.pro.findFirst({
@@ -140,13 +219,25 @@ async function resolveRecipient(
     }
   }
 
-  // Fallback : on renvoie ce qu'on a (push/whatsapp fonctionnent sans numéro)
+  // 5. Fallback : push/whatsapp fonctionnent sans numéro
   return { staffName: ctx.staffName }
+}
+
+/** Construit l'URL du service worker pour le PWA staff concerné. */
+function staffPwaUrl(tenant: string, staffName?: string): string {
+  const base = typeof window !== 'undefined' ? window.location.origin : ''
+  if (tenant === 'city') {
+    return `${base}/?cityStaff=${encodeURIComponent(staffName ?? 'staff')}`
+  }
+  if (tenant === 'vip') {
+    return `${base}/?vipStaff=${encodeURIComponent(staffName ?? 'staff')}`
+  }
+  return `${base}/?staff=${encodeURIComponent(staffName ?? 'staff')}`
 }
 
 /**
  * Envoie une notification via le canal demandé.
- * Centralise la logique provider → canal pour le dispatch.
+ * Le routing push est tenant-aware : city → /api/city/push/send, sinon airport.
  */
 async function sendViaCanal(
   canal: Canal,
@@ -154,18 +245,18 @@ async function sendViaCanal(
   recipient: { phone?: string; email?: string; staffName?: string },
   config: Record<string, unknown>,
   ctx: NotificationContext,
+  trigger: string,
 ): Promise<{ ok: boolean; cost?: number; error?: string }> {
   switch (canal) {
     case 'push_pwa': {
-      // Push interne — délègue à push-notifier.ts (route /api/airport/push/send)
       await triggerPushNotification({
-        title: 'Alerte FeedVoice',
+        title: ctx.tenant === 'city' ? 'Alerte Ville Connectée' : 'Alerte FeedVoice',
         body: renderedMessage.slice(0, 200),
-        url: ctx.link,
-        tag: ctx.incidentId ? `incident-${ctx.incidentId}` : undefined,
+        url: ctx.link ?? staffPwaUrl(ctx.tenant ?? 'airport', recipient.staffName),
+        tag: ctx.incidentId ? `incident-${ctx.incidentId}` : trigger,
         staffName: recipient.staffName,
+        tenant: ctx.tenant,
       })
-      // Push est best-effort : on considère ok=true même si 0 abonné
       return { ok: true, cost: 0 }
     }
 
@@ -182,11 +273,12 @@ async function sendViaCanal(
       if (!recipient.email) {
         return { ok: false, error: 'Email manquant' }
       }
-      const sujet = 'Alerte FeedVoice — Incident'
+      const sujet = ctx.tenant === 'city' ? 'Alerte Ville Connectée' : 'Alerte FeedVoice — Incident'
+      const accent = ctx.tenant === 'city' ? '#0026A3' : '#0f0f1c'
       const html = `<div style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #0f0f1c; margin: 0 0 16px 0;">Alerte FeedVoice</h2>
+        <h2 style="color: ${accent}; margin: 0 0 16px 0;">${sujet}</h2>
         <p style="font-size: 14px; color: #334155; line-height: 1.6;">${renderedMessage.replace(/\n/g, '<br/>')}</p>
-        ${ctx.link ? `<p style="margin-top: 24px;"><a href="${ctx.link}" style="display: inline-block; background: #0f0f1c; color: #bc7155; font-weight: 700; padding: 10px 24px; border-radius: 8px; text-decoration: none;">Voir l'incident →</a></p>` : ''}
+        ${ctx.link ? `<p style="margin-top: 24px;"><a href="${ctx.link}" style="display: inline-block; background: ${accent}; color: #fff; font-weight: 700; padding: 10px 24px; border-radius: 8px; text-decoration: none;">Voir le détail →</a></p>` : ''}
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
         <p style="font-size: 11px; color: #64748b;">Notification automatique FeedVoice.</p>
       </div>`
@@ -195,11 +287,32 @@ async function sendViaCanal(
     }
 
     case 'whatsapp': {
-      // WhatsApp Business API non implémenté — loggué pour audit
+      // WhatsApp Business API non implémenté — loggué pour audit.
+      // Le canal reste "simulé" tant que Meta Cloud API n'est pas câblée.
       console.log(
-        `[notification-engine] WhatsApp non implémenté — message simulé pour ${recipient.phone ?? recipient.staffName ?? 'destinataire inconnu'} : "${renderedMessage.slice(0, 80)}…"`,
+        `[notification-engine] WhatsApp (simulé) pour ${recipient.phone ?? recipient.staffName ?? 'inconnu'} : "${renderedMessage.slice(0, 80)}…"`,
       )
       return { ok: true, cost: 0, error: undefined }
+    }
+
+    case 'bell': {
+      // Bell = notification in-app dans la cloche du dashboard (table Notification).
+      // Pas d'envoi externe — l'UI poll /api/notifications et affiche le compteur.
+      // userId null = broadcast à tous les mairies/staff concernés.
+      try {
+        await db.notification.create({
+          data: {
+            type: trigger,
+            titre: ctx.tenant === 'city' ? 'Ville Connectée' : 'FeedVoice',
+            message: renderedMessage.slice(0, 300),
+            userId: ctx.targetUserId ?? null,
+            lu: false,
+          },
+        })
+        return { ok: true, cost: 0 }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Échec bell' }
+      }
     }
 
     default:
@@ -211,21 +324,10 @@ async function sendViaCanal(
 
 /**
  * Dispatch une notification pour un déclencheur donné.
- *
  * Fire-and-forget : ne lève jamais, ne bloque jamais l'appelant.
- * À appeler sans await (ou avec .catch(() => {})) depuis une route API.
  *
- * @param trigger  Identifiant du déclencheur (ex: "new_incident", "escalation_15min")
- * @param context   Variables du template + infos destinataire
- *
- * Comportement :
- *   1. Récupère NotificationTemplate pour le trigger
- *   2. Si template absent ou inactif → return
- *   3. Pour chaque canal du template :
- *      - Vérifie NotificationSetting (canal actif ?)
- *      - Résout le destinataire (assigned_staff / supervisor / ...)
- *      - Envoie via le provider (push / sms / email / whatsapp)
- *      - Logge dans NotificationLog (status sent/failed + coût)
+ * @param trigger  Identifiant du déclencheur ("new_incident", "city_new_rdv", …)
+ * @param context   Variables du template + infos destinataire + tenant
  */
 export async function dispatchNotification(
   trigger: string,
@@ -256,20 +358,22 @@ export async function dispatchNotification(
 
     const renderedMessage = renderTemplate(template.template, context)
     const recipientInfo = await resolveRecipient(template.recipient, context)
+    const tenantType = context.tenant ?? template.tenantType ?? 'airport'
 
-    // 3. Récupère les settings de tous les canaux concernés (1 seule requête)
+    // 3. Récupère les settings de tous les canaux concernés
     const settings = await db.notificationSetting.findMany({
       where: { canal: { in: channels } },
     })
     const settingsMap = new Map(settings.map((s) => [s.canal, s]))
 
-    // 4. Dispatch parallèle sur chaque canal (Promise.allSettled pour résilience)
+    // 4. Dispatch parallèle sur chaque canal
     const dispatches = channels.map(async (canalRaw) => {
       const canal = canalRaw as Canal
       const setting = settingsMap.get(canal)
 
       // Canal désactivé globalement → on logge et on skip
-      if (!setting || !setting.active) {
+      // (sauf "bell" qui est interne et ne dépend pas de NotificationSetting)
+      if (canal !== 'bell' && (!setting || !setting.active)) {
         console.log(
           `[notification-engine] Canal "${canal}" désactivé — skip pour trigger "${trigger}"`,
         )
@@ -286,14 +390,15 @@ export async function dispatchNotification(
             message: renderedMessage,
             cost: null,
             reportId: context.incidentId ?? null,
+            tenantType,
           },
         }).catch(() => {})
         return
       }
 
       // Envoi via le provider
-      const config = parseConfig(setting.config)
-      const result = await sendViaCanal(canal, renderedMessage, recipientInfo, config, context)
+      const config = parseConfig(setting?.config ?? '{}')
+      const result = await sendViaCanal(canal, renderedMessage, recipientInfo, config, context, trigger)
 
       // Log dans NotificationLog (succès OU échec — pour audit complet)
       await db.notificationLog.create({
@@ -309,6 +414,7 @@ export async function dispatchNotification(
           message: renderedMessage,
           cost: result.cost ?? null,
           reportId: context.incidentId ?? null,
+          tenantType,
         },
       }).catch((err) => {
         console.warn(
@@ -323,7 +429,6 @@ export async function dispatchNotification(
       `[notification-engine] Dispatch terminé pour "${trigger}" — ${channels.length} canal/canaux`,
     )
   } catch (err) {
-    // Fire-and-forget : aucune exception ne remonte à l'appelant
     console.error(
       '[notification-engine] Erreur (silencieuse):',
       err instanceof Error ? err.message : String(err),

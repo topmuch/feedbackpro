@@ -10,6 +10,7 @@ import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { sendEmail } from '@/lib/email'
 import { getSetting } from '@/lib/settings'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,6 +19,10 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID requis', 400)
 
@@ -33,6 +38,13 @@ export async function POST(
   if (!email || !email.includes('@')) {
     return fail('Email valide requis', 400)
   }
+
+  // Scope par mairieId — la mairie ne peut notifier que ses propres RDV.
+  const owned = await db.cityAppointment.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+    select: { id: true },
+  })
+  if (!owned) return fail('Rendez-vous introuvable', 404)
 
   const appointment = await db.cityAppointment.findUnique({
     where: { id },

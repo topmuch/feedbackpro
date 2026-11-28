@@ -13,6 +13,7 @@
 import { NextRequest } from 'next/server'
 import { getSetting, setSetting } from '@/lib/settings'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -86,6 +87,10 @@ export async function GET() {
 // POST — met à jour les tarifs (mairie only)
 // ---------------------------------------------------------------
 export async function POST(req: NextRequest) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   let body: unknown
   try {
     body = await req.json()

@@ -1,22 +1,31 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // PATCH /api/city/plates/[id] — Met à jour une plaque (géolocalisation, label, statut)
+// Mairie only — scoping par mairieId.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID manquant', 400)
 
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return fail('Body JSON invalide', 400)
 
-  const current = await db.cityPlate.findUnique({ where: { id } })
+  // Scope par mairieId — la mairie ne peut modifier que ses propres plaques.
+  const current = await db.cityPlate.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+  })
   if (!current) return fail('Plaque introuvable', 404)
 
   const data: Record<string, unknown> = {}

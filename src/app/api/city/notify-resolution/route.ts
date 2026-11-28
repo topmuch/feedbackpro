@@ -28,6 +28,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { dispatchNotification } from '@/lib/notification-engine'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -122,10 +123,25 @@ export async function POST(req: NextRequest) {
   const msg = lines.join('\n')
   const waUrl = `https://wa.me/${digitsOnly}?text=${encodeURIComponent(msg)}`
 
+  // Log générique sans le numéro (PII).
   console.log(
-    `[city-notify] Résolution notifiée — incident #${shortRef} → ${digitsOnly}` +
-      (comment ? ` (commentaire inclus)` : ''),
+    `[city-notify] Résolution notifiée — incident #${shortRef}` +
+      (comment ? ' (commentaire inclus)' : ''),
   )
+
+  // ---------------------------------------------------------------
+  // Dispatch notification (trigger 'city_incident_resolved') —
+  // fire-and-forget. Notifie la mairie/director de la résolution
+  // (audit + cloche dashboard). Le citoyen est notifié via le wa.me
+  // URL renvoyé dans la réponse (manuel par l'agent).
+  // ---------------------------------------------------------------
+  dispatchNotification('city_incident_resolved', {
+    tenant: 'city',
+    incidentId: incident.id,
+    type: incident.category ?? incident.type,
+    citizenPhone: digitsOnly,
+    service: comment?.slice(0, 80),
+  }).catch(() => {})
 
   return ok({
     incidentId: incident.id,

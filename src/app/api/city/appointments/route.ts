@@ -15,6 +15,8 @@ import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { sendEmail } from '@/lib/email'
 import { getSetting } from '@/lib/settings'
+import { dispatchNotification } from '@/lib/notification-engine'
+import { requireCityMairie } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,10 +31,16 @@ function generateReference(): string {
 }
 
 // ---------------------------------------------------------------
-// GET — liste des RDV
+// GET — liste des RDV (best-effort scoping par mairieId)
 // ---------------------------------------------------------------
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Best-effort scoping : si une session mairie est disponible, on
+  // restreint aux RDV de SON territoire.
+  const mairieCtx = await requireCityMairie(req)
+  const mairieId = mairieCtx?.mairieId
+
   const appointments = await db.cityAppointment.findMany({
+    where: mairieId ? { mairieId } : undefined,
     orderBy: { createdAt: 'desc' },
     take: 100,
     include: {
@@ -153,15 +161,32 @@ export async function POST(req: NextRequest) {
       <hr>
       <p>Connectez-vous au dashboard mairie → onglet Rendez-vous pour confirmer ou assigner ce RDV.</p>
     `
-    await sendEmail(
-      await getSetting('city_secretariat_email', 'oni@gmail.com'),
-      subject,
-      html,
-    )
-    console.log('[city-appointments] 📧 Email envoyé au secretariat')
+    const secretariatEmail = await getSetting('city_secretariat_email', '')
+    if (secretariatEmail) {
+      await sendEmail(secretariatEmail, subject, html)
+      console.log('[city-appointments] Email envoyé au secretariat')
+    } else {
+      console.warn('[city-appointments] city_secretariat_email non configuré — email secretariat ignoré')
+    }
   } catch (e) {
     console.warn('[city-appointments] Email non envoyé (non bloquant):', e)
   }
+
+  // ---------------------------------------------------------------
+  // Dispatch notification (trigger 'city_new_rdv') — fire-and-forget.
+  // Le template 'city_new_rdv' peut router vers email secretariat,
+  // push PWA staff, ou bell (cloche dashboard mairie).
+  // ---------------------------------------------------------------
+  const link = `/city-dashboard?rdv=${appointment.id}`
+  const secretariatEmailForDispatch = await getSetting('city_secretariat_email', '')
+  dispatchNotification('city_new_rdv', {
+    tenant: 'city',
+    name: appointment.name,
+    motif: appointment.motif,
+    reference: appointment.reference,
+    recipientEmail: secretariatEmailForDispatch || undefined,
+    link,
+  }).catch(() => {})
 
   return ok(
     {

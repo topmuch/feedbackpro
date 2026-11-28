@@ -14,6 +14,7 @@ import { NextRequest } from 'next/server'
 import crypto from 'crypto'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -216,8 +217,12 @@ function serialize(p: {
 
 // ---------------------------------------------------------------
 // GET — liste des plaques (avec auto-seed si base vide)
+// PUBLIC pour les citoyens qui scannent un QR (le scan-view charge
+// la liste des plaques pour la carto). Si une session mairie est
+// disponible, on scope par mairieId (tenant isolation) ; sinon on
+// renvoie toutes les plaques (mode démo citoyen sans session).
 // ---------------------------------------------------------------
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   // Auto-seed (idempotent) — exécuté avant la lecture.
   try {
     await autoSeedIfEmpty()
@@ -225,7 +230,11 @@ export async function GET(_req: NextRequest) {
     console.error('[city-plates] Erreur auto-seed :', e)
   }
 
+  const ctx = await requireCityMairie(req)
+  const mairieId = ctx?.mairieId
+
   const plates = await db.cityPlate.findMany({
+    where: mairieId ? { mairieId } : undefined,
     orderBy: { plateNumber: 'asc' },
   })
 
@@ -235,10 +244,14 @@ export async function GET(_req: NextRequest) {
 }
 
 // ---------------------------------------------------------------
-// POST — création d'une nouvelle plaque
+// POST — création d'une nouvelle plaque (mairie only)
 // Body : { label, district?, address?, lat?, lng? }
 // ---------------------------------------------------------------
 export async function POST(req: NextRequest) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   let body: unknown
   try {
     body = await req.json()
@@ -332,6 +345,7 @@ export async function POST(req: NextRequest) {
       lat,
       lng,
       status: 'active',
+      mairieId: ctx.mairieId,
     },
   })
 

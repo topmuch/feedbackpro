@@ -27,6 +27,9 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { getSetting } from '@/lib/settings'
+import { dispatchNotification } from '@/lib/notification-engine'
+import { requireCityMairie } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -119,6 +122,7 @@ export async function POST(req: NextRequest) {
     requestedPlan?: string
     menu?: string
     priceGrid?: string
+    plateId?: string
   }
 
   // --- name (obligatoire, 2-80) ---
@@ -257,6 +261,18 @@ export async function POST(req: NextRequest) {
     ? `${description || ''}${description ? ' — ' : ''}[DOSSIER PREMIUM: ${dossierNumber} — Paiement à la mairie pour activation]`
     : description
 
+  // mairieId : si la plaque est fournie dans le payload, on dérive le
+  // mairieId depuis la plaque (tenant scoping). Sinon, on laisse null —
+  // la mairie revendiquera le commerce lors de l'approbation.
+  let mairieId: string | null = null
+  if (typeof b.plateId === 'string' && b.plateId.trim().length > 0) {
+    const plate = await db.cityPlate.findUnique({
+      where: { id: b.plateId.trim() },
+      select: { mairieId: true },
+    })
+    mairieId = plate?.mairieId ?? null
+  }
+
   const business = await db.cityArtisan.create({
     data: {
       name,
@@ -281,12 +297,28 @@ export async function POST(req: NextRequest) {
       reviewCount: 0,
       contactCount: 0,
       active: true,
+      mairieId,
     },
   })
 
   console.log(
     `[city-businesses] Business « ${name} » (${category}/${trade}) créé — ${isPremium ? `PREMIUM dossier ${dossierNumber}` : 'STANDARD auto-validé'}`,
   )
+
+  // ---------------------------------------------------------------
+  // Dispatch notification (trigger 'city_new_business') — fire-and-
+  // forget. Uniquement pour les inscriptions PREMIUM (un standard auto-
+  // validé ne nécessite pas d'action mairie). Notifie le secretariat.
+  // ---------------------------------------------------------------
+  if (isPremium) {
+    const secretariatEmail = await getSetting('city_secretariat_email', '')
+    dispatchNotification('city_new_business', {
+      tenant: 'city',
+      name: business.name,
+      plan: 'premium',
+      recipientEmail: secretariatEmail || undefined,
+    }).catch(() => {})
+  }
 
   // Retour
   return ok(
@@ -305,6 +337,9 @@ export async function POST(req: NextRequest) {
 
 // ---------------------------------------------------------------
 // GET — Liste businesses avec filtres
+// PUBLIC (citoyens consultent l'annuaire). Si une session mairie est
+// disponible, on scope par mairieId (tenant isolation) ; sinon on
+// renvoie tous les businesses (mode démo citoyen sans session).
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
   const url = new URL(req.url)
@@ -315,6 +350,12 @@ export async function GET(req: NextRequest) {
   const statusParam = url.searchParams.get('status')
   const district = url.searchParams.get('district')
 
+  // Best-effort scoping : si une session mairie est disponible, on
+  // restreint aux businesses de SON territoire. Sinon, vue citoyenne
+  // globale (pas de filtre mairieId).
+  const mairieCtx = await requireCityMairie(req)
+  const mairieId = mairieCtx?.mairieId
+
   // Filtre par défaut : status="approved" + verified=true
   // (pour ne montrer que les commerces validés par la mairie).
   // Si ?status=explicit (pending|approved|rejected|all) → surcharge.
@@ -324,6 +365,7 @@ export async function GET(req: NextRequest) {
     verified?: boolean
     district?: string
     active?: boolean
+    mairieId?: string
   } = {
     status: 'approved',
     verified: true,
@@ -356,6 +398,11 @@ export async function GET(req: NextRequest) {
 
   if (district && district.trim().length > 0) {
     where.district = district.trim()
+  }
+
+  // Scoping par mairieId si la session mairie est disponible.
+  if (mairieId) {
+    where.mairieId = mairieId
   }
 
   const businesses = await db.cityArtisan.findMany({

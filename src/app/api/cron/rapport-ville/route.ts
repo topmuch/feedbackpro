@@ -31,6 +31,8 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { sendEmail } from '@/lib/email'
+import { getSetting } from '@/lib/settings'
+import { dispatchNotification } from '@/lib/notification-engine'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -190,6 +192,20 @@ export async function GET(req: NextRequest) {
         `${incidentsToday} incidents, ${resolvedCount} résolus, ` +
         `temps moyen ${avgResolutionMin} min`,
     )
+
+    // ---------------------------------------------------------------
+    // Dispatch notification (trigger 'city_daily_report') — fire-and-
+    // forget. Notifie le director (email city_director_email) avec les
+    // chiffres clés. Le template supporte {TOTAL}, {RESOLVED}, {PENDING}.
+    // ---------------------------------------------------------------
+    const directorEmail = await getSetting('city_director_email', '')
+    dispatchNotification('city_daily_report', {
+      tenant: 'city',
+      total: String(incidentsToday),
+      resolved: String(resolvedCount),
+      pending: String(incidentsToday - resolvedCount),
+      recipientEmail: directorEmail || undefined,
+    }).catch(() => {})
 
     // ---------- Email récapitulatif à la mairie ----------
     const mairieEmail =

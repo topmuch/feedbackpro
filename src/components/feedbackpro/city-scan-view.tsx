@@ -85,11 +85,19 @@ import {
   Package,
   Gift,
   ArrowRight,
+  ClipboardList,
+  Bell,
+  RefreshCw,
+  ChevronDown,
+  ExternalLink,
+  Globe,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { subscribeToCityPush } from '@/lib/city-push'
+import { setTtsLang as setStaffTtsLang, type TtsLang } from '@/lib/staff-tts'
 import {
   Dialog,
   DialogContent,
@@ -888,6 +896,320 @@ function useCurrentHour(): number {
 }
 
 // ============================================================
+// i18n — sélecteur de langue FR / WO / EN
+// ------------------------------------------------------------
+// Task 2-E · Feature #3 — Wolof / language picker.
+//
+// Le citoyen choisit sa langue sur l'écran d'accueil (à côté du
+// logo mairie). La préférence est persistée dans localStorage
+// (clé 'city_lang') et appliquée :
+//   - aux libellés visibles (titre d'accueil, boutons modules, SOS)
+//   - à la voix Aminata (setTtsLang → parler) quand Wolof est choisi
+//
+// TRANSLATIONS ne couvre QUE les chaînes visibles de la page
+// d'accueil et des boutons principaux — les sous-vues restent en
+// français (le coeur métier est en français, la priorité Wolof est
+// l'accueil et la signalisation). Les clés manquantes retombent
+// sur le français (fallback).
+// ============================================================
+
+type Lang = 'fr' | 'wo' | 'en'
+
+/** Mappe une langue UI → code BCP-47 pour la synthèse vocale. */
+const LANG_TO_TTS: Record<Lang, TtsLang> = {
+  fr: 'fr-FR',
+  wo: 'wo-SN',
+  en: 'en-US',
+}
+
+const TRANSLATIONS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
+  fr: {
+    welcome_greeting_morning: 'Bonjour',
+    welcome_greeting_evening: 'Bonsoir',
+    welcome_title: 'Bonjour, je suis {name}.',
+    welcome_title_evening: 'Bonsoir, je suis {name}.',
+    welcome_subtitle: 'Votre guide citoyenne',
+    welcome_access_services: 'Accéder aux services',
+    welcome_sound_hint: 'Activez le son de votre téléphone pour entendre {name} vous accueillir.',
+    module_urgence: 'URGENCE & SÉCURITÉ',
+    module_signalement: 'SIGNALER UN INCIDENT',
+    module_tax_fraud: 'PROTÉGEZ MON QUARTIER',
+    module_mairie: 'MAIRIE DYNAMIQUE',
+    module_artisans: 'ARTISANS & COMMERCES',
+    module_sante: 'SANTÉ',
+    module_itineraire: 'ITINÉRAIRE',
+    module_annonces: 'ANNONCES MUNICIPALES',
+    module_quartier_ads: 'ANNONCES DU QUARTIER',
+    module_ecoles: 'ÉCOLES & COURS',
+    sos_button: 'SOS',
+    mes_signalements: 'Mes signalements',
+    mes_signalements_desc: 'Voir l\'historique de vos signalements',
+    receive_notifications: 'Recevoir des notifications',
+    notifications_enabled: 'Notifications activées',
+    notifications_failed: 'Notifications indisponibles',
+    install_app: 'Aminata dans ma poche — Installer l\'application',
+    more_services: 'Plus de services',
+    see_less: 'Voir moins',
+  },
+  wo: {
+    welcome_greeting_morning: 'Jam nga fàjj',
+    welcome_greeting_evening: 'Jam nga fàjj',
+    welcome_title: 'Jam nga fàjj, ma ngi tudd {name}.',
+    welcome_title_evening: 'Jam nga fàjj, ma ngi tudd {name}.',
+    welcome_subtitle: 'Say jëfandikukaay àq ci sa dékk',
+    welcome_access_services: 'Dem ci jëf yi',
+    welcome_sound_hint: 'Tambali sa giiñ ngir déglu {name} di la welcome.',
+    module_urgence: 'TÉLÉL AK AARALU',
+    module_signalement: 'WONE NI LÀAX',
+    module_tax_fraud: 'AARAL SA SA-KER',
+    module_mairie: 'MAIRIE BU DUNANTU',
+    module_artisans: 'JUNTOO AK MARCHANDIS',
+    module_sante: 'WÉR-GI-YARAM',
+    module_itineraire: 'YOON WI',
+    module_annonces: 'YÉLLANU MAIRIE',
+    module_quartier_ads: 'YÉLLANU SA-KER',
+    module_ecoles: 'KARANG AK KURS',
+    sos_button: 'TÉLÉL',
+    mes_signalements: 'Sañi làax yi',
+    mes_signalements_desc: 'Xool sa làax yi bu nëkk',
+    receive_notifications: 'Jot xibaar',
+    notifications_enabled: 'Xibaar yi nañu tambalee',
+    notifications_failed: 'Xibaar yi amul',
+    install_app: 'Aminata ci sa këru kër — Tambali saa app bi',
+    more_services: 'Yeneen jëf',
+    see_less: 'Gën a gën',
+  },
+  en: {
+    welcome_greeting_morning: 'Good morning',
+    welcome_greeting_evening: 'Good evening',
+    welcome_title: 'Hello, I am {name}.',
+    welcome_title_evening: 'Good evening, I am {name}.',
+    welcome_subtitle: 'Your citizen guide',
+    welcome_access_services: 'Access services',
+    welcome_sound_hint: 'Turn on your sound to hear {name} welcome you.',
+    module_urgence: 'EMERGENCY & SAFETY',
+    module_signalement: 'REPORT AN INCIDENT',
+    module_tax_fraud: 'PROTECT MY NEIGHBORHOOD',
+    module_mairie: 'CITY HALL',
+    module_artisans: 'ARTISANS & SHOPS',
+    module_sante: 'HEALTH',
+    module_itineraire: 'DIRECTIONS',
+    module_annonces: 'CITY ANNOUNCEMENTS',
+    module_quartier_ads: 'NEIGHBORHOOD ADS',
+    module_ecoles: 'SCHOOLS & CLASSES',
+    sos_button: 'SOS',
+    mes_signalements: 'My reports',
+    mes_signalements_desc: 'See your past reports history',
+    receive_notifications: 'Get notifications',
+    notifications_enabled: 'Notifications enabled',
+    notifications_failed: 'Notifications unavailable',
+    install_app: 'Aminata in my pocket — Install the app',
+    more_services: 'More services',
+    see_less: 'See less',
+  },
+}
+
+/**
+ * Crée un translateur t(key) pour la langue donnée.
+ * Substitue les placeholders {name} / {x} dans la chaîne traduite
+ * avec les valeurs fournies via t(key, { name: 'Aminata' }).
+ *
+ * Fallback : si la clé n'existe pas dans la langue courante, on
+ * retombe sur le français, sinon sur la clé brute.
+ */
+function makeTranslator(lang: Lang): (key: string, vars?: Record<string, string | number>) => string {
+  const dict = TRANSLATIONS[lang] ?? TRANSLATIONS.fr
+  const fr = TRANSLATIONS.fr
+  return (key: string, vars?: Record<string, string | number>): string => {
+    let str = dict[key] ?? fr[key] ?? key
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v))
+      }
+    }
+    return str
+  }
+}
+
+/** Map module ID → clé de traduction (pour les titres de boutons). */
+const MODULE_TITLE_KEYS: Record<ModuleId, string> = {
+  urgence: 'module_urgence',
+  signalement: 'module_signalement',
+  tax_fraud: 'module_tax_fraud',
+  mairie: 'module_mairie',
+  artisans: 'module_artisans',
+  sante: 'module_sante',
+  itineraire: 'module_itineraire',
+  annonces: 'module_annonces',
+  quartier_ads: 'module_quartier_ads',
+  ecoles: 'module_ecoles',
+  orientation: 'module_itineraire', // alias (l'ancien module orientation reuse le label itineraire)
+}
+
+// ============================================================
+// isOpenNow — parsing d'horaires français
+// ------------------------------------------------------------
+// Task 2-E · Feature #2 — "Ouvert maintenant" filter.
+//
+// Parse des chaînes d'horaires françaises courantes :
+//   "Lun-Ven 8h-18h, Sam 8h-12h"
+//   "7h30-17h"
+//   "24/7"
+//   "Ouvert 24h/24"
+//   "Lun-Dim 8h-20h"
+//
+// Retourne true si l'heure courante tombe dans une plage ouverte,
+// false sinon. Pour les chaînes non parsables, retourne false
+// (mais le caller DOIT garder l'item affiché avec une note
+// "Horaires non précisés" — c'est géré côté composant).
+//
+// Jours : 0=Dim, 1=Lun, 2=Mar, 3=Mer, 4=Jeu, 5=Ven, 6=Sam
+// (aligné sur getDay()).
+// ============================================================
+
+/** Map des abréviations françaises → index de jour JS (0=Dim..6=Sam). */
+const FR_DAY_INDEX: Readonly<Record<string, number>> = {
+  dim: 0, dimanche: 0,
+  lun: 1, lundi: 1,
+  mar: 2, mardi: 2,
+  mer: 3, mercredi: 3,
+  jeu: 4, jeudi: 4,
+  ven: 5, vendredi: 5,
+  sam: 6, samedi: 6,
+}
+
+/** Parse "8h", "8h30", "17h00", "17h30" → minutes depuis minuit. */
+function parseTimeToMinutes(token: string): number | null {
+  const m = token.match(/^(\d{1,2})h(\d{0,2})$/i)
+  if (!m) return null
+  const h = parseInt(m[1], 10)
+  const min = m[2] ? parseInt(m[2], 10) : 0
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null
+  return h * 60 + min
+}
+
+/** Parse "8h-18h" ou "7h30-17h00" → [startMin, endMin]. */
+function parseTimeRange(part: string): [number, number] | null {
+  const m = part.match(/(\d{1,2}h\d{0,2})\s*[-–à]\s*(\d{1,2}h\d{0,2})/i)
+  if (!m) return null
+  const start = parseTimeToMinutes(m[1])
+  const end = parseTimeToMinutes(m[2])
+  if (start == null || end == null) return null
+  return [start, end]
+}
+
+/** Parse "Lun-Ven" / "Sam" / "Lun-Dim" → Set d'index de jours. */
+function parseDayRange(part: string): Set<number> | null {
+  const lower = part.toLowerCase().trim()
+  // Range "Lun-Ven"
+  const rangeMatch = lower.match(/^([a-zé]+)\s*[-–au]+\s*([a-zé]+)$/)
+  if (rangeMatch) {
+    const start = FR_DAY_INDEX[rangeMatch[1]]
+    const end = FR_DAY_INDEX[rangeMatch[2]]
+    if (start == null || end == null) return null
+    const days = new Set<number>()
+    // Boucle circulaire (Lun-Dim = 1..0 → 1,2,3,4,5,6,0)
+    let cur = start
+    days.add(cur)
+    while (cur !== end) {
+      cur = (cur + 1) % 7
+      days.add(cur)
+      if (days.size > 7) break // garde-fou
+    }
+    return days
+  }
+  // Single day "Sam"
+  const singleMatch = lower.match(/^([a-zé]+)$/)
+  if (singleMatch) {
+    const idx = FR_DAY_INDEX[singleMatch[1]]
+    if (idx == null) return null
+    return new Set([idx])
+  }
+  return null
+}
+
+/**
+ * Détermine si un commerce / école est OUVERT maintenant selon sa
+ * chaîne d'horaires française.
+ *
+ * @param hours  Chaîne comme "Lun-Ven 8h-18h, Sam 8h-12h" ou null.
+ * @returns true si ouvert, false sinon (y compris si non parsable).
+ */
+export function isOpenNow(hours: string | null | undefined): boolean {
+  if (!hours || typeof hours !== 'string') return false
+  const lower = hours.toLowerCase().trim()
+  if (lower.length === 0) return false
+
+  // 24/7, 24h/24, 7j/7, ouvert 24h/24
+  if (
+    lower.includes('24/7') ||
+    lower.includes('24h/24') ||
+    lower.includes('24h/24h') ||
+    lower.includes('7j/7') ||
+    lower.includes('7j/24') ||
+    lower.includes('ouvert 24h')
+  ) {
+    return true
+  }
+
+  const now = new Date()
+  const dayIdx = now.getDay() // 0=Dim, 6=Sam
+  const curMinutes = now.getHours() * 60 + now.getMinutes()
+
+  // Découpe la chaîne en blocs séparés par "," ou ";" ou "et"
+  const blocks = lower.split(/[,;]|\bet\b/)
+  for (const block of blocks) {
+    const trimmed = block.trim()
+    if (trimmed.length === 0) continue
+
+    // Cas spécial : bloc sans jour (juste une plage horaire "8h-18h")
+    // → s'applique tous les jours.
+    const timeRangeOnly = parseTimeRange(trimmed)
+    if (timeRangeOnly) {
+      const [start, end] = timeRangeOnly
+      if (curMinutes >= start && curMinutes < end) return true
+      continue
+    }
+
+    // Sinon : "Lun-Ven 8h-18h" → on sépare jours et plages.
+    // On cherche une range de jours au début, puis une range de temps.
+    const dayPartMatch = trimmed.match(/^([a-zé]+(?:\s*[-–au]+\s*[a-zé]+)?)\s+/)
+    if (!dayPartMatch) continue
+    const days = parseDayRange(dayPartMatch[1])
+    if (!days) continue
+    // Le reste = plage(s) horaire(s)
+    const rest = trimmed.slice(dayPartMatch[0].length).trim()
+    const ranges = rest.split(/\s*et\s*|\s+/).filter(Boolean)
+    for (const r of ranges) {
+      const tr = parseTimeRange(r)
+      if (!tr) continue
+      const [start, end] = tr
+      if (days.has(dayIdx) && curMinutes >= start && curMinutes < end) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** Indique si une chaîne d'horaires est parsable (non vide et structurée). */
+export function hasParsableHours(hours: string | null | undefined): boolean {
+  if (!hours || typeof hours !== 'string') return false
+  const lower = hours.toLowerCase().trim()
+  if (lower.length === 0) return false
+  if (
+    lower.includes('24/7') ||
+    lower.includes('24h/24') ||
+    lower.includes('7j/7') ||
+    lower.includes('ouvert 24h')
+  ) {
+    return true
+  }
+  // Présence d'un token horaire "Nh" ou "NhMm"
+  return /\d{1,2}h\d{0,2}/i.test(lower)
+}
+
+// ============================================================
 // Helpers SOS silencieux — capture discrète photo + audio
 // ============================================================
 
@@ -1113,10 +1435,68 @@ function businessCategoryColor(category: string): string {
 }
 
 // ============================================================
+// Gamification — fire-and-forget POST /api/city/citizens/:phone/points
+// ------------------------------------------------------------
+// Task 2-E · Feature #4 — Points wiring.
+//
+// Après chaque action citoyenne réussie (signalement, fraude fiscale,
+// annonce de quartier, check-in école), on envoie un POST best-effort
+// pour créditer les points. Aucun blocage de l'UI : si l'appel échoue
+// (réseau, citoyen non inscrit, rate-limit), on ignore silencieusement.
+//
+// Sur succès (delta > 0), on toast "Vous avez gagné X points !" via
+// la fonction toast passée en paramètre (la même que useToast()).
+// ============================================================
+
+type PointsAction = 'report' | 'tax_report' | 'quartier_ad' | 'checkin' | 'reward_convert'
+
+/**
+ * Crédite des points à un citoyen (best-effort, fire-and-forget).
+ * Ne lance JAMAIS d'exception — les erreurs sont avalées silencieusement.
+ *
+ * @param phone      Téléphone du citoyen (format URL-safe).
+ * @param action     Action citoyenne (report, tax_report, quartier_ad, checkin, reward_convert).
+ * @param reference  Référence optionnelle (incidentId, taxReportId…).
+ * @param toast      Fonction toast de useToast() — affiche "Vous avez gagné X points !" sur succès.
+ */
+async function firePointsAward(
+  phone: string | null | undefined,
+  action: PointsAction,
+  reference?: string,
+  toast?: (opts: { title: string; description?: string }) => void,
+): Promise<void> {
+  if (!phone || !toast) return
+  try {
+    const url = `/api/city/citizens/${encodeURIComponent(phone)}/points`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, reference }),
+    })
+    const json = (await res.json().catch(() => null)) as {
+      ok: boolean
+      data?: { awarded?: number; newBalance?: number }
+      error?: string
+    } | null
+    if (json?.ok && typeof json.data?.awarded === 'number' && json.data.awarded > 0) {
+      toast({
+        title: `Vous avez gagné ${json.data.awarded} points !`,
+        description:
+          typeof json.data.newBalance === 'number'
+            ? `Votre solde : ${json.data.newBalance} points.`
+            : undefined,
+      })
+    }
+  } catch {
+    /* best-effort — silencieux */
+  }
+}
+
+// ============================================================
 // Composant principal
 // ============================================================
 
-type Phase = 'loading' | 'welcome' | 'error' | 'main' | 'sub' | 'confirmation'
+type Phase = 'loading' | 'welcome' | 'error' | 'main' | 'sub' | 'confirmation' | 'mes_signalements'
 
 type Confirmation = {
   emoji: string
@@ -1134,6 +1514,32 @@ export function CityScanView({
   onExit?: () => void
 }) {
   const { toast } = useToast()
+
+  // --- Langue (i18n) — FR / WO / EN, persistée dans localStorage ---
+  // Récupérée au montage depuis localStorage (clé 'city_lang'). Défaut 'fr'.
+  // Au changement, on persiste ET on met à jour setTtsLang() pour que la
+  // voix Aminata utilise la bonne langue lors des prochains parler().
+  const [lang, setLang] = useState<Lang>(() => {
+    if (typeof window === 'undefined') return 'fr'
+    try {
+      const stored = localStorage.getItem('city_lang')
+      if (stored === 'fr' || stored === 'wo' || stored === 'en') return stored
+    } catch {
+      /* ignore — SSR ou localStorage indisponible */
+    }
+    return 'fr'
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('city_lang', lang)
+    } catch {
+      /* ignore */
+    }
+    // Synchro TTS — Wolof va fallback sur voix FR si indispo (warn console).
+    setStaffTtsLang(LANG_TO_TTS[lang])
+  }, [lang])
+  // Translator mémorisé — re-créé uniquement quand lang change.
+  const t = useMemo(() => makeTranslator(lang), [lang])
 
   // --- Phase & navigation ---
   const [phase, setPhase] = useState<Phase>('loading')
@@ -1551,6 +1957,17 @@ export function CityScanView({
         gpsSent: !!gpsLat,
         timestamp: result.incident.createdAt,
       })
+
+      // Gamification — fire-and-forget +10 points pour un signalement.
+      // Best-effort : si le citoyen n'est pas inscrit, l'appel 404 et on
+      // ignore silencieusement (le signalement reste validé).
+      void firePointsAward(
+        citizenPhone,
+        'report',
+        result.incident.id,
+        toast,
+      )
+
       setPhase('confirmation')
     },
     [plate, gpsConsent, citizenPhone, toast],
@@ -1632,6 +2049,36 @@ export function CityScanView({
     setForceFullMenu(true)
     setPhase('main')
   }
+  // Mes signalements — ouvre la vue historique citoyen (phase dédiée).
+  const openMesSignalements = () => {
+    setPhase('mes_signalements')
+  }
+
+  // ---------------------------------------------------------------
+  // 6b. Push subscription (citoyen) — "Recevoir des notifications"
+  //     Best-effort : masqué si Push API indisponible.
+  // ---------------------------------------------------------------
+  const handleSubscribePush = useCallback(async () => {
+    if (!citizenPhone) {
+      // On force l'identification d'abord — le phone est requis côté serveur
+      // pour cibler la subscription.
+      const phone = await ensureCitizen('general')
+      if (!phone) return // annulé
+      const result = await subscribeToCityPush({ scope: 'citizen', citizenPhone: phone })
+      if (result.ok) {
+        toast({ title: t('notifications_enabled') })
+      } else {
+        toast({ title: t('notifications_failed'), description: result.error })
+      }
+      return
+    }
+    const result = await subscribeToCityPush({ scope: 'citizen', citizenPhone })
+    if (result.ok) {
+      toast({ title: t('notifications_enabled') })
+    } else {
+      toast({ title: t('notifications_failed'), description: result.error })
+    }
+  }, [citizenPhone, ensureCitizen, toast, t])
 
   // ============================================================
   // Rendu
@@ -1710,6 +2157,28 @@ export function CityScanView({
             className="relative z-10 w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl"
             style={{ borderRadius: '28px' }}
           >
+            {/* Language picker — FR / WO / EN (à côté du logo mairie) */}
+            <div className="mb-4 flex items-center justify-center gap-1.5">
+              <Globe className="size-3.5 text-[#1A1A1A]/40" />
+              {(['fr', 'wo', 'en'] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLang(l)}
+                  className={cn(
+                    'rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition',
+                    lang === l
+                      ? 'bg-[#0026A3] text-white shadow'
+                      : 'bg-[#F5F5F5] text-[#1A1A1A]/60 hover:bg-[#EAEAEA]',
+                  )}
+                  aria-label={`Langue ${l}`}
+                  aria-pressed={lang === l}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+
             {/* Avatar — logo de la mairie (ou emoji fallback) */}
             <div className="relative mx-auto mb-5">
               <div
@@ -1739,17 +2208,17 @@ export function CityScanView({
               />
             </div>
 
-            {/* Titre principal */}
+            {/* Titre principal — traduit via t() */}
             <h1
               className="mb-2 text-2xl font-bold text-[#1A1A1A]"
               style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
             >
-              {welcomeIsEvening ? 'Bonsoir' : 'Bonjour'}, je suis {welcomeName}
+              {t(welcomeIsEvening ? 'welcome_title_evening' : 'welcome_title', { name: welcomeName })}
             </h1>
 
             {/* Sous-titre */}
             <p className="mb-6 text-sm font-bold uppercase tracking-wider text-[#0026A3]">
-              Votre guide citoyenne
+              {t('welcome_subtitle')}
             </p>
 
             {/* Carte lieu — tuile bleue signalétique */}
@@ -1783,7 +2252,7 @@ export function CityScanView({
               }}
             >
               <span className="text-2xl">▶</span>
-              <span>Accéder aux services</span>
+              <span>{t('welcome_access_services')}</span>
             </button>
 
             {/* Note */}
@@ -1793,11 +2262,33 @@ export function CityScanView({
             >
               <span className="text-lg">📱</span>
               <p className="text-left text-xs text-[#1A1A1A]/60">
-                Activez le son de votre téléphone pour entendre {welcomeName} vous accueillir.
+                {t('welcome_sound_hint', { name: welcomeName })}
               </p>
             </div>
           </div>
         </div>
+      </div>
+    )
+  }
+
+  // ---------------------------------------------------------------
+  // 6.1c. Phase mes_signalements — historique citoyen
+  // ---------------------------------------------------------------
+  if (phase === 'mes_signalements' && plate) {
+    return (
+      <div className={rootClass} style={rootStyle}>
+        {interFontLinkEl}
+        <MesSignalementsView
+          plate={plate}
+          citizenPhone={citizenPhone}
+          onBack={backToMain}
+          onEnsureCitizen={ensureCitizen}
+          showCitizenModal={showCitizenModal}
+          citizenModalMode={citizenModalMode}
+          citizenSubmitting={citizenSubmitting}
+          onCitizenSubmit={handleCitizenSubmit}
+          onCitizenCancel={handleCitizenCancel}
+        />
       </div>
     )
   }
@@ -1930,6 +2421,7 @@ export function CityScanView({
               setGpsLoading={setGpsLoading}
               submitting={submitting}
               setSubmitting={setSubmitting}
+              registeredPhone={citizenPhone}
               onSubmitSuccess={(data) => {
                 setConfirmation({
                   emoji: '🚨',
@@ -1938,6 +2430,8 @@ export function CityScanView({
                   gpsSent: !!data.gpsLat,
                   timestamp: new Date().toLocaleTimeString('fr-FR'),
                 })
+                // Gamification — +50 points pour signalement fraude fiscale.
+                void firePointsAward(citizenPhone, 'tax_report', undefined, toast)
                 setPhase('confirmation')
               }}
             />
@@ -1945,7 +2439,9 @@ export function CityScanView({
           {activeModule === 'itineraire' && <ItineraireView plate={plate} />}
           {activeModule === 'annonces' && <AnnoncesView plate={plate} />}
           {activeModule === 'sante' && <SanteView plate={plate} />}
-          {activeModule === 'quartier_ads' && <QuartierAdsView plate={plate} />}
+          {activeModule === 'quartier_ads' && (
+            <QuartierAdsView plate={plate} citizenPhone={citizenPhone} toast={toast} />
+          )}
           {activeModule === 'ecoles' && <SchoolsView plate={plate} />}
         </SubViewShell>
 
@@ -1999,7 +2495,20 @@ export function CityScanView({
   return (
     <div className={rootClass} style={rootStyle}>
       {interFontLinkEl}
-      <MainView plate={plate} onOpenModule={openModule} onExit={onExit} currentHour={currentHour} theme={qrTheme} qrConfig={qrConfig} />
+      <MainView
+        plate={plate}
+        onOpenModule={openModule}
+        onExit={onExit}
+        currentHour={currentHour}
+        theme={qrTheme}
+        qrConfig={qrConfig}
+        lang={lang}
+        t={t}
+        onLangChange={setLang}
+        citizenPhone={citizenPhone}
+        onOpenMesSignalements={openMesSignalements}
+        onSubscribePush={handleSubscribePush}
+      />
       {showCitizenModal && (
         <CitizenRegistrationModal
           open={showCitizenModal}
@@ -2025,6 +2534,12 @@ function MainView({
   currentHour,
   theme,
   qrConfig,
+  lang,
+  t,
+  onLangChange,
+  citizenPhone,
+  onOpenMesSignalements,
+  onSubscribePush,
 }: {
   plate: CityPlate
   onOpenModule: (id: ModuleId) => void
@@ -2037,6 +2552,18 @@ function MainView({
     aminataName: string
     mairieServices: Array<{ label: string; phone: string }>
   } | null
+  /** Langue UI courante (FR / WO / EN). */
+  lang: Lang
+  /** Translateur t(key, vars?) créé via makeTranslator(lang). */
+  t: (key: string, vars?: Record<string, string | number>) => string
+  /** Callback de changement de langue (persistant localStorage). */
+  onLangChange: (l: Lang) => void
+  /** Téléphone du citoyen si inscrit (null sinon). */
+  citizenPhone?: string | null
+  /** Ouvre la vue "Mes signalements". */
+  onOpenMesSignalements?: () => void
+  /** Abonne l'appareil aux push notifications (citoyen). */
+  onSubscribePush?: () => void
 }) {
   const isNight = currentHour >= 22 || currentHour < 6
   // --- Salutation adaptée à l'heure (Task 4) ---
@@ -2111,31 +2638,53 @@ function MainView({
         className="relative overflow-hidden px-5 pb-6 pt-5 shadow-xl"
         style={{ background: tc.headerBg, borderRadius: tc.headerRadius }}
       >
-        {/* Top bar: logo */}
-        <div className="flex items-center gap-3">
-          {/* Tuile blanche avec logo mairie (ou emoji fallback) */}
-          <div className="flex h-16 w-16 items-center justify-center bg-white" style={{ borderRadius: '14px' }}>
-            {mairieLogo ? (
-              <img src={mairieLogo} alt="Logo mairie" className="h-14 w-14 rounded-lg object-cover" />
-            ) : (
-              <span className="text-2xl">👋</span>
-            )}
+        {/* Top bar: logo + language picker */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {/* Tuile blanche avec logo mairie (ou emoji fallback) */}
+            <div className="flex h-16 w-16 items-center justify-center bg-white" style={{ borderRadius: '14px' }}>
+              {mairieLogo ? (
+                <img src={mairieLogo} alt="Logo mairie" className="h-14 w-14 rounded-lg object-cover" />
+              ) : (
+                <span className="text-2xl">👋</span>
+              )}
+            </div>
+            <div>
+              <p className="text-sm font-bold uppercase tracking-wider text-white">
+                {aminataName.toUpperCase()}
+              </p>
+              <p className="text-[10px] uppercase tracking-[0.2em] text-white/60">
+                Votre Quartier
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-sm font-bold uppercase tracking-wider text-white">
-              {aminataName.toUpperCase()}
-            </p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-white/60">
-              Votre Quartier
-            </p>
+          {/* Language picker — 3 petits boutons (FR / WO / EN) */}
+          <div className="flex items-center gap-1 rounded-xl bg-white/10 p-1">
+            {(['fr', 'wo', 'en'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => onLangChange(l)}
+                className={cn(
+                  'rounded-lg px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition',
+                  lang === l
+                    ? 'bg-white text-[#0026A3] shadow'
+                    : 'text-white/70 hover:bg-white/15',
+                )}
+                aria-label={`Langue ${l}`}
+                aria-pressed={lang === l}
+              >
+                {l}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Greeting */}
+        {/* Greeting — traduit via t() si qrTitle non customisé */}
         <h1 className="mt-5 text-2xl font-bold leading-tight text-white">
           {qrConfig?.qrTitle && qrConfig.qrTitle !== 'Bonjour, je suis Aminata.'
             ? qrConfig.qrTitle
-            : (isEvening ? `Bonsoir, je suis ${aminataName}.` : `Bonjour, je suis ${aminataName}.`)}
+            : t(isEvening ? 'welcome_title_evening' : 'welcome_title', { name: aminataName })}
         </h1>
         <p className="mt-1 text-sm text-white/80">
           {isNight ? '🌙 Service nuit actif.' : (qrConfig?.qrSubtitle ?? 'Je suis là pour vous aider dans votre quartier.')}
@@ -2152,6 +2701,37 @@ function MainView({
               {plate.district ? `${plate.district} · ` : ''}Dakar · #{plate.plateNumber}
             </p>
           </div>
+        </div>
+
+        {/* Rangée d'actions rapides : "Mes signalements" + "Notifications" */}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {/* Mes signalements — historique citoyen (ClipboardList) */}
+          {onOpenMesSignalements && (
+            <button
+              type="button"
+              onClick={onOpenMesSignalements}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFD700] px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A] shadow transition hover:-translate-y-0.5 hover:shadow-lg"
+              aria-label={t('mes_signalements')}
+            >
+              <ClipboardList className="size-4" />
+              {t('mes_signalements')}
+            </button>
+          )}
+          {/* Recevoir des notifications — masqué si Push API indisponible */}
+          {onSubscribePush &&
+            typeof window !== 'undefined' &&
+            'serviceWorker' in navigator &&
+            'PushManager' in window && (
+              <button
+                type="button"
+                onClick={onSubscribePush}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-white shadow transition hover:-translate-y-0.5 hover:bg-white/25"
+                aria-label={t('receive_notifications')}
+              >
+                <Bell className="size-4" />
+                {t('receive_notifications')}
+              </button>
+            )}
         </div>
       </header>
 
@@ -2286,7 +2866,8 @@ function MainView({
                   className="text-base font-bold uppercase leading-tight tracking-wide"
                   style={{ color: textColor, fontFamily: tc.fontFamily }}
                 >
-                  {mod.title}
+                  {/* Titre traduit via t() — fallback sur mod.title si pas de clé */}
+                  {t(MODULE_TITLE_KEYS[mod.id] ?? '') || mod.title}
                 </h2>
                 <p
                   className="mt-0.5 text-xs leading-snug"
@@ -2318,12 +2899,12 @@ function MainView({
                 </svg>
               </div>
 
-              {/* Badge spécial (urgence SOS) */}
+              {/* Badge spécial (urgence SOS) — traduit */}
               {mod.id === 'urgence' && (
                 <span
                   className="absolute right-4 top-4 rounded-md bg-[#FFD700] px-2 py-0.5 text-[10px] font-bold uppercase text-[#1A1A1A]"
                 >
-                  SOS
+                  {t('sos_button')}
                 </span>
               )}
               {/* Badge ANTI-FRAUDE IA (tax_fraud) — emphase visuelle */}
@@ -2353,7 +2934,7 @@ function MainView({
           }}
         >
           <span className="text-sm font-bold uppercase tracking-wide">
-            {showMoreServices ? 'Voir moins' : 'Plus de services'}
+            {showMoreServices ? t('see_less') : t('more_services')}
           </span>
           <svg
             className="transition-transform group-hover:scale-110"
@@ -2375,9 +2956,9 @@ function MainView({
           border: '4px solid white',
           animation: 'sosPulse 2s infinite',
         }}
-        aria-label="SOS Urgence"
+        aria-label={t('sos_button')}
       >
-        <span className="text-sm">SOS</span>
+        <span className="text-sm">{t('sos_button')}</span>
       </button>
       {/* === PWA — "Aminata dans ma poche" (en bas, après tous les modules) === */}
       {!alreadyInstalled && (
@@ -2403,9 +2984,9 @@ function MainView({
           }}
           className="mx-auto mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0026A3] py-4 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
           style={{ borderRadius: tc.cardRadius }}
-          aria-label="Installer Aminata sur mon téléphone"
+          aria-label={t('install_app')}
         >
-          📱 Aminata dans ma poche — Installer l'application
+          📱 {t('install_app')}
         </button>
       )}
 
@@ -4384,6 +4965,9 @@ function ArtisansView({
   // Quand non-null ET commerce restaurant premium avec menu, on remplace
   // la liste par <RestaurantOrderView /> (overlay plein écran).
   const [selectedRestaurant, setSelectedRestaurant] = useState<CityBusiness | null>(null)
+  // Filtre "Ouvert maintenant" — jaune #FFD700 quand actif, affiche le
+  // nombre de commerces actuellement ouverts selon isOpenNow(hours).
+  const [showOpenOnly, setShowOpenOnly] = useState(false)
 
   // Tri : sponsorisés en premier, puis par distance croissante.
   const sorted = useMemo(() => {
@@ -4395,6 +4979,17 @@ function ArtisansView({
       return da - db
     })
   }, [businesses])
+
+  // Nombre de commerces actuellement OUVERTS (pour le badge du toggle).
+  const openCount = useMemo(
+    () => sorted.filter((b) => isOpenNow(b.hours)).length,
+    [sorted],
+  )
+  // Liste filtrée si "Ouvert maintenant" est actif.
+  const visibleBusinesses = useMemo(
+    () => (showOpenOnly ? sorted.filter((b) => isOpenNow(b.hours)) : sorted),
+    [sorted, showOpenOnly],
+  )
 
   if (loading) {
     return (
@@ -4472,10 +5067,45 @@ function ArtisansView({
         })}
       </div>
 
+      {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
+      <button
+        type="button"
+        onClick={() => setShowOpenOnly((v) => !v)}
+        className={cn(
+          'flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold uppercase tracking-wide transition-all hover:-translate-y-0.5 active:scale-[0.98]',
+          showOpenOnly
+            ? 'text-[#1A1A1A] shadow-lg'
+            : 'bg-white text-[#1A1A1A]/70 ring-1 ring-[#1A1A1A]/15 hover:ring-[#1A1A1A]/30',
+        )}
+        style={
+          showOpenOnly
+            ? {
+                backgroundColor: '#FFD700',
+                boxShadow: '0 8px 20px rgba(255,215,0,0.35)',
+              }
+            : undefined
+        }
+        aria-pressed={showOpenOnly}
+      >
+        <Clock className="size-4" />
+        <span>Ouvert maintenant</span>
+        {openCount > 0 && (
+          <span
+            className={cn(
+              'ml-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold',
+              showOpenOnly ? 'bg-[#1A1A1A]/15 text-[#1A1A1A]' : 'bg-[#00A651]/15 text-[#00A651]',
+            )}
+          >
+            {openCount}
+          </span>
+        )}
+      </button>
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
-          {sorted.length} commerce{sorted.length > 1 ? 's' : ''} à moins de 500m
+          {visibleBusinesses.length} commerce{visibleBusinesses.length > 1 ? 's' : ''}
+          {showOpenOnly ? ' ouvert(s)' : ' à moins de 500m'}
         </h2>
         <Badge className="bg-[#00A651]/10 text-[#00A651]">
           <Check className="size-3" />
@@ -4483,20 +5113,31 @@ function ArtisansView({
         </Badge>
       </div>
 
-      {sorted.length === 0 ? (
+      {visibleBusinesses.length === 0 ? (
         <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
           <Wrench className="mx-auto size-10 text-[#1A1A1A]/30" />
           <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
-            Aucun commerce trouvé
+            {showOpenOnly ? 'Aucun commerce ouvert actuellement' : 'Aucun commerce trouvé'}
           </p>
           <p className="mt-1 text-xs text-[#1A1A1A]/55">
-            {district
-              ? `Pour le quartier « ${district} ». Essayez une autre catégorie.`
-              : 'Essayez une autre catégorie ou élargissez votre recherche.'}
+            {showOpenOnly
+              ? 'Essayez de désactiver le filtre « Ouvert maintenant » pour voir tous les commerces.'
+              : district
+                ? `Pour le quartier « ${district} ». Essayez une autre catégorie.`
+                : 'Essayez une autre catégorie ou élargissez votre recherche.'}
           </p>
+          {showOpenOnly && (
+            <Button
+              variant="outline"
+              className="mt-3 rounded-full"
+              onClick={() => setShowOpenOnly(false)}
+            >
+              Voir tous les commerces
+            </Button>
+          )}
         </div>
       ) : (
-        sorted.map((b) => (
+        visibleBusinesses.map((b) => (
           <BusinessCard
             key={b.id}
             business={b}
@@ -5416,7 +6057,7 @@ function BusinessCard({
             {business.category}
           </span>
 
-          {/* Métadonnées : distance + heures */}
+          {/* Métadonnées : distance + heures + indicateur "Ouvert maintenant" */}
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#1A1A1A]/55">
             {business.distance != null && (
               <span className="inline-flex items-center gap-1">
@@ -5424,10 +6065,26 @@ function BusinessCard({
                 {Math.round(business.distance)} m
               </span>
             )}
-            {business.hours && (
-              <span className="inline-flex items-center gap-1">
+            {business.hours && hasParsableHours(business.hours) && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1',
+                  isOpenNow(business.hours) && 'font-semibold text-[#00A651]',
+                )}
+              >
                 <Clock className="size-3" />
                 {business.hours}
+                {isOpenNow(business.hours) && (
+                  <span className="ml-0.5 rounded-full bg-[#00A651]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#00A651]">
+                    Ouvert
+                  </span>
+                )}
+              </span>
+            )}
+            {business.hours && !hasParsableHours(business.hours) && (
+              <span className="inline-flex items-center gap-1 italic text-[#1A1A1A]/40">
+                <Clock className="size-3" />
+                Horaires non précisés
               </span>
             )}
             {typeof business.rating === 'number' && business.rating > 0 && (
@@ -6080,6 +6737,7 @@ function TaxFraudView({
   setGpsLoading,
   submitting,
   setSubmitting,
+  registeredPhone,
   onSubmitSuccess,
 }: {
   plate: CityPlate
@@ -6089,12 +6747,16 @@ function TaxFraudView({
   setGpsLoading: (v: boolean) => void
   submitting: boolean
   setSubmitting: (v: boolean) => void
+  /** Téléphone du citoyen si inscrit (pré-remplit le champ récompense). */
+  registeredPhone?: string | null
   onSubmitSuccess: (data: { gpsLat?: number; gpsLng?: number; reward?: { amount: number } }) => void
 }) {
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null)
   const [vehiclePlate, setVehiclePlate] = useState('')
   const [description, setDescription] = useState('')
-  const [citizenPhone, setCitizenPhone] = useState('')
+  // Pré-rempli avec le téléphone inscrit (registration state) — le citoyen
+  // peut le modifier si nécessaire.
+  const [citizenPhone, setCitizenPhone] = useState(registeredPhone ?? '')
   const [gpsLat, setGpsLat] = useState<number | null>(null)
   const [gpsLng, setGpsLng] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -7278,8 +7940,19 @@ function quartierAdTypeColor(type: string): string {
   return AMINATA_TOKENS.bleu
 }
 
-function QuartierAdsView({ plate }: { plate: CityPlate }) {
-  const { toast } = useToast()
+function QuartierAdsView({
+  plate,
+  citizenPhone,
+  toast: toastProp,
+}: {
+  plate: CityPlate
+  /** Téléphone du citoyen si inscrit (pour créditer les points après publication). */
+  citizenPhone?: string | null
+  /** Toast injecté depuis le parent (pour afficher "Vous avez gagné X points !"). */
+  toast?: (opts: { title: string; description?: string }) => void
+}) {
+  const { toast: localToast } = useToast()
+  const toast = toastProp ?? localToast
   const [ads, setAds] = useState<QuartierAd[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -7326,6 +7999,10 @@ function QuartierAdsView({ plate }: { plate: CityPlate }) {
         onSuccess={() => {
           setShowForm(false)
           fetchAds()
+          // Gamification — +5 points pour publication d'annonce de quartier.
+          // Best-effort : si le citoyen n'est pas inscrit, l'appel 404 et on
+          // ignore silencieusement (l'annonce reste publiée).
+          void firePointsAward(citizenPhone, 'quartier_ad', undefined, toast)
         }}
       />
     )
@@ -8005,6 +8682,8 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
   const [error, setError] = useState<string | null>(null)
   const [selectedType, setSelectedType] = useState<string>('all')
   const [showForm, setShowForm] = useState(false)
+  // Filtre "Ouvert maintenant" — jaune #FFD700 quand actif, badge count.
+  const [showOpenOnly, setShowOpenOnly] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -8058,6 +8737,13 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
     ? `Plaque #${plate.plateNumber} · ${plate.district}`
     : `Plaque #${plate.plateNumber}`
 
+  // Nombre d'écoles actuellement OUVERTES (pour le badge du toggle).
+  const openCount = schools.filter((s) => isOpenNow(s.hours)).length
+  // Liste filtrée si "Ouvert maintenant" est actif.
+  const visibleSchools = showOpenOnly
+    ? schools.filter((s) => isOpenNow(s.hours))
+    : schools
+
   return (
     <div
       className="aminata-screen-enter space-y-4"
@@ -8102,6 +8788,42 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
         ))}
       </div>
 
+      {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
+      <button
+        type="button"
+        onClick={() => setShowOpenOnly((v) => !v)}
+        className={cn(
+          'flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold uppercase tracking-wide transition-all hover:-translate-y-0.5 active:scale-[0.98]',
+          showOpenOnly
+            ? 'text-[#1A1A1A] shadow-lg'
+            : 'bg-white text-[#1F2937]/70 ring-1 ring-[#E5E7EB] hover:ring-[#9CA3AF]',
+        )}
+        style={
+          showOpenOnly
+            ? {
+                backgroundColor: '#FFD700',
+                boxShadow: '0 8px 20px rgba(255,215,0,0.35)',
+              }
+            : undefined
+        }
+        aria-pressed={showOpenOnly}
+      >
+        <Clock className="size-4" />
+        <span>Ouvert maintenant</span>
+        {openCount > 0 && (
+          <span
+            className={cn(
+              'ml-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold',
+              showOpenOnly
+                ? 'bg-[#1A1A1A]/15 text-[#1A1A1A]'
+                : 'bg-[#1E3A8A]/15 text-[#1E3A8A]',
+            )}
+          >
+            {openCount}
+          </span>
+        )}
+      </button>
+
       {/* Liste */}
       {loading ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-white py-16 shadow-sm">
@@ -8120,7 +8842,7 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
             Réessayez dans quelques instants.
           </p>
         </div>
-      ) : schools.length === 0 ? (
+      ) : visibleSchools.length === 0 ? (
         // Empty state — friendly message with GraduationCap icon
         <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
           <div
@@ -8130,11 +8852,22 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
             <GraduationCap className="size-8" style={{ color: AMINATA_TOKENS.bleu }} />
           </div>
           <p className="mt-3 text-base font-bold" style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}>
-            Aucun établissement pour ce filtre.
+            {showOpenOnly ? 'Aucune école ouverte actuellement.' : 'Aucun établissement pour ce filtre.'}
           </p>
           <p className="mt-1 text-xs" style={{ color: AMINATA_TOKENS.gris }}>
-            Référencez une école ou un cours dans votre quartier.
+            {showOpenOnly
+              ? 'Désactivez le filtre « Ouvert maintenant » pour voir tous les établissements.'
+              : 'Référencez une école ou un cours dans votre quartier.'}
           </p>
+          {showOpenOnly && (
+            <Button
+              variant="outline"
+              className="mt-3 rounded-full"
+              onClick={() => setShowOpenOnly(false)}
+            >
+              Voir toutes les écoles
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -8144,7 +8877,8 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
               className="text-[11px] font-extrabold uppercase tracking-[0.12em]"
               style={{ color: AMINATA_TOKENS.texte }}
             >
-              {schools.length} établissement{schools.length > 1 ? 's' : ''}
+              {visibleSchools.length} établissement{visibleSchools.length > 1 ? 's' : ''}
+              {showOpenOnly ? ' ouvert(s)' : ''}
             </span>
             <span
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold"
@@ -8159,7 +8893,7 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
           </div>
 
           {/* Cartes — cascade animation */}
-          {schools.map((s, idx) => (
+          {visibleSchools.map((s, idx) => (
             <SchoolCard key={s.id} school={s} plate={plate} index={idx} />
           ))}
         </>
@@ -8272,16 +9006,39 @@ function SchoolCard({
         </p>
       )}
 
-      {/* Hours + Address — compact meta row */}
+      {/* Hours + Address — compact meta row + indicateur "Ouvert maintenant" */}
       {(school.hours || school.address) && (
         <div
           className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium"
           style={{ color: AMINATA_TOKENS.gris }}
         >
-          {school.hours && (
-            <span className="inline-flex items-center gap-1">
+          {school.hours && hasParsableHours(school.hours) && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1',
+                isOpenNow(school.hours) && 'font-semibold',
+              )}
+              style={isOpenNow(school.hours) ? { color: AMINATA_TOKENS.vert } : undefined}
+            >
               <Clock className="size-3" />
               {school.hours}
+              {isOpenNow(school.hours) && (
+                <span
+                  className="ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
+                  style={{
+                    backgroundColor: `${AMINATA_TOKENS.vert}15`,
+                    color: AMINATA_TOKENS.vert,
+                  }}
+                >
+                  Ouvert
+                </span>
+              )}
+            </span>
+          )}
+          {school.hours && !hasParsableHours(school.hours) && (
+            <span className="inline-flex items-center gap-1 italic" style={{ color: AMINATA_TOKENS.grisClair }}>
+              <Clock className="size-3" />
+              Horaires non précisés
             </span>
           )}
           {school.address && (
@@ -9035,6 +9792,11 @@ function SchoolCheckinView({
         // Mock : on suppose que la notification parent part à chaque fois.
         parentNotified: true,
       })
+      // Gamification — +2 points pour un check-in école (arrivée / départ).
+      // On n'gamifie PAS le SOS ('sos') — la sécurité n'est jamais récompensée.
+      if (status === 'arrived' || status === 'left') {
+        void firePointsAward(phone, 'checkin', result.checkin.id, toast)
+      }
       setLocalPhase('confirm')
     } else {
       toast({
@@ -9354,6 +10116,454 @@ function SchoolCheckinConfirmation({
           <ArrowLeft className="size-3 rotate-180" />
         </Button>
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// MesSignalementsView — historique citoyen ("Mes signalements")
+// ------------------------------------------------------------
+// Task 2-E · Feature #1 — Citizen incident history.
+//
+// Le citoyen (identifié par son téléphone) consulte l'historique des
+// incidents qu'il a créés depuis les plaques QR. Route publique :
+// GET /api/city/citizens/[phone]/incidents — aucun token requis.
+//
+// Affichage :
+//   - Liste de cartes (type icône, catégorie badge, description
+//     courte, status pill coloré, date, plaque label).
+//   - Chaque carte est expansible pour afficher la timeline
+//     (created → arrivedAt → resolvedAt) + lien Google Maps si GPS.
+//   - Empty state : "Vous n'avez pas encore de signalements…"
+//   - Si citoyen non inscrit : invite à s'identifier d'abord
+//     (réutilise CitizenRegistrationModal).
+//   - Bouton retour + bouton refresh (re-fetch).
+// ============================================================
+
+/** Format DTO renvoyé par /api/city/citizens/[phone]/incidents. */
+type CitizenIncidentDto = {
+  id: string
+  type: string
+  category: string | null
+  description: string | null
+  status: string // pending | assigned | in_progress | resolved
+  assignedTo: string | null
+  createdAt: string
+  arrivedAt: string | null
+  resolvedAt: string | null
+  plateLabel: string | null
+  plateDistrict: string | null
+  plateNumber: string | null
+  gpsLat: number | null
+  gpsLng: number | null
+}
+
+/** Map type d'incident → emoji + couleur pour la carte. */
+function incidentTypeVisual(type: string): { emoji: string; color: string; label: string } {
+  switch (type) {
+    case 'emergency':
+      return { emoji: '🚨', color: '#E30613', label: 'Urgence' }
+    case 'report':
+      return { emoji: '📢', color: '#FF6B00', label: 'Signalement' }
+    case 'orientation':
+      return { emoji: '🗺️', color: '#0066CC', label: 'Orientation' }
+    case 'artisan':
+      return { emoji: '🛠️', color: '#00A651', label: 'Artisan' }
+    case 'mairie':
+      return { emoji: '🏛️', color: '#6B4C9A', label: 'Mairie' }
+    default:
+      return { emoji: '📋', color: '#6B7280', label: type }
+  }
+}
+
+/** Map status → couleur + label de la pill de statut. */
+function incidentStatusPill(status: string): { bg: string; color: string; label: string } {
+  switch (status) {
+    case 'pending':
+      return { bg: '#FFA50015', color: '#FFA500', label: 'En attente' }
+    case 'assigned':
+      return { bg: '#0066CC15', color: '#0066CC', label: 'Assigné' }
+    case 'in_progress':
+      return { bg: '#0066CC15', color: '#0066CC', label: 'En cours' }
+    case 'resolved':
+      return { bg: '#00A65115', color: '#00A651', label: 'Résolu' }
+    default:
+      return { bg: '#6B728015', color: '#6B7280', label: status }
+  }
+}
+
+function MesSignalementsView({
+  plate,
+  citizenPhone,
+  onBack,
+  onEnsureCitizen,
+  showCitizenModal,
+  citizenModalMode,
+  citizenSubmitting,
+  onCitizenSubmit,
+  onCitizenCancel,
+}: {
+  plate: CityPlate
+  citizenPhone: string | null
+  onBack: () => void
+  onEnsureCitizen: (mode?: 'general' | 'school') => Promise<string | null>
+  showCitizenModal: boolean
+  citizenModalMode: 'general' | 'school'
+  citizenSubmitting: boolean
+  onCitizenSubmit: (data: {
+    phone: string
+    name?: string
+    schoolName?: string
+    parentPhone?: string
+  }) => Promise<boolean> | void
+  onCitizenCancel: () => void
+}) {
+  const [incidents, setIncidents] = useState<CitizenIncidentDto[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  // Phone résolu : soit citizenPhone (déjà inscrit), soit via onEnsureCitizen.
+  const [resolvedPhone, setResolvedPhone] = useState<string | null>(citizenPhone)
+
+  /** Fetch les incidents du citoyen (par téléphone). */
+  const fetchIncidents = useCallback(
+    async (phone: string) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const url = `/api/city/citizens/${encodeURIComponent(phone)}/incidents`
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data?: { incidents?: CitizenIncidentDto[] } }
+          | { ok: false; error?: string }
+          | null
+        if (json?.ok && Array.isArray(json.data?.incidents)) {
+          setIncidents(json.data.incidents)
+        } else {
+          setIncidents([])
+          if (json && !json.ok) setError(json.error ?? 'Service indisponible')
+        }
+      } catch {
+        setError('Connexion impossible. Vérifiez votre réseau.')
+        setIncidents([])
+      } finally {
+        setLoading(false)
+      }
+    },
+    [],
+  )
+
+  // Au montage : si le citoyen est inscrit, on fetch directement.
+  // Sinon, on ouvre le modal d'inscription (le fetch se fera après
+  // résolution du phone).
+  useEffect(() => {
+    if (resolvedPhone) {
+      void fetchIncidents(resolvedPhone)
+      return
+    }
+    // Pas de phone : on demande l'identification non-bloquante.
+    // On ne déclenche PAS automatiquement le modal ici pour éviter une
+    // boucle — on affiche l'écran "Identifiez-vous" avec un bouton.
+    setLoading(false)
+  }, [resolvedPhone, fetchIncidents])
+
+  /** Demande l'identification puis fetch les incidents. */
+  const handleIdentify = async () => {
+    const phone = await onEnsureCitizen('general')
+    if (phone) {
+      setResolvedPhone(phone)
+      void fetchIncidents(phone)
+    }
+  }
+
+  return (
+    <div className="mx-auto min-h-screen max-w-md bg-[#FAFAF7]">
+      {/* Header signalétique bleu */}
+      <header
+        className="px-5 pb-5 pt-5 shadow-xl"
+        style={{ background: '#0026A3', borderRadius: '0 0 24px 24px' }}
+      >
+        {/* Bouton retour */}
+        <button
+          onClick={onBack}
+          className="mb-4 flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold uppercase tracking-wider transition hover:bg-white/90"
+          style={{ color: '#1A1A1A' }}
+        >
+          <ArrowLeft className="size-3.5" />
+          <span>Retour</span>
+        </button>
+
+        <div className="flex items-center gap-3">
+          <div
+            className="flex h-12 w-12 items-center justify-center rounded-xl bg-white"
+            style={{ borderRadius: '14px' }}
+          >
+            <ClipboardList className="size-6 text-[#0026A3]" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-white" style={TITLE_FONT}>
+              Mes signalements
+            </h1>
+            <p className="text-xs text-white/70">
+              {resolvedPhone
+                ? `${incidents.length} signalement${incidents.length > 1 ? 's' : ''}`
+                : 'Identifiez-vous pour voir votre historique'}
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {/* Contenu */}
+      <main className="space-y-3 px-4 py-6">
+        {/* Cas 1 : citoyen non inscrit — invite à s'identifier */}
+        {!resolvedPhone && (
+          <div className="rounded-2xl border border-[#FFD700]/40 bg-[#FFD700]/10 p-6 text-center">
+            <LogIn className="mx-auto size-10 text-[#0026A3]" />
+            <h2 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+              Identifiez-vous
+            </h2>
+            <p className="mt-1 text-xs text-[#1A1A1A]/65">
+              Votre numéro de téléphone suffit pour voir l&apos;historique de vos
+              signalements et suivre leur traitement.
+            </p>
+            <Button
+              onClick={() => void handleIdentify()}
+              className="mt-4 w-full rounded-xl bg-[#0026A3] py-3 text-sm font-bold text-white hover:bg-[#1E40AF]"
+            >
+              <LogIn className="size-4" />
+              S&apos;identifier
+            </Button>
+          </div>
+        )}
+
+        {/* Cas 2 : chargement */}
+        {resolvedPhone && loading && (
+          <div className="flex flex-col items-center justify-center gap-3 py-16">
+            <Loader2 className="size-8 animate-spin text-[#0026A3]" />
+            <p className="text-sm text-[#1A1A1A]/55">Chargement de vos signalements…</p>
+          </div>
+        )}
+
+        {/* Cas 3 : erreur */}
+        {resolvedPhone && !loading && error && (
+          <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+            <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+            <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+              {error}
+            </p>
+            <Button
+              variant="outline"
+              className="mt-4 rounded-full"
+              onClick={() => resolvedPhone && void fetchIncidents(resolvedPhone)}
+            >
+              <RefreshCw className="size-3.5" />
+              Réessayer
+            </Button>
+          </div>
+        )}
+
+        {/* Cas 4 : empty state */}
+        {resolvedPhone && !loading && !error && incidents.length === 0 && (
+          <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+            <ClipboardList className="mx-auto size-12 text-[#1A1A1A]/25" />
+            <p className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+              Aucun signalement pour l&apos;instant
+            </p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/55">
+              Vous n&apos;avez pas encore de signalements. Utilisez les modules
+              ci-dessus pour signaler un incident.
+            </p>
+            <Button
+              className="mt-4 w-full rounded-xl bg-[#FF6B00] py-3 text-sm font-bold text-white hover:bg-[#e55f00]"
+              onClick={onBack}
+            >
+              <ArrowLeft className="size-4 rotate-180" />
+              Signaler un incident
+            </Button>
+          </div>
+        )}
+
+        {/* Cas 5 : liste des incidents */}
+        {resolvedPhone && !loading && !error && incidents.length > 0 && (
+          <>
+            {/* Toolbar refresh */}
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+                {incidents.length} signalement{incidents.length > 1 ? 's' : ''}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => resolvedPhone && void fetchIncidents(resolvedPhone)}
+              >
+                <RefreshCw className="size-3.5" />
+                Actualiser
+              </Button>
+            </div>
+
+            {/* Cartes */}
+            {incidents.map((inc) => {
+              const tv = incidentTypeVisual(inc.type)
+              const sp = incidentStatusPill(inc.status)
+              const expanded = expandedId === inc.id
+              const mapsUrl =
+                inc.gpsLat != null && inc.gpsLng != null
+                  ? `https://www.google.com/maps?q=${inc.gpsLat},${inc.gpsLng}`
+                  : null
+              return (
+                <article
+                  key={inc.id}
+                  className="overflow-hidden rounded-2xl bg-white shadow-sm"
+                  style={{ borderLeft: `4px solid ${tv.color}` }}
+                >
+                  {/* En-tête cliquable (expand/collapse) */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(expanded ? null : inc.id)}
+                    className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-[#FAFAF7]"
+                    aria-expanded={expanded}
+                  >
+                    <span className="text-2xl" aria-hidden>
+                      {tv.emoji}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {inc.category && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                            style={{ backgroundColor: `${tv.color}18`, color: tv.color }}
+                          >
+                            {inc.category}
+                          </span>
+                        )}
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                          style={{ backgroundColor: sp.bg, color: sp.color }}
+                        >
+                          {sp.label}
+                        </span>
+                      </div>
+                      {inc.description && (
+                        <p className="mt-1.5 line-clamp-2 text-sm text-[#1A1A1A]/80">
+                          {inc.description}
+                        </p>
+                      )}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#1A1A1A]/55">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="size-3" />
+                          {relTime(inc.createdAt)}
+                        </span>
+                        {inc.plateLabel && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="size-3" />
+                            {inc.plateLabel}
+                          </span>
+                        )}
+                        {inc.assignedTo && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#1A1A1A]/70">
+                            <User className="size-3" />
+                            {inc.assignedTo}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={cn(
+                        'size-4 shrink-0 text-[#1A1A1A]/40 transition-transform',
+                        expanded && 'rotate-180',
+                      )}
+                    />
+                  </button>
+
+                  {/* Détails expansés — timeline + GPS */}
+                  {expanded && (
+                    <div className="border-t border-[#EAE5DC] px-4 py-3">
+                      <h3 className="text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+                        Suivi
+                      </h3>
+                      <ol className="mt-2 space-y-2">
+                        <li className="flex items-start gap-2 text-xs">
+                          <span className="mt-0.5 size-2 rounded-full bg-[#FF6B00]" />
+                          <div>
+                            <p className="font-semibold text-[#1A1A1A]">Signalement créé</p>
+                            <p className="text-[#1A1A1A]/55">
+                              {new Date(inc.createdAt).toLocaleString('fr-FR')}
+                            </p>
+                          </div>
+                        </li>
+                        {inc.arrivedAt && (
+                          <li className="flex items-start gap-2 text-xs">
+                            <span className="mt-0.5 size-2 rounded-full bg-[#0066CC]" />
+                            <div>
+                              <p className="font-semibold text-[#1A1A1A]">Agent arrivé sur place</p>
+                              <p className="text-[#1A1A1A]/55">
+                                {new Date(inc.arrivedAt).toLocaleString('fr-FR')}
+                              </p>
+                            </div>
+                          </li>
+                        )}
+                        {inc.resolvedAt && (
+                          <li className="flex items-start gap-2 text-xs">
+                            <span className="mt-0.5 size-2 rounded-full bg-[#00A651]" />
+                            <div>
+                              <p className="font-semibold text-[#1A1A1A]">Incident résolu</p>
+                              <p className="text-[#1A1A1A]/55">
+                                {new Date(inc.resolvedAt).toLocaleString('fr-FR')}
+                              </p>
+                            </div>
+                          </li>
+                        )}
+                      </ol>
+
+                      {/* GPS link */}
+                      {mapsUrl && (
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0066CC]/10 px-3 py-2 text-xs font-bold text-[#0066CC] transition hover:bg-[#0066CC]/15"
+                        >
+                          <ExternalLink className="size-3.5" />
+                          Voir sur Google Maps
+                          <span className="text-[#1A1A1A]/40">
+                            ({inc.gpsLat?.toFixed(4)}, {inc.gpsLng?.toFixed(4)})
+                          </span>
+                        </a>
+                      )}
+
+                      {/* Référence */}
+                      <p className="mt-3 text-[10px] text-[#1A1A1A]/40">
+                        Référence : #{inc.id.slice(-6)}
+                        {inc.plateNumber ? ` · Plaque ${inc.plateNumber}` : ''}
+                      </p>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </>
+        )}
+      </main>
+
+      {/* Overlay d'inscription citoyenne (réutilise le modal existant) */}
+      {showCitizenModal && (
+        <CitizenRegistrationModal
+          open={showCitizenModal}
+          mode={citizenModalMode}
+          plateLabel={plate.label}
+          submitting={citizenSubmitting}
+          onSubmit={onCitizenSubmit}
+          onClose={onCitizenCancel}
+        />
+      )}
+
+      {/* Footer */}
+      <footer className="px-4 pb-6 pt-2 text-center">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#1A1A1A]/40">
+          ✨ VOS SIGNALEMENTS — VILLE CONNECTÉE
+        </p>
+      </footer>
     </div>
   )
 }

@@ -22,6 +22,8 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { dispatchNotification } from '@/lib/notification-engine'
+import { requireCityMairie } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -204,6 +206,8 @@ function buildWhatsappUrl(phone: string | null, message: string): string {
 
 // ---------------------------------------------------------------
 // GET — liste des incidents (avec plaque liée)
+// PUBLIC pour les wallboards et les vues citoyennes. Si une session
+// mairie est disponible, on scope par mairieId (tenant isolation).
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
   const url = new URL(req.url)
@@ -214,9 +218,18 @@ export async function GET(req: NextRequest) {
     200,
   )
 
-  const where: { status?: string; type?: string } = {}
+  // Best-effort scoping par mairieId (si session mairie disponible).
+  const mairieCtx = await requireCityMairie(req)
+  const mairieId = mairieCtx?.mairieId
+
+  const where: {
+    status?: string
+    type?: string
+    mairieId?: string
+  } = {}
   if (status && VALID_STATUSES.has(status)) where.status = status
   if (type && VALID_TYPES.has(type)) where.type = type
+  if (mairieId) where.mairieId = mairieId
 
   const incidents = await db.cityIncident.findMany({
     where,
@@ -377,7 +390,7 @@ export async function POST(req: NextRequest) {
 
     const plate = await db.cityPlate.findUnique({
       where: { qrToken: token },
-      select: { id: true, plateNumber: true, label: true, scanCount: true },
+      select: { id: true, plateNumber: true, label: true, scanCount: true, mairieId: true },
     })
 
     if (!plate) {
@@ -413,10 +426,22 @@ export async function POST(req: NextRequest) {
 
   // ---------------------------------------------------------------
   // 3. Création de l'incident
+  // mairieId hérité de la plaque résolue (tenant scoping).
+  // citizenPhone persisté dans le champ dédié (pour "Mes signalements").
   // ---------------------------------------------------------------
+  let mairieId: string | null = null
+  if (plateId) {
+    const plate = await db.cityPlate.findUnique({
+      where: { id: plateId },
+      select: { mairieId: true },
+    })
+    mairieId = plate?.mairieId ?? null
+  }
+
   const incident = await db.cityIncident.create({
     data: {
       plateId,
+      mairieId,
       qrToken: qrTokenResolved,
       type,
       category,
@@ -425,6 +450,10 @@ export async function POST(req: NextRequest) {
       gpsLng,
       status: initialStatus,
       assignedTo,
+      citizenPhone:
+        typeof b.citizenPhone === 'string' && b.citizenPhone.trim()
+          ? b.citizenPhone.trim().slice(0, 30)
+          : null,
     },
     include: {
       plate: {
@@ -443,6 +472,19 @@ export async function POST(req: NextRequest) {
       (assignedTo ? ` → assigné à ${assignedTo}` : '') +
       (incident.plate ? ` | Plaque ${incident.plate.plateNumber}` : ''),
   )
+
+  // ---------------------------------------------------------------
+  // Dispatch notification (trigger 'city_new_incident') — fire-and-forget.
+  // Renvoie vers le service assigné ou la cloche dashboard mairie.
+  // ---------------------------------------------------------------
+  dispatchNotification('city_new_incident', {
+    tenant: 'city',
+    incidentId: incident.id,
+    zone: incident.plate?.label,
+    type: incident.category || incident.type,
+    citizenPhone: incident.citizenPhone ?? undefined,
+    link: `/city-staff?incident=${incident.id}`,
+  }).catch(() => {})
 
   // ---------------------------------------------------------------
   // 4. Notifications WhatsApp (agent assigné + confirmation citoyen)
@@ -492,8 +534,9 @@ export async function POST(req: NextRequest) {
       assignedTo: incident.assignedTo,
     })
     citizenWhatsappUrl = buildWhatsappUrl(citizenPhoneNormalized, citizenMessage)
+    // Log générique sans le numéro (PII) — juste le fait qu'une notif a été générée.
     console.log(
-      `[city-incidents] 💬 Confirmation citoyen générée → ${citizenPhoneNormalized}`,
+      `[city-incidents] 💬 Confirmation citoyen générée pour l'incident #${incident.id.slice(-6)}`,
     )
   }
 

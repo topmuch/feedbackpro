@@ -7,6 +7,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,6 +18,10 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID requis', 400)
 
@@ -37,6 +42,14 @@ export async function PATCH(
   if (Object.keys(data).length === 0) {
     return fail('Aucun champ à mettre à jour', 400)
   }
+
+  // Scope par mairieId — on vérifie l'appartenance avant la maj.
+  // Si le RDV n'appartient pas à cette mairie → 404 (uniforme).
+  const owned = await db.cityAppointment.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+    select: { id: true },
+  })
+  if (!owned) return fail('Rendez-vous introuvable', 404)
 
   try {
     const updated = await db.cityAppointment.update({

@@ -22,6 +22,7 @@ import crypto from 'crypto'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 // Type d'un CityTaxReport avec la relation `plate` incluse.
 type TaxReportWithPlate = Prisma.CityTaxReportGetPayload<{
@@ -99,6 +100,10 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID manquant', 400)
 
@@ -124,9 +129,10 @@ export async function PATCH(
   }
   const status = b.status as 'verified' | 'tax_collected' | 'rewarded'
 
-  // Récupération du signalement courant
-  const current = await db.cityTaxReport.findUnique({
-    where: { id },
+  // Récupération du signalement courant — scoping par mairieId.
+  // Si le signalement n'appartient pas à cette mairie → 404.
+  const current = await db.cityTaxReport.findFirst({
+    where: { id, mairieId: ctx.mairieId },
     include: {
       plate: {
         select: {
@@ -309,7 +315,7 @@ export async function PATCH(
   })
 
   console.log(
-    `[city-tax-reports] 🎁 Récompense ${rewardAmount} FCFA envoyée à ${citizenPhone}` +
+    `[city-tax-reports] 🎁 Récompense ${rewardAmount} FCFA envoyée` +
       ` (ref ${transactionRef}) — signalement #${id.slice(-6)}`,
   )
 

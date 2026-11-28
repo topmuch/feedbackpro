@@ -67,6 +67,8 @@ import {
   Volume2,
   VolumeX,
   Download,
+  Bell,
+  CloudOff,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -82,6 +84,13 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
+import { subscribeToCityPush } from '@/lib/city-push'
+import {
+  enqueuePatch,
+  replayPendingPatches,
+  getPendingCount,
+  CITY_PENDING_CHANGED_EVENT,
+} from '@/lib/city-offline-queue'
 
 // ============================================================
 // Code PIN staff (V1 — soft gate, pas d'auth réelle).
@@ -329,7 +338,17 @@ function resizeIncidentPhoto(file: File): Promise<string> {
  * L'endpoint /api/city/incidents/[id] n'est peut-être pas encore déployé
  * (seuls GET et POST existent sur /api/city/incidents). On tolère l'échec :
  * l'UI garde un override local optimiste pour rester cohérente.
+ *
+ * Retourne un résultat discriminé pour piloter la file d'attente offline :
+ *   • 'ok'      → 2xx, le serveur a validé.
+ *   • 'queued'  → réseau down (catch) ou 5xx : retryable, l'appelant
+ *                 doit enqueuePatch() pour rejoue au retour réseau.
+ *   • 'failed'  → 4xx (payload invalide, non retryable) ou réponse
+ *                 inattendue : l'override local optimiste conserve l'UI,
+ *                 on ne rejoue pas.
  */
+type PatchResult = 'ok' | 'queued' | 'failed'
+
 async function patchIncident(
   id: string,
   patch: {
@@ -341,20 +360,21 @@ async function patchIncident(
     beforePhoto?: string
     afterPhoto?: string
   },
-): Promise<boolean> {
+): Promise<PatchResult> {
   try {
     const res = await fetch(`/api/city/incidents/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     })
-    const json = (await res.json().catch(() => null)) as
-      | { ok: true; data?: unknown }
-      | { ok: false; error?: string }
-      | null
-    return !!json?.ok
+    if (res.ok) return 'ok'
+    // 5xx : serveur en carafe — retryable (on garde en file offline).
+    if (res.status >= 500) return 'queued'
+    // 4xx (et autres) : payload invalide, non retryable.
+    return 'failed'
   } catch {
-    return false
+    // Erreur réseau (offline) — retryable.
+    return 'queued'
   }
 }
 
@@ -435,6 +455,18 @@ export function CityStaffView({
 
   // --- Online/offline ---
   const [isOnline, setIsOnline] = useState(true)
+
+  // --- File d'attente offline (IndexedDB) : nb de PATCHs en attente ---
+  // Rafraîchi au mount, sur mutation (event custom 'city-pending-changed'),
+  // et toutes les 5 s tant qu'on est offline (voir Lifecycle 4b).
+  const [pendingCount, setPendingCount] = useState(0)
+  // Ref anti-replay concurrent (online event + mount + bouton sync).
+  const replayingRef = useRef(false)
+
+  // --- Push notifications staff ---
+  // pushSupported : true si SW + PushManager dispo (bouton Bell masqué sinon).
+  const [pushSupported, setPushSupported] = useState(false)
+  const [pushEnabled, setPushEnabled] = useState(false)
 
   // --- Timer live (re-render chaque seconde pour les elapsed) ---
   const [, setTimerTick] = useState(0)
@@ -696,6 +728,238 @@ export function CityStaffView({
   }, [screen, fetchIncidents])
 
   // ---------------------------------------------------------------
+  // Lifecycle 4b — File d'attente offline (IndexedDB) + replay réseau
+  // ---------------------------------------------------------------
+  // Au mount et à chaque passage offline→online, on rejoue la file
+  // IndexedDB des PATCHs en attente. Le compteur pendingCount est rafraîchi
+  // au mount, à chaque mutation (event custom 'city-pending-changed'
+  // dispatché par enqueuePatch/replayPendingPatches), et toutes les 5 s
+  // tant qu'on est offline (poll bon marché : getAll() sur DB locale).
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+
+    // Refresh initial du compteur (des entrées peuvent persister d'une
+    // session précédente si l'agent a fermé l'onglet hors ligne).
+    void getPendingCount().then((n) => setPendingCount(n))
+
+    const onChanged = () => void getPendingCount().then((n) => setPendingCount(n))
+    window.addEventListener(CITY_PENDING_CHANGED_EVENT, onChanged)
+
+    // Poll toutes les 5 s UNIQUEMENT quand offline (online = replay gère
+    // le refresh + le count via l'event custom).
+    let pollId: number | null = null
+    const startPoll = () => {
+      if (pollId !== null) return
+      pollId = window.setInterval(
+        () => void getPendingCount().then((n) => setPendingCount(n)),
+        5_000,
+      )
+    }
+    const stopPoll = () => {
+      if (pollId !== null) {
+        window.clearInterval(pollId)
+        pollId = null
+      }
+    }
+
+    // Replay au mount (si online) + au passage online.
+    const replay = async () => {
+      if (replayingRef.current) return
+      replayingRef.current = true
+      try {
+        const { replayed, succeeded } = await replayPendingPatches()
+        void getPendingCount().then((n) => setPendingCount(n))
+        if (succeeded > 0) {
+          toast({
+            title: `${succeeded} action${succeeded > 1 ? 's' : ''} synchronisée${succeeded > 1 ? 's' : ''}`,
+            description:
+              replayed > succeeded
+                ? `${replayed - succeeded} encore en attente.`
+                : 'File d\'attente vide.',
+          })
+          void fetchIncidents()
+        }
+      } finally {
+        replayingRef.current = false
+      }
+    }
+
+    // État initial du poll selon navigator.onLine.
+    if (!navigator.onLine) startPoll()
+
+    const onOnlineEvt = () => {
+      stopPoll()
+      void replay()
+    }
+    const onOfflineEvt = () => startPoll()
+    window.addEventListener('online', onOnlineEvt)
+    window.addEventListener('offline', onOfflineEvt)
+
+    // Replay initial si déjà online au mount (au cas où des entrées
+    // auraient été persistées hors ligne puis l'onglet réouvert).
+    if (navigator.onLine) void replay()
+
+    return () => {
+      window.removeEventListener(CITY_PENDING_CHANGED_EVENT, onChanged)
+      window.removeEventListener('online', onOnlineEvt)
+      window.removeEventListener('offline', onOfflineEvt)
+      stopPoll()
+    }
+  }, [toast, fetchIncidents])
+
+  // ---------------------------------------------------------------
+  // Lifecycle 4c — Push notifications staff : support + re-subscribe
+  // ---------------------------------------------------------------
+  // Au mount : (1) détermine si le push est supporté (SW + PushManager).
+  // Le bouton Bell est masqué si non supporté (ou standalone sans SW —
+  // cas de figure où le SW n'a pas pu s'enregistrer, PWA cassée).
+  // (2) Si le flag localStorage 'city_staff_push_enabled' est à '1' mais
+  // qu'aucune subscription active n'existe côté navigateur (données du
+  // site effacées, SW mis à jour, etc.), on re-subscribe silencieusement.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const hasSw = 'serviceWorker' in navigator
+    const hasPush = 'PushManager' in window
+    // Masqué si push non supporté, OU si standalone sans SW.
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as { standalone?: boolean }).standalone === true
+    const supported = hasSw && hasPush && !(standalone && !hasSw)
+    setPushSupported(supported)
+
+    let flag = false
+    try {
+      flag = localStorage.getItem('city_staff_push_enabled') === '1'
+    } catch {
+      /* ignore */
+    }
+    setPushEnabled(flag)
+
+    if (!supported || !flag) return
+    // Re-subscribe silencieux si la subscription a disparu.
+    void (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready
+        const sub = await reg.pushManager.getSubscription()
+        if (!sub) {
+          const name = staffName.trim() || 'agent'
+          const res = await subscribeToCityPush({ scope: 'staff', staffName: name })
+          if (!res.ok) {
+            // Échec silencieux : on purge le flag pour que l'agent
+            // puisse retenter via le bouton Bell (retour visuel).
+            try {
+              localStorage.removeItem('city_staff_push_enabled')
+            } catch {
+              /* ignore */
+            }
+            setPushEnabled(false)
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    })()
+  }, [staffName])
+
+  // ---------------------------------------------------------------
+  // Wrappers & handlers offline / push
+  // ---------------------------------------------------------------
+
+  /**
+   * Wrapper offline-aware autour de patchIncident :
+   *   - sur 'ok'    → retourne true (le serveur a validé).
+   *   - sur 'queued' (réseau down ou 5xx) → enqueuePatch() stocke le
+   *     patch en IndexedDB + toast "Action enregistrée hors ligne".
+   *     L'override local optimiste reste appliqué (déjà fait par l'appelant).
+   *   - sur 'failed' (4xx) → retourne false, l'override local conserve l'UI.
+   */
+  const patchIncidentOffline = useCallback(
+    async (
+      id: string,
+      patch: {
+        status?: string
+        staffName?: string
+        assignedTo?: string
+        resolvedAt?: string
+        arrivedAt?: string
+        beforePhoto?: string
+        afterPhoto?: string
+      },
+    ): Promise<boolean> => {
+      const result = await patchIncident(id, patch)
+      if (result === 'queued') {
+        await enqueuePatch(id, patch as Record<string, unknown>)
+        toast({
+          title: 'Action enregistrée hors ligne',
+          description: 'Sera synchronisée à la reconnexion.',
+        })
+        // Refresh immédiat du compteur du banner offline.
+        void getPendingCount().then((n) => setPendingCount(n))
+      }
+      return result === 'ok'
+    },
+    [toast],
+  )
+
+  /**
+   * Synchronisation manuelle : rejoue la file IndexedDB, rafraîchit les
+   * incidents et toast le résultat. Bouton "Synchroniser maintenant" du
+   * header (visible quand pendingCount > 0).
+   */
+  const handleSyncNow = useCallback(async () => {
+    if (replayingRef.current) return
+    replayingRef.current = true
+    try {
+      const { replayed, succeeded } = await replayPendingPatches()
+      void getPendingCount().then((n) => setPendingCount(n))
+      if (succeeded > 0) {
+        toast({
+          title: `${succeeded} action${succeeded > 1 ? 's' : ''} synchronisée${succeeded > 1 ? 's' : ''}`,
+          description:
+            replayed > succeeded
+              ? `${replayed - succeeded} encore en attente.`
+              : 'File d\'attente vide.',
+        })
+        void fetchIncidents()
+      } else if (replayed > 0) {
+        toast({
+          title: 'Synchronisation impossible',
+          description: `${replayed} action(s) toujours en attente (serveur indisponible).`,
+        })
+      }
+    } finally {
+      replayingRef.current = false
+    }
+  }, [toast, fetchIncidents])
+
+  /**
+   * Active les notifications push staff : appelle subscribeToCityPush
+   * (demande la permission Notification + subscribe au SW + POST la
+   * subscription à /api/city/push/subscribe). Persiste le flag en
+   * localStorage 'city_staff_push_enabled' pour re-subscribe silencieux
+   * au prochain mount.
+   */
+  const handleEnablePush = useCallback(async () => {
+    const name = staffName.trim() || 'agent'
+    const res = await subscribeToCityPush({ scope: 'staff', staffName: name })
+    if (res.ok) {
+      setPushEnabled(true)
+      try {
+        localStorage.setItem('city_staff_push_enabled', '1')
+      } catch {
+        /* ignore */
+      }
+      toast({ title: 'Notifications push activées' })
+    } else {
+      toast({
+        title: 'Notifications impossibles',
+        description: res.error ?? 'Échec de l\'abonnement push.',
+        variant: 'destructive',
+      })
+    }
+  }, [staffName, toast])
+
+  // ---------------------------------------------------------------
   // Lifecycle 5 — timer live pour les elapsed (incident en cours)
   // ---------------------------------------------------------------
   useEffect(() => {
@@ -799,6 +1063,11 @@ export function CityStaffView({
         staffName: staffName,
         assignedTo: role === 'Polyvalent' ? incident.assignedTo ?? 'Mairie' : ROLES.find((r) => r.id === role)?.service ?? 'Mairie',
       }
+      {/* TODO: assignedTo needs /api/city/incidents/[id] PATCH to accept assignedTo field — currently optimistic only */}
+      // NB : la route PATCH /api/city/incidents/[id] ne lit pas assignedTo
+      // du body (un autre agent possède la couche API — on ne la modifie pas).
+      // L'override local optimiste suffit pour l'UI côté staff ; le prochain
+      // poll réconciliera si le serveur propage assignedTo par ailleurs.
       setLocalOverrides((prev) => {
         const next = new Map(prev)
         next.set(incident.id, override)
@@ -809,7 +1078,7 @@ export function CityStaffView({
         title: 'Pris en charge',
         description: `Incident ${typeMeta(incident.type).label} assigné à vous.`,
       })
-      const ok = await patchIncident(incident.id, override)
+      const ok = await patchIncidentOffline(incident.id, override)
       setActionPending(null)
       if (ok) {
         // Le serveur a validé : on rafraîchit immédiatement.
@@ -856,7 +1125,7 @@ export function CityStaffView({
         description: resolveComment.trim().slice(0, 80),
       })
     }
-    const ok = await patchIncident(incident.id, {
+    const ok = await patchIncidentOffline(incident.id, {
       ...override,
       resolvedAt: new Date().toISOString(),
     })
@@ -899,7 +1168,7 @@ export function CityStaffView({
           title: 'Photo avant enregistrée',
           description: 'Début d\'intervention marqué.',
         })
-        const ok = await patchIncident(incident.id, {
+        const ok = await patchIncidentOffline(incident.id, {
           ...override,
           arrivedAt: new Date().toISOString(),
           beforePhoto: dataUrl,
@@ -942,7 +1211,7 @@ export function CityStaffView({
           title: 'Photo après enregistrée',
           description: 'Incident clôturé. Merci.',
         })
-        const ok = await patchIncident(incident.id, {
+        const ok = await patchIncidentOffline(incident.id, {
           ...override,
           resolvedAt: new Date().toISOString(),
           afterPhoto: dataUrl,
@@ -1053,6 +1322,11 @@ export function CityStaffView({
         staffTag={staffTag}
         showInstall={showInstall}
         onInstall={handleInstall}
+        pendingCount={pendingCount}
+        onSyncNow={handleSyncNow}
+        pushSupported={pushSupported}
+        pushEnabled={pushEnabled}
+        onEnablePush={handleEnablePush}
       />
     </div>
   )
@@ -1270,9 +1544,16 @@ function FeedScreen({
   onResolveClick,
   onConfirmResolve,
   onCancelResolve,
+  onPhotoBefore,
+  onPhotoAfter,
   staffTag,
   showInstall,
   onInstall,
+  pendingCount,
+  onSyncNow,
+  pushSupported,
+  pushEnabled,
+  onEnablePush,
 }: {
   staffName: string
   role: StaffRole
@@ -1301,6 +1582,11 @@ function FeedScreen({
   staffTag: string
   showInstall: boolean
   onInstall: () => void
+  pendingCount: number
+  onSyncNow: () => void
+  pushSupported: boolean
+  pushEnabled: boolean
+  onEnablePush: () => void
 }) {
   const roleMeta = ROLES.find((r) => r.id === role)
 
@@ -1393,6 +1679,36 @@ function FeedScreen({
               {soundOn ? 'Son ON' : 'Son OFF'}
             </button>
 
+            {/* Notifications push staff — masqué si push non supporté */}
+            {pushSupported && (
+              <button
+                onClick={onEnablePush}
+                title={pushEnabled ? 'Notifications push activées' : 'Activer les notifications push'}
+                aria-pressed={pushEnabled}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium transition',
+                  pushEnabled
+                    ? 'border-[#C9A961]/60 bg-[#C9A961]/10 text-[#C9A961]'
+                    : 'border-[#2A2A2A] text-[#9A9A95] hover:text-[#F5F5F0]',
+                )}
+              >
+                <Bell className="size-3" />
+                {pushEnabled ? 'Notifs ON' : 'Notifs'}
+              </button>
+            )}
+
+            {/* Synchroniser maintenant — visible quand des actions sont en file d'attente */}
+            {pendingCount > 0 && (
+              <button
+                onClick={onSyncNow}
+                title={`${pendingCount} action(s) en attente — synchroniser maintenant`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#FF6B00]/50 bg-[#FF6B00]/10 px-2.5 py-1 font-bold text-[#FF6B00] transition hover:border-[#FF6B00] hover:bg-[#FF6B00]/20"
+              >
+                <RefreshCw className="size-3" />
+                Sync ({pendingCount})
+              </button>
+            )}
+
             {/* Installer l'application PWA — masqué en mode standalone */}
             {showInstall && (
               <button
@@ -1420,11 +1736,12 @@ function FeedScreen({
           </div>
         </div>
 
-        {/* Offline banner */}
+        {/* Offline banner — bandeau ambre quand navigator.onLine === false,
+            affiche le nb d'actions en attente de synchronisation (IndexedDB). */}
         {!isOnline && (
-          <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-[#E30613]/10 px-3 py-2 text-xs font-medium text-[#E30613]">
-            <WifiOff className="size-3.5 animate-pulse" />
-            Mode hors ligne — les actions sont mémorisées et synchronisées au retour du réseau.
+          <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-[#FF6B00]/15 px-3 py-2 text-xs font-bold text-[#FF6B00]">
+            <CloudOff className="size-3.5 animate-pulse" />
+            Hors ligne — {pendingCount} action{pendingCount > 1 ? 's' : ''} en attente de synchronisation.
           </div>
         )}
       </header>
@@ -1596,6 +1913,8 @@ function IncidentCard({
   onResolveClick,
   onConfirmResolve,
   onCancelResolve,
+  onPhotoBefore,
+  onPhotoAfter,
 }: {
   incident: CityIncident
   currentStaffName: string

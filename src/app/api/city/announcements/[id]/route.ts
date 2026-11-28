@@ -8,6 +8,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -15,14 +16,26 @@ export const dynamic = 'force-dynamic'
 const VALID_STATUSES = new Set(['draft', 'scheduled', 'active', 'expired'])
 
 // ---------------------------------------------------------------
-// DELETE — supprimer une annonce
+// DELETE — supprimer une annonce (mairie only, scoped)
 // ---------------------------------------------------------------
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID requis', 400)
+
+  // Scope par mairieId — findFirst retourne null si l'annonce n'existe
+  // pas ou n'appartient pas à cette mairie.
+  const existing = await db.cityAnnouncement.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+    select: { id: true },
+  })
+  if (!existing) return fail('Annonce introuvable', 404)
 
   try {
     await db.cityAnnouncement.delete({ where: { id } })
@@ -33,12 +46,16 @@ export async function DELETE(
 }
 
 // ---------------------------------------------------------------
-// PATCH — mettre à jour le statut ou les champs
+// PATCH — mettre à jour le statut ou les champs (mairie only, scoped)
 // ---------------------------------------------------------------
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   const { id } = await params
   if (!id) return fail('ID requis', 400)
 
@@ -70,6 +87,13 @@ export async function PATCH(
   if (Object.keys(data).length === 0) {
     return fail('Aucun champ valide à mettre à jour', 400)
   }
+
+  // Scope par mairieId — on vérifie l'appartenance avant la maj.
+  const owned = await db.cityAnnouncement.findFirst({
+    where: { id, mairieId: ctx.mairieId },
+    select: { id: true },
+  })
+  if (!owned) return fail('Annonce introuvable', 404)
 
   try {
     const updated = await db.cityAnnouncement.update({

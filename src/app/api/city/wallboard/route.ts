@@ -36,8 +36,10 @@
 //     uniquement "pending".
 // ============================================================
 
+import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok } from '@/lib/session'
+import { requireCityMairie } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -45,7 +47,13 @@ export const dynamic = 'force-dynamic'
 // Taux de monétisation : FCFA par mise en relation citoyen→commerce
 const RATE_PER_CONTACT = 5000
 
-export async function GET() {
+// PUBLIC (TV display) — mais scope par mairieId si la session mairie
+// est disponible (un wallboard de la mairie de Dakar-Plateau ne doit
+// pas afficher les incidents de Pikine).
+export async function GET(req: NextRequest) {
+  const mairieCtx = await requireCityMairie(req)
+  const mairieId = mairieCtx?.mairieId
+
   const now = Date.now()
   const MS_24H = 24 * 3600 * 1000
   const since24 = new Date(now - MS_24H)
@@ -53,6 +61,9 @@ export async function GET() {
   // Début de journée locale pour "résolus aujourd'hui".
   const startOfToday = new Date()
   startOfToday.setHours(0, 0, 0, 0)
+
+  // Filtre mairieId optionnel — appliqué à toutes les requêtes.
+  const mairieFilter = mairieId ? { mairieId } : undefined
 
   // --- Compteurs parallélisables ---
   const [
@@ -64,26 +75,34 @@ export async function GET() {
     artisanData,
     recentRaw,
   ] = await Promise.all([
-    db.cityIncident.count({ where: { createdAt: { gte: since24 } } }),
+    db.cityIncident.count({
+      where: { ...mairieFilter, createdAt: { gte: since24 } },
+    }),
     db.cityIncident.count({
       where: {
+        ...mairieFilter,
         type: 'emergency',
         status: { in: ['assigned', 'in_progress', 'pending'] },
       },
     }),
     db.cityIncident.count({
-      where: { type: 'report', status: 'pending' },
+      where: { ...mairieFilter, type: 'report', status: 'pending' },
     }),
     db.cityIncident.count({
-      where: { status: 'resolved', resolvedAt: { gte: startOfToday } },
+      where: {
+        ...mairieFilter,
+        status: 'resolved',
+        resolvedAt: { gte: startOfToday },
+      },
     }),
-    db.cityPlate.count(),
+    db.cityPlate.count({ where: mairieFilter }),
     // Fetch artisans with rating + contactCount for real satisfaction + revenue
     db.cityArtisan.findMany({
-      where: { active: true },
+      where: { ...mairieFilter, active: true },
       select: { rating: true, contactCount: true },
     }),
     db.cityIncident.findMany({
+      where: mairieFilter,
       orderBy: { createdAt: 'desc' },
       take: 10,
       include: {

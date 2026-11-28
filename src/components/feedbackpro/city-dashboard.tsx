@@ -67,11 +67,33 @@ import {
   Map,
   Save,
   Key,
+  Gauge,
+  UserCheck,
+  MessageCircle,
+  Mail,
+  Pencil,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/app-store'
 import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
@@ -388,6 +410,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'emergencies', label: 'Urgences', icon: AlertTriangle, badge: 'red' },
       { id: 'reports', label: 'Signalements', icon: Bell, badge: 'count' },
       { id: 'history', label: 'Historique', icon: Calendar },
+      { id: 'sla', label: 'SLA & Performance', icon: Gauge },
       { id: 'wallboard', label: 'Wallboard TV', icon: Monitor },
     ],
   },
@@ -397,6 +420,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'artisans', label: 'Artisans vérifiés', icon: Wrench },
       { id: 'transports', label: 'Transports', icon: Bus },
       { id: 'mairie-dynamic', label: 'Mairie dynamique', icon: Landmark },
+      { id: 'chefs-quartier', label: 'Chefs de Quartier', icon: UserCheck },
     ],
   },
   {
@@ -1465,6 +1489,9 @@ export default function CityDashboard() {
             <HistoryView incidents={incidents} />
           )}
 
+          {/* ====== VUE SLA & PERFORMANCE ====== */}
+          {activeNav === 'sla' && <SlaView />}
+
           {/* ====== VUE ARTISANS VÉRIFIÉS ====== */}
           {activeNav === 'artisans' && (
             <ArtisansView artisans={artisans} onRefresh={handleRefresh} />
@@ -1477,6 +1504,9 @@ export default function CityDashboard() {
           {activeNav === 'mairie-dynamic' && (
             <MairieDynamicView />
           )}
+
+          {/* ====== VUE CHEFS DE QUARTIER ====== */}
+          {activeNav === 'chefs-quartier' && <ChefsQuartierView />}
 
           {/* ====== VUE ÉQUIPES TERRAIN ====== */}
           {activeNav === 'teams' && <TeamsView />}
@@ -9667,14 +9697,14 @@ function TarifsView() {
 // POST /api/city/qr-config → sauvegarde la configuration.
 // ============================================================
 
-type MairieService = { label: string; phone: string }
+type QrMairieService = { label: string; phone: string }
 
 function QrCodeConfigView() {
   const { toast } = useToast()
   const [qrTitle, setQrTitle] = useState('')
   const [qrSubtitle, setQrSubtitle] = useState('')
   const [aminataName, setAminataName] = useState('Aminata')
-  const [mairieServices, setMairieServices] = useState<MairieService[]>([])
+  const [mairieServices, setMairieServices] = useState<QrMairieService[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -9684,7 +9714,7 @@ function QrCodeConfigView() {
     setLoading(true)
     fetch('/api/city/qr-config', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: MairieService[] } }) => {
+      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: QrMairieService[] } }) => {
         if (cancelled) return
         if (res?.ok && res.data) {
           setQrTitle(res.data.qrTitle ?? '')
@@ -9723,7 +9753,7 @@ function QrCodeConfigView() {
     })
   }, [toast])
 
-  const updateService = useCallback((index: number, field: keyof MairieService, value: string) => {
+  const updateService = useCallback((index: number, field: keyof QrMairieService, value: string) => {
     setMairieServices((prev) =>
       prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)),
     )
@@ -10477,6 +10507,957 @@ function AppointmentsView() {
           })}
         </div>
       )}
+    </div>
+  )
+}
+
+// ============================================================
+// SlaView — SLA & Performance des incidents (30 derniers jours)
+// ------------------------------------------------------------
+// Fetch /api/city/sla au mount, affiche :
+//   - 4 KPI cards (total / résolus / temps moyen / dépassements)
+//   - Table "Par service" (Police, Senelec, ONAS, Mairie…)
+//   - Table "Par catégorie" (propreté, éclairage, voirie…)
+//   - Top 10 staff par nombre d'incidents
+//   - Note SLA : 2h urgences / 48h signalements
+//   - Export CSV de la table SLA
+// Couleurs : bleu #0026A3, jaune #FFD700, rouge #E30613 (dépassements)
+// ============================================================
+
+type SlaBucket = {
+  count: number
+  avgResolutionMin: number | null
+  p90ResolutionMin: number | null
+  breaches2h: number
+  breaches48h: number
+}
+
+type SlaOverall = {
+  total: number
+  resolved: number
+  avgResolutionMin: number | null
+  breachCount: number
+  breaches2h: number
+  breaches48h: number
+}
+
+type SlaResponse = {
+  overall: SlaOverall
+  byService: ({ service: string } & SlaBucket)[]
+  byCategory: ({ category: string } & SlaBucket)[]
+  byStaff: ({ staffName: string } & SlaBucket)[]
+  meta: {
+    windowDays: number
+    since: string
+    emergencySlaMin: number
+    reportSlaMin: number
+  }
+}
+
+const SLA_RED = '#E30613'
+const SLA_YELLOW = '#FFD700'
+const SLA_BLUE = '#0026A3'
+
+/** Formatte un nombre de minutes en "1 h 12" / "45 min" / "—" */
+function fmtMin(min: number | null | undefined): string {
+  if (min == null || isNaN(min)) return '—'
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  const rem = min % 60
+  return rem === 0 ? `${h} h` : `${h} h ${rem}`
+}
+
+function SlaView() {
+  const { toast } = useToast()
+  const [data, setData] = useState<SlaResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/city/sla', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) {
+        setData(json.data as SlaResponse)
+      } else {
+        setError(json?.error || 'Impossible de charger les données SLA.')
+      }
+    } catch {
+      setError('Erreur réseau lors du chargement des données SLA.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  // --- Export CSV : table Par service + Par catégorie ---
+  const exportCSV = useCallback(() => {
+    if (!data) return
+    const rows: string[][] = [
+      ['Section', 'Clé', 'Nb', 'Temps moyen (min)', 'P90 (min)', 'Dépassements >2h', 'Dépassements >48h'],
+    ]
+    data.byService.forEach((b) =>
+      rows.push([
+        'Par service',
+        b.service,
+        String(b.count),
+        b.avgResolutionMin != null ? String(b.avgResolutionMin) : '',
+        b.p90ResolutionMin != null ? String(b.p90ResolutionMin) : '',
+        String(b.breaches2h),
+        String(b.breaches48h),
+      ]),
+    )
+    data.byCategory.forEach((b) =>
+      rows.push([
+        'Par catégorie',
+        b.category,
+        String(b.count),
+        b.avgResolutionMin != null ? String(b.avgResolutionMin) : '',
+        b.p90ResolutionMin != null ? String(b.p90ResolutionMin) : '',
+        String(b.breaches2h),
+        String(b.breaches48h),
+      ]),
+    )
+    data.byStaff.forEach((b) =>
+      rows.push([
+        'Par agent',
+        b.staffName,
+        String(b.count),
+        b.avgResolutionMin != null ? String(b.avgResolutionMin) : '',
+        b.p90ResolutionMin != null ? String(b.p90ResolutionMin) : '',
+        String(b.breaches2h),
+        String(b.breaches48h),
+      ]),
+    )
+    const csv = rows.map((r) => r.map((c) => `"${(c ?? '').replace(/"/g, "'")}"`).join(',')).join('\n')
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `sla-performances-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    toast({ title: 'Export CSV généré', description: 'Le fichier SLA a été téléchargé.' })
+  }, [data, toast])
+
+  // --- Rendu d'une ligne de table SLA (commune aux 3 sections) ---
+  const renderRow = (
+    label: string,
+    b: SlaBucket,
+    highlight: 'service' | 'category' | 'staff' = 'service',
+  ) => {
+    const hasBreach = b.breaches2h > 0 || b.breaches48h > 0
+    return (
+      <tr key={label} className="border-b border-[#EAE5DC] last:border-0">
+        <td className="px-3 py-2.5 text-sm font-semibold text-[#1A1A1A]">
+          {label}
+        </td>
+        <td className="px-3 py-2.5 text-center text-sm text-[#1A1A1A]/80 tabular-nums">
+          {b.count}
+        </td>
+        <td className="px-3 py-2.5 text-center text-sm text-[#1A1A1A]/80 tabular-nums">
+          {fmtMin(b.avgResolutionMin)}
+        </td>
+        <td className="px-3 py-2.5 text-center text-sm text-[#1A1A1A]/80 tabular-nums">
+          {fmtMin(b.p90ResolutionMin)}
+        </td>
+        <td className="px-3 py-2.5 text-center text-sm tabular-nums">
+          {b.breaches2h > 0 ? (
+            <span
+              className="inline-block rounded-full px-2 py-0.5 text-xs font-bold"
+              style={{ background: `${SLA_RED}15`, color: SLA_RED }}
+            >
+              {b.breaches2h}
+            </span>
+          ) : (
+            <span className="text-[#1A1A1A]/40">0</span>
+          )}
+        </td>
+        <td className="px-3 py-2.5 text-center text-sm tabular-nums">
+          {b.breaches48h > 0 ? (
+            <span
+              className="inline-block rounded-full px-2 py-0.5 text-xs font-bold"
+              style={{ background: `${SLA_RED}15`, color: SLA_RED }}
+            >
+              {b.breaches48h}
+            </span>
+          ) : (
+            <span className="text-[#1A1A1A]/40">0</span>
+          )}
+        </td>
+        {highlight === 'staff' && (
+          <td className="px-3 py-2.5 text-center">
+            {hasBreach ? (
+              <AlertTriangle className="mx-auto size-4" style={{ color: SLA_RED }} />
+            ) : (
+              <Check className="mx-auto size-4 text-[#059669]" />
+            )}
+          </td>
+        )}
+      </tr>
+    )
+  }
+
+  // --- Loading ---
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+      </div>
+    )
+  }
+
+  // --- Error ---
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10" style={{ color: SLA_RED }} />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  if (!data) return null
+
+  const o = data.overall
+
+  return (
+    <div className="space-y-5">
+      {/* ---------- Header + actions export ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2
+            className="text-xl font-bold text-[#0026A3]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            SLA &amp; Performance
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Indicateurs de résolution sur {data.meta.windowDays} jours ·{' '}
+            {o.total} incidents · {o.resolved} résolus
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={exportCSV}
+          disabled={o.total === 0}
+          className="gap-1.5 rounded-lg border-[#EAE5DC] text-[#0026A3] hover:bg-[#0026A3]/5"
+        >
+          <Download className="h-4 w-4" /> Exporter CSV
+        </Button>
+      </div>
+
+      {/* ---------- KPI cards (4) ---------- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border-2 border-[#0026A3]/15 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#0026A3]/10 p-2">
+              <Bell className="size-4 text-[#0026A3]" />
+            </span>
+            <span className="text-xs font-semibold text-[#1A1A1A]/60">
+              Incidents 30 j
+            </span>
+          </div>
+          <p className="mt-3 text-2xl font-bold text-[#0026A3] tabular-nums">
+            {o.total}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border-2 border-[#059669]/15 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#059669]/10 p-2">
+              <Check className="size-4 text-[#059669]" />
+            </span>
+            <span className="text-xs font-semibold text-[#1A1A1A]/60">Résolus</span>
+          </div>
+          <p className="mt-3 text-2xl font-bold text-[#059669] tabular-nums">
+            {o.resolved}
+            <span className="ml-1 text-sm font-medium text-[#1A1A1A]/40">
+              / {o.total}
+            </span>
+          </p>
+        </div>
+
+        <div className="rounded-2xl border-2 border-[#FFD700]/40 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#FFD700]/15 p-2">
+              <Clock className="size-4 text-[#B8860B]" />
+            </span>
+            <span className="text-xs font-semibold text-[#1A1A1A]/60">
+              Temps moyen résolution
+            </span>
+          </div>
+          <p className="mt-3 text-2xl font-bold text-[#B8860B] tabular-nums">
+            {fmtMin(o.avgResolutionMin)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border-2 border-[#E30613]/15 bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#E30613]/10 p-2">
+              <AlertTriangle className="size-4" style={{ color: SLA_RED }} />
+            </span>
+            <span className="text-xs font-semibold text-[#1A1A1A]/60">
+              Dépassements SLA
+            </span>
+          </div>
+          <p className="mt-3 text-2xl font-bold tabular-nums" style={{ color: SLA_RED }}>
+            {o.breachCount}
+          </p>
+          <p className="mt-0.5 text-[10px] text-[#1A1A1A]/50">
+            {o.breaches2h} urgences &gt;2h · {o.breaches48h} signalements &gt;48h
+          </p>
+        </div>
+      </div>
+
+      {/* ---------- SLA reference note ---------- */}
+      <div
+        className="rounded-xl px-4 py-2.5 text-xs font-medium"
+        style={{ background: `${SLA_YELLOW}22`, color: '#7a5b00' }}
+      >
+        SLA de référence : 2 h pour les urgences, 48 h pour les signalements.
+      </div>
+
+      {/* ---------- Par service ---------- */}
+      <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
+        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">Par service</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse">
+            <thead>
+              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+                <th className="px-3 py-2">Service</th>
+                <th className="px-3 py-2 text-center">Nb</th>
+                <th className="px-3 py-2 text-center">Temps moyen</th>
+                <th className="px-3 py-2 text-center">P90</th>
+                <th className="px-3 py-2 text-center">Dépassements &gt;2h</th>
+                <th className="px-3 py-2 text-center">Dépassements &gt;48h</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.byService.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-6 text-center text-sm text-[#1A1A1A]/40">
+                    Aucun incident sur la période.
+                  </td>
+                </tr>
+              ) : (
+                data.byService.map((b) => renderRow(b.service, b))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ---------- Par catégorie ---------- */}
+      <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
+        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">Par catégorie</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse">
+            <thead>
+              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+                <th className="px-3 py-2">Catégorie</th>
+                <th className="px-3 py-2 text-center">Nb</th>
+                <th className="px-3 py-2 text-center">Temps moyen</th>
+                <th className="px-3 py-2 text-center">P90</th>
+                <th className="px-3 py-2 text-center">Dépassements &gt;2h</th>
+                <th className="px-3 py-2 text-center">Dépassements &gt;48h</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.byCategory.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-6 text-center text-sm text-[#1A1A1A]/40">
+                    Aucune catégorie sur la période.
+                  </td>
+                </tr>
+              ) : (
+                data.byCategory.map((b) => renderRow(b.category, b, 'category'))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ---------- Performance par agent (top 10) ---------- */}
+      <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
+        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">
+          Performance par agent (top 10)
+        </h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] border-collapse">
+            <thead>
+              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+                <th className="px-3 py-2">Agent</th>
+                <th className="px-3 py-2 text-center">Nb</th>
+                <th className="px-3 py-2 text-center">Temps moyen</th>
+                <th className="px-3 py-2 text-center">P90</th>
+                <th className="px-3 py-2 text-center">Dép. &gt;2h</th>
+                <th className="px-3 py-2 text-center">Dép. &gt;48h</th>
+                <th className="px-3 py-2 text-center">Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.byStaff.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-center text-sm text-[#1A1A1A]/40">
+                    Aucun agent n&apos;a traité d&apos;incident sur la période.
+                  </td>
+                </tr>
+              ) : (
+                data.byStaff.map((b) => renderRow(b.staffName, b, 'staff'))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// ChefsQuartierView — Annuaire des chefs des 53 communes
+// ------------------------------------------------------------
+// Fetch /api/city/chefs-quartier au mount (chefs + liste 53 communes).
+// Recherche par nom de commune + filtre par département.
+// Modal Dialog (shadcn) pour ajouter / éditer un chef.
+// ============================================================
+
+type ChefQuartier = {
+  id: string
+  communeCode: string
+  communeName: string
+  chefName: string
+  phone: string | null
+  whatsapp: string | null
+  email: string | null
+  hours: string | null
+  address: string | null
+}
+
+type ChefDepartmentGroup = {
+  department: string
+  communes: {
+    code: string
+    name: string
+    department: string
+    centerLat: number
+    centerLng: number
+  }[]
+}
+
+type ChefFormState = {
+  chefName: string
+  phone: string
+  whatsapp: string
+  email: string
+  hours: string
+  address: string
+}
+
+const EMPTY_CHEF_FORM: ChefFormState = {
+  chefName: '',
+  phone: '',
+  whatsapp: '',
+  email: '',
+  hours: 'Lun-Ven 8h-16h',
+  address: '',
+}
+
+/** Construit une URL wa.me à partir d'un numéro (chiffres only, prefix 221 si local). */
+function waMeUrl(phone: string | null): string | null {
+  if (!phone) return null
+  const digits = phone.replace(/[^\d]/g, '')
+  if (digits.length === 0) return null
+  let normalized = digits
+  if (digits.length === 9 && /^[7-9]/.test(digits)) normalized = `221${digits}`
+  if (digits.length === 13 && digits.startsWith('00221')) normalized = digits.slice(2)
+  return `https://wa.me/${normalized}`
+}
+
+/** Formate un numéro pour affichage tel: (laisse les séparateurs visuels). */
+function telHref(phone: string | null): string | null {
+  if (!phone) return null
+  return `tel:${phone.replace(/[^\d+]/g, '')}`
+}
+
+function ChefsQuartierView() {
+  const { toast } = useToast()
+  const [chefs, setChefs] = useState<ChefQuartier[]>([])
+  const [departments, setDepartments] = useState<ChefDepartmentGroup[]>([])
+  const [totalCommunes, setTotalCommunes] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  // Filtres
+  const [search, setSearch] = useState('')
+  const [deptFilter, setDeptFilter] = useState<string>('all')
+
+  // Modal
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingCommune, setEditingCommune] = useState<{
+    code: string
+    name: string
+    department: string
+  } | null>(null)
+  const [form, setForm] = useState<ChefFormState>(EMPTY_CHEF_FORM)
+  const [saving, setSaving] = useState(false)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/city/chefs-quartier', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) {
+        setChefs(json.data.chefs ?? [])
+        setDepartments(json.data.departments ?? [])
+        setTotalCommunes(json.data.totalCommunes ?? 0)
+      } else {
+        setError(json?.error || 'Impossible de charger les chefs de quartier.')
+      }
+    } catch {
+      setError('Erreur réseau lors du chargement.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  // Map communeCode → chef (recherche O(1) pendant le rendu).
+  // NB : on évite `new Map()` car le composant <Map /> (lucide-react) est
+  // importé dans ce fichier et masque la classe globale Map.
+  const chefsByCode = useMemo(() => {
+    const m: Record<string, ChefQuartier> = {}
+    for (const c of chefs) m[c.communeCode] = c
+    return m
+  }, [chefs])
+
+  // Liste filtrée (search + département)
+  const filteredDepartments = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return departments
+      .filter((d) => deptFilter === 'all' || d.department === deptFilter)
+      .map((d) => ({
+        ...d,
+        communes: d.communes.filter((c) => {
+          if (!q) return true
+          return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)
+        }),
+      }))
+      .filter((d) => d.communes.length > 0)
+  }, [departments, deptFilter, search])
+
+  const configuredCount = chefs.length
+
+  const openAdd = (commune: { code: string; name: string; department: string }) => {
+    setEditingCommune(commune)
+    setForm(EMPTY_CHEF_FORM)
+    setModalOpen(true)
+  }
+
+  const openEdit = (chef: ChefQuartier) => {
+    setEditingCommune({
+      code: chef.communeCode,
+      name: chef.communeName,
+      department: '',
+    })
+    setForm({
+      chefName: chef.chefName,
+      phone: chef.phone ?? '',
+      whatsapp: chef.whatsapp ?? '',
+      email: chef.email ?? '',
+      hours: chef.hours ?? '',
+      address: chef.address ?? '',
+    })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (!editingCommune) return
+    if (form.chefName.trim().length < 2) {
+      toast({ title: 'Champ requis', description: 'Le nom du chef est requis (min. 2 caractères).' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/city/chefs-quartier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          communeCode: editingCommune.code,
+          communeName: editingCommune.name,
+          chefName: form.chefName.trim(),
+          phone: form.phone.trim() || null,
+          whatsapp: form.whatsapp.trim() || null,
+          email: form.email.trim() || null,
+          hours: form.hours.trim() || null,
+          address: form.address.trim() || null,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: 'Chef de quartier enregistré',
+          description: `${form.chefName.trim()} — ${editingCommune.name}`,
+        })
+        setModalOpen(false)
+        setEditingCommune(null)
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Enregistrement impossible.',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // --- Loading skeleton ---
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0026A3]/5" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-32 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  // --- Error state ---
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* ---------- Header + progress ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2
+            className="text-xl font-bold text-[#0026A3]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            Chefs de Quartier
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Annuaire des {totalCommunes} communes de la région de Dakar.
+          </p>
+        </div>
+        <div className="min-w-[220px] flex-1 rounded-xl border-2 border-[#0026A3]/15 bg-white px-3 py-2 sm:max-w-xs">
+          <div className="mb-1 flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#0026A3]">Progression</span>
+            <span className="tabular-nums text-[#1A1A1A]/70">
+              {configuredCount} / {totalCommunes} communes
+            </span>
+          </div>
+          <Progress
+            value={totalCommunes > 0 ? (configuredCount / totalCommunes) * 100 : 0}
+            className="h-2 bg-[#0026A3]/15"
+          />
+        </div>
+      </div>
+
+      {/* ---------- Filters ---------- */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#1A1A1A]/40" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher une commune…"
+            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0026A3]"
+          />
+        </div>
+        <Select value={deptFilter} onValueChange={setDeptFilter}>
+          <SelectTrigger className="w-[200px] border-[#EAE5DC] focus:ring-[#0026A3]/30">
+            <SelectValue placeholder="Tous les départements" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous les départements</SelectItem>
+            {departments.map((d) => (
+              <SelectItem key={d.department} value={d.department}>
+                {d.department}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* ---------- Liste par département ---------- */}
+      {filteredDepartments.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+          <Search className="mx-auto size-10 text-[#1A1A1A]/20" />
+          <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+            Aucune commune ne correspond à votre recherche.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {filteredDepartments.map((dept) => (
+            <div
+              key={dept.department}
+              className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm"
+            >
+              <div className="mb-3 flex items-center gap-2">
+                <Landmark className="size-4 text-[#0026A3]" />
+                <h3 className="text-sm font-bold text-[#0026A3]">{dept.department}</h3>
+                <Badge variant="outline" className="ml-1 border-[#0026A3]/20 text-[#0026A3]">
+                  {dept.communes.length} communes
+                </Badge>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {dept.communes.map((c) => {
+                  const chef = chefsByCode[c.code]
+                  const waUrl = waMeUrl(chef?.whatsapp ?? chef?.phone ?? null)
+                  const telUrl = telHref(chef?.phone ?? null)
+                  return (
+                    <div
+                      key={c.code}
+                      className="flex flex-col gap-2 rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-[#1A1A1A]">
+                            {c.name}
+                          </p>
+                          <p className="text-[10px] uppercase tracking-wide text-[#1A1A1A]/40">
+                            Code {c.code}
+                          </p>
+                        </div>
+                        {chef ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openEdit(chef)}
+                            className="h-7 px-2 text-[#0026A3] hover:bg-[#0026A3]/5"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() => openAdd(c)}
+                            className="h-7 gap-1 rounded-lg bg-[#0026A3] px-2 text-white hover:bg-[#1E40AF]"
+                          >
+                            <Plus className="size-3.5" />
+                            Ajouter
+                          </Button>
+                        )}
+                      </div>
+
+                      {chef ? (
+                        <div className="space-y-1.5 text-xs">
+                          <p className="flex items-center gap-1.5 font-semibold text-[#1A1A1A]">
+                            <UserCheck className="size-3.5 text-[#059669]" />
+                            {chef.chefName}
+                          </p>
+                          {chef.phone && telUrl && (
+                            <a
+                              href={telUrl}
+                              className="flex items-center gap-1.5 text-[#0026A3] hover:underline"
+                            >
+                              <Phone className="size-3" />
+                              {chef.phone}
+                            </a>
+                          )}
+                          {waUrl && (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1.5 text-[#059669] hover:underline"
+                            >
+                              <MessageCircle className="size-3" />
+                              WhatsApp
+                            </a>
+                          )}
+                          {chef.hours && (
+                            <p className="flex items-center gap-1.5 text-[#1A1A1A]/60">
+                              <Clock className="size-3" />
+                              {chef.hours}
+                            </p>
+                          )}
+                          {chef.address && (
+                            <p className="flex items-center gap-1.5 text-[#1A1A1A]/60">
+                              <MapPin className="size-3" />
+                              <span className="line-clamp-2">{chef.address}</span>
+                            </p>
+                          )}
+                          {chef.email && (
+                            <a
+                              href={`mailto:${chef.email}`}
+                              className="flex items-center gap-1.5 text-[#0026A3] hover:underline"
+                            >
+                              <Mail className="size-3" />
+                              <span className="truncate">{chef.email}</span>
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs italic text-[#1A1A1A]/40">Non configuré</p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ---------- Dialog Ajouter / Éditer ---------- */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#0026A3]">
+              {chefsByCode[editingCommune?.code ?? ''] ? 'Éditer le chef' : 'Ajouter un chef'}
+            </DialogTitle>
+            <DialogDescription>
+              {editingCommune
+                ? `Commune : ${editingCommune.name} (${editingCommune.code})`
+                : 'Renseignez les coordonnées du chef de quartier.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-3 py-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="chefName" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Nom du chef <span className="text-[#E30613]">*</span>
+              </Label>
+              <Input
+                id="chefName"
+                value={form.chefName}
+                onChange={(e) => setForm((f) => ({ ...f, chefName: e.target.value }))}
+                placeholder="Ex : Mamadou Diop"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="phone" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Téléphone
+                </Label>
+                <Input
+                  id="phone"
+                  value={form.phone}
+                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="77 123 45 67"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="whatsapp" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  WhatsApp
+                </Label>
+                <Input
+                  id="whatsapp"
+                  value={form.whatsapp}
+                  onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))}
+                  placeholder="+221 77 123 45 67"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="email" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                placeholder="chef.quartier@mairie.sn"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="hours" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Horaires de permanence
+              </Label>
+              <Input
+                id="hours"
+                value={form.hours}
+                onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))}
+                placeholder="Lun-Ven 8h-16h"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="address" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Adresse du bureau de quartier
+              </Label>
+              <Input
+                id="address"
+                value={form.address}
+                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                placeholder="Ex : Place du Marché, Médina"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="gap-1.5 bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+            >
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

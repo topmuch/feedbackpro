@@ -14,6 +14,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,10 +27,17 @@ const VALID_STATUSES = new Set(['draft', 'scheduled', 'active', 'expired'])
 const VALID_PRIORITIES = new Set(['normal', 'urgent', 'info'])
 
 // ---------------------------------------------------------------
-// GET — liste des annonces
+// GET — liste des annonces (PUBLIC : consultée par les citoyens qui
+// scannent une plaque). Si une session mairie est disponible, on
+// scope par mairieId (tenant isolation) ; sinon on renvoie toutes
+// les annonces (mode démo citoyen sans session).
 // ---------------------------------------------------------------
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const ctx = await requireCityMairie(req)
+  const mairieId = ctx?.mairieId
+
   const announcements = await db.cityAnnouncement.findMany({
+    where: mairieId ? { mairieId } : undefined,
     orderBy: { createdAt: 'desc' },
     take: 100,
   })
@@ -53,9 +61,13 @@ export async function GET() {
 }
 
 // ---------------------------------------------------------------
-// POST — créer une annonce
+// POST — créer une annonce (mairie only)
 // ---------------------------------------------------------------
 export async function POST(req: NextRequest) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   let body: unknown
   try {
     body = await req.json()
@@ -113,7 +125,6 @@ export async function POST(req: NextRequest) {
   }
 
   // --- Création ---
-
   const announcement = await db.cityAnnouncement.create({
     data: {
       title: b.title.trim().slice(0, 120),
@@ -125,6 +136,8 @@ export async function POST(req: NextRequest) {
       targetDistrict,
       startAt,
       endAt,
+      mairieId: ctx.mairieId,
+      createdBy: ctx.user.id,
     },
   })
 

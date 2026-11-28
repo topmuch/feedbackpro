@@ -12,19 +12,17 @@ export type ProContext = {
   pro: Pro
 }
 
+/** Contexte mairie : User connecté + mairieId (tenant) pour le scoping Ville Connectée. */
+export type CityMairieContext = {
+  user: { id: string; email: string; role: string }
+  mairieId: string  // User.id du compte mairie (utilisé comme tenant key)
+}
+
 /** Message affiché à un établissement suspendu par le superadmin */
 export const MESSAGE_SUSPENSION = "Votre compte a été suspendu. Contactez le support."
 
 /**
  * Raison du dernier refus émis par requirePro, consommée par unauthorized().
- *
- * Les routes suivent toutes le pattern `if (!ctx) return unauthorized()`
- * sans paramètre : pour afficher le message dédié aux comptes suspendus (403)
- * sans modifier chaque route, requirePro lève ce drapeau juste avant de renvoyer
- * null et unauthorized() le consomme immédiatement. Entre les deux appels il n'y
- * a aucun `await` (le branchement est synchrone) : la fenêtre de concurrence est
- * négligeable et le pire cas reste bénin (un message de suspension affiché à
- * tort à une autre requête sans Pro — aucun impact de sécurité).
  */
 let refusSuspensionEnCours = false
 
@@ -36,8 +34,6 @@ export async function requirePro(req: NextRequest): Promise<ProContext | null> {
   const pro = await db.pro.findUnique({ where: { id: user.proId } })
   if (!pro) return null
 
-  // Garde-fou : un Pro suspendu perd l'accès à toutes les API Pro
-  // jusqu'à sa réactivation par le superadmin.
   if (pro.suspendu) {
     refusSuspensionEnCours = true
     return null
@@ -57,9 +53,49 @@ export async function requireAdmin(req: NextRequest): Promise<{ id: string; emai
 }
 
 /**
+ * Vérifie que la requête provient d'une mairie connectée (tenantType="city").
+ * Renvoie le mairieId (= User.id) utilisé pour le scoping de toutes les données City*.
+ *
+ * Garde-fou : un Pro de type "city" suspendu est refusé (403) via le même
+ * drapeau que requirePro. Les autres tenantTypes (airport, vip…) sont refusés
+ * (401) — une mairie ne peut pas accéder aux routes d'un autre secteur.
+ *
+ * Usage dans une route :
+ *   const ctx = await requireCityMairie(req)
+ *   if (!ctx) return unauthorized()
+ *   // puis filtrer : db.cityPlate.findMany({ where: { mairieId: ctx.mairieId } })
+ */
+export async function requireCityMairie(req: NextRequest): Promise<CityMairieContext | null> {
+  const user = await getSessionUser(req)
+  if (!user || user.role !== "PRO" || !user.proId) return null
+
+  const pro = await db.pro.findUnique({ where: { id: user.proId } })
+  if (!pro) return null
+
+  // Le tenantType "city" est stocké sur le Pro (typeEtablissement = "Ville Connectée"
+  // à l'inscription). On accepte toute valeur contenant "ville" ou "mairie" (insensible
+  // à la casse), ou la présence d'un CityMairie pour ce userId (config manuelle).
+  const typeLower = pro.typeEtablissement.toLowerCase()
+  if (!typeLower.includes("ville") && !typeLower.includes("mairie") && !typeLower.includes("city")) {
+    const mairie = await db.cityMairie.findUnique({ where: { userId: user.id } })
+    if (!mairie) return null
+  }
+
+  if (pro.suspendu) {
+    refusSuspensionEnCours = true
+    return null
+  }
+
+  return {
+    user: { id: user.id, email: user.email, role: user.role },
+    mairieId: user.id,
+  }
+}
+
+/**
  * Réponse standard pour une requête non autorisée.
- * Si le refus provient d'un compte suspendu (drapeau posé par requirePro),
- * renvoie un 403 avec le message dédié au lieu du 401 générique.
+ * Si le refus provient d'un compte suspendu (drapeau posé par requirePro/
+ * requireCityMairie), renvoie un 403 avec le message dédié.
  */
 export const unauthorized = () => {
   if (refusSuspensionEnCours) {

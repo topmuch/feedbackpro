@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { limiteTaux } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -8,10 +9,22 @@ export const dynamic = 'force-dynamic'
 // PATCH /api/city/incidents/[id] — Update status (take charge / resolve)
 // Body accepts: status, staffName, arrivedAt (ISO), beforePhoto, afterPhoto.
 // SLA photos are persisted as-is (data URL base64) for transparency to citizens.
+//
+// Route publique (staff PWA utilise un PIN, pas de session mairie) MAIS
+// rate-limitée pour empêcher un abus (un attaquant sans PIN ne peut pas
+// saturer la route). 30 PATCH / minute / IP — confortable pour un usage
+// staff légitime (résolution + photos SLA), insuffisant pour un spam.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Rate limit (30 PATCH / min / IP, global 600 / min).
+  const blocked = limiteTaux(req, 'city_incidents_patch', {
+    max: 30,
+    fenetreMs: 60_000,
+  })
+  if (blocked) return blocked
+
   const { id } = await params
   if (!id) return fail('ID manquant', 400)
 

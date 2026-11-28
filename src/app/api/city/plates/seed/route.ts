@@ -14,6 +14,7 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { getCommuneByCode } from '@/lib/city-seed-data'
+import { requireCityMairie, unauthorized } from '@/lib/guards'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,6 +27,10 @@ function generateQrToken(): string {
 }
 
 export async function POST(req: NextRequest) {
+  // Auth guard — mairie connectée uniquement.
+  const ctx = await requireCityMairie(req)
+  if (!ctx) return unauthorized()
+
   let body: unknown
   try {
     body = await req.json()
@@ -85,7 +90,7 @@ export async function POST(req: NextRequest) {
     }
   })
 
-  // Insère en base (batch)
+  // Insère en base (batch) — mairieId hérité de la session.
   const created = await db.$transaction(
     platesToCreate.map((p) =>
       db.cityPlate.create({
@@ -99,6 +104,7 @@ export async function POST(req: NextRequest) {
           lng: p.lng,
           plateType: p.plateType,
           status: p.status,
+          mairieId: ctx.mairieId,
         },
       }),
     ),
