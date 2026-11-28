@@ -15,7 +15,7 @@ import { Loader2 } from "lucide-react"
 import { useAppStore, tokenDepuisUrl, airportTagDepuisUrl, vipQrDepuisUrl } from "@/store/app-store"
 import type { View } from "@/store/app-store"
 import { LandingView } from "@/components/feedbackpro/landing-view"
-import { AuthView, AuthViewAdmin, TenantSelectionStep } from "@/components/feedbackpro/auth-view"
+import { AuthView, AuthViewAdmin, TenantSelectionStep, SectorSelectionView } from "@/components/feedbackpro/auth-view"
 import nextDynamic from "next/dynamic"
 import { AppFooter } from "@/components/feedbackpro/shared"
 
@@ -211,6 +211,13 @@ export default function Home() {
       try {
         const chemin = window.location.pathname
         const params = new URLSearchParams(window.location.search)
+        // SECTOR_SELECT — /secteurs affiche la grille de choix de secteur
+        // (Aéroport, Ville, VIP, Commerce, Compagnie). Prioritaire sur les
+        // autres routes auth : c'est une page d'aiguillage dédiée.
+        if (chemin === "/secteurs") {
+          setView("sector-select")
+          return
+        }
         const auth = chemin === "/login" ? "login" : chemin === "/register" ? "register" : params.get("auth")
         if ((auth === "login" || auth === "register") && !useAppStore.getState().session) {
           setAuthMode(auth === "login" ? "login" : "signup")
@@ -226,7 +233,7 @@ export default function Home() {
         /* ignore */
       }
     })
-  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, refreshSession, setAuthMode])
+  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, refreshSession, setAuthMode, setView])
 
   // Bouton retour navigateur : resynchronise le token de scan ou le tag aéroport/staff
   useEffect(() => {
@@ -247,6 +254,23 @@ export default function Home() {
       if (cptok) openCityScan(cptok)
       const cstag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityStaff") : null
       if (cstag) openCityStaff(cstag)
+      // SECTOR_SELECT — re-sync de la vue selon le pathname au retour
+      // navigateur (secteurs, login, admin-login, accueil).
+      try {
+        const chemin = window.location.pathname
+        const st = useAppStore.getState()
+        if (chemin === "/secteurs") {
+          st.setView("sector-select")
+        } else if (chemin === "/admin-login" && !st.session) {
+          st.setView("auth-admin")
+        } else if (chemin === "/login") {
+          st.setAuthMode("login")
+        } else if (chemin === "/") {
+          st.setView("landing")
+        }
+      } catch {
+        /* ignore */
+      }
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
@@ -389,35 +413,51 @@ export default function Home() {
     )
   }
 
+  // ---------- SECTOR_SELECT — Page de choix du secteur (/secteurs) ----------
+  // Grille de cartes (Aéroport, Ville, VIP, Commerce, Compagnie + SuperAdmin).
+  // Chaque carte ouvre la page de connexion sectorisée /login?sector=<id>.
+  if (view === "sector-select") {
+    return (
+      <main className="min-h-screen bg-background">
+        <SectorSelectionView />
+      </main>
+    )
+  }
+
   // ---------- Navigation ----------
-  // LOGIN-2 — Les CTAs de connexion pointent vers les pages dédiées :
-  //   - login/signup → /login (établissements, crème/or)
+  // LOGIN-2 — Les CTAs de connexion pointent vers la grille de secteurs :
+  //   - login/signup → /secteurs (choix du secteur), puis /login?sector=<id>
   //   - l'espace SuperAdmin a son propre chemin /admin-login (noir/or),
-  //     accessible via un lien dédié sur la page de connexion établissements.
+  //     accessible via la carte dédiée sur la grille de secteurs.
   const nav = {
+    // SECTOR_SELECT — « Connexion » et « Inscription » mènent d'abord à la
+    // grille de choix du secteur (/secteurs). L'utilisateur y choisit son
+    // secteur, qui ouvre ensuite la page de connexion sectorisée
+    // (/login?sector=<id> : infos à gauche, formulaire à droite, couleurs
+    // propres au secteur).
     login: () => {
       try {
-        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-          window.history.replaceState({}, "", "/login")
+        if (typeof window !== "undefined" && window.location.pathname !== "/secteurs") {
+          window.history.replaceState({}, "", "/secteurs")
         }
       } catch {
         /* ignore */
       }
-      setAuthMode("login")
+      setView("sector-select")
     },
     signup: () => {
       try {
-        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-          window.history.replaceState({}, "", "/login")
+        if (typeof window !== "undefined" && window.location.pathname !== "/secteurs") {
+          window.history.replaceState({}, "", "/secteurs")
         }
       } catch {
         /* ignore */
       }
-      setAuthMode("signup")
+      setView("sector-select")
     },
     landing: () => {
       try {
-        if (typeof window !== "undefined" && window.location.pathname === "/login") {
+        if (typeof window !== "undefined" && (window.location.pathname === "/login" || window.location.pathname === "/secteurs")) {
           window.history.replaceState({}, "", "/")
         }
       } catch {

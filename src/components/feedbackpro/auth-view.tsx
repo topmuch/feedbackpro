@@ -243,6 +243,164 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
 }
 
 // ============================================================
+// SECTOR_SELECT — Page de choix du secteur (/secteurs)
+// ------------------------------------------------------------
+// Grille de cartes (Aéroport, Ville Connectée, VIP Lounge,
+// Commerce, Compagnie) + carte SuperAdmin. Chaque carte mène
+// vers la page de connexion sectorisée /login?sector=<id> qui
+// affiche un split layout dédié (infos secteur à gauche,
+// formulaire de connexion à droite, couleurs propres).
+// ============================================================
+
+export function SectorSelectionView() {
+  const setAuthMode = useAppStore((s) => s.setAuthMode)
+  const setView = useAppStore((s) => s.setView)
+
+  const choisir = (id: string) => {
+    try {
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", `/login?sector=${id}`)
+      }
+    } catch {
+      /* ignore */
+    }
+    setAuthMode("login")
+  }
+
+  const retourAccueil = () => {
+    try {
+      if (typeof window !== "undefined" && window.location.pathname === "/secteurs") {
+        window.history.replaceState({}, "", "/")
+      }
+    } catch {
+      /* ignore */
+    }
+    setView("landing")
+  }
+
+  const secteurs = Object.values(SECTOR_CONFIG)
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-[#0b0f14] text-white">
+      <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
+      {/* Halos décoratifs */}
+      <div className="pointer-events-none absolute -top-40 -left-32 h-[36rem] w-[36rem] rounded-full bg-[#C9A961]/10 blur-[140px]" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-40 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#0026A3]/20 blur-[140px]" aria-hidden />
+
+      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-10 sm:px-6 lg:px-8">
+        {/* Header */}
+        <header className="mb-10 flex flex-col items-center text-center">
+          <button
+            onClick={retourAccueil}
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 backdrop-blur transition hover:border-white/30 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Retour à l&apos;accueil
+          </button>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A961]">FeedVoice</p>
+          <h1 className="fbp-serif text-3xl font-bold sm:text-4xl lg:text-5xl">Choisissez votre secteur</h1>
+          <p className="mt-4 max-w-2xl text-sm text-white/60 sm:text-base">
+            Sélectionnez la plateforme correspondant à votre activité. Chaque secteur dispose de son propre espace de connexion et de ses fonctionnalités dédiées.
+          </p>
+        </header>
+
+        {/* Grille de cartes secteur */}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {secteurs.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => choisir(s.id)}
+              className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-left transition-all duration-300 hover:-translate-y-1 hover:border-white/25"
+              style={{ boxShadow: "0 10px 40px -20px rgba(0,0,0,0.6)" }}
+            >
+              {/* Bande colorée du secteur */}
+              <div className="relative h-28 overflow-hidden" style={{ background: s.bgColor }}>
+                <div
+                  className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl"
+                  style={{ background: `${s.accentColor}33` }}
+                  aria-hidden
+                />
+                <div className="absolute inset-0 flex items-center justify-between px-6">
+                  <span className="text-4xl drop-shadow-lg">{s.emoji}</span>
+                  <span
+                    className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ background: `${s.accentColor}22`, color: s.accentColor }}
+                  >
+                    Se connecter
+                  </span>
+                </div>
+              </div>
+
+              {/* Corps */}
+              <div className="flex flex-1 flex-col p-6">
+                <h2 className="fbp-serif text-xl font-bold text-white">{s.name}</h2>
+                <p className="mt-1 text-xs font-medium uppercase tracking-wider" style={{ color: s.accentColor }}>
+                  {s.tagline}
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-white/55">{s.description}</p>
+
+                {/* Features */}
+                <ul className="mt-4 space-y-2">
+                  {s.features.slice(0, 3).map((f) => (
+                    <li key={f} className="flex items-start gap-2 text-xs text-white/50">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: s.accentColor }} />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* CTA bas */}
+                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+                  <span className="text-xs text-white/40">Espace dédié</span>
+                  <span
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold transition group-hover:gap-2.5"
+                    style={{ color: s.accentColor }}
+                  >
+                    Accéder <ArrowRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </div>
+            </button>
+          ))}
+
+          {/* Carte SuperAdmin (accès discret) */}
+          <button
+            onClick={() => {
+              try {
+                if (typeof window !== "undefined") window.history.replaceState({}, "", "/admin-login")
+              } catch {
+                /* ignore */
+              }
+              setView("auth-admin")
+            }}
+            className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#C9A961]/20 bg-gradient-to-br from-[#1A1A1A] to-[#0b0b0b] p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C9A961]/40"
+          >
+            <div className="flex items-center justify-between">
+              <ShieldCheck className="h-8 w-8 text-[#C9A961]" />
+              <span className="rounded-full bg-[#C9A961]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#C9A961]">
+                Admin
+              </span>
+            </div>
+            <h2 className="fbp-serif mt-4 text-xl font-bold text-white">Espace SuperAdmin</h2>
+            <p className="mt-1 text-xs font-medium uppercase tracking-wider text-[#C9A961]/80">
+              Pilotage de la plateforme
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-white/50">
+              Console d&apos;administration globale : utilisateurs, secteurs, notifications, revenus et opérations.
+            </p>
+            <div className="mt-auto flex items-center justify-between border-t border-white/10 pt-4">
+              <span className="text-xs text-white/40">Accès réservé</span>
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C9A961] transition group-hover:gap-2.5">
+                Accéder <ArrowRight className="h-4 w-4" />
+              </span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
 // VUE 1 — ÉTABLISSEMENTS (crème/or premium, split screen)
 // Page /login — restaurants, hôtels, aéroports, salons VIP…
 // Avec ?sector=<id> : split layout sectorisé (branding gauche,
@@ -448,23 +606,42 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
         {/* Badge secteur — contexte de la page de connexion sectorisée.
             Visible sur mobile (panneau gauche caché) comme sur desktop. */}
         {sectorConfig && (
-          <div
-            className="flex items-center gap-2 rounded-md border px-3 py-2"
-            style={{
-              borderColor: `${sectorConfig.accentColor}66`,
-              background: `${sectorConfig.accentColor}0f`,
-            }}
-          >
-            <span className="text-base" aria-hidden>
-              {sectorConfig.emoji}
-            </span>
-            <span
-              className="text-sm font-semibold"
-              style={{ color: sectorConfig.accentColor }}
+          <div className="space-y-2">
+            <div
+              className="flex items-center gap-2 rounded-md border px-3 py-2"
+              style={{
+                borderColor: `${sectorConfig.accentColor}66`,
+                background: `${sectorConfig.accentColor}0f`,
+              }}
             >
-              {sectorConfig.name}
-            </span>
-            <span className="text-xs text-stone-500">· {sectorConfig.tagline}</span>
+              <span className="text-base" aria-hidden>
+                {sectorConfig.emoji}
+              </span>
+              <span
+                className="text-sm font-semibold"
+                style={{ color: sectorConfig.accentColor }}
+              >
+                {sectorConfig.name}
+              </span>
+              <span className="text-xs text-stone-500">· {sectorConfig.tagline}</span>
+            </div>
+            {/* Lien retour vers la grille de sélection des secteurs */}
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  if (typeof window !== "undefined") {
+                    window.history.replaceState({}, "", "/secteurs")
+                  }
+                } catch {
+                  /* ignore */
+                }
+                setView("sector-select")
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 transition hover:text-stone-800"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Autres secteurs
+            </button>
           </div>
         )}
         {/* Logo mobile (panneau visuel caché sur petit écran) */}

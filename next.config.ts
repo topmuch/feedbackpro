@@ -38,6 +38,14 @@ const nextConfig: NextConfig = {
         destination: "/?auth=login",
       },
       {
+        // SECTOR_SELECT — page de choix du secteur (/secteurs)
+        // Grille de cartes (Aéroport, Ville, VIP, Commerce, Compagnie).
+        // Chaque carte mène vers /login?sector=<id> avec son design propre.
+        // Détecté côté client (page.tsx lit window.location.pathname).
+        source: "/secteurs",
+        destination: "/?secteurs=1",
+      },
+      {
         // LOGIN-2 : page de connexion SuperAdmin dédiée (/admin-login).
         // Design distinct (noir/or) — le paramètre est lu côté client
         // (page.tsx boot lit window.location.pathname === "/admin-login").
