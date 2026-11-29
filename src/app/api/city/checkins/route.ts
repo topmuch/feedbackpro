@@ -276,6 +276,7 @@ export async function POST(req: NextRequest) {
   if (status === 'sos') {
     dispatchNotification('city_sos_silent', {
       tenant: 'city',
+      mairieId: checkin.mairieId ?? undefined,
       incidentId: checkin.id,
       zone: schoolName ?? undefined,
       citizenPhone: citizenPhone ?? undefined,

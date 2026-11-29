@@ -137,6 +137,7 @@ export async function POST(req: NextRequest) {
   // ---------------------------------------------------------------
   dispatchNotification('city_incident_resolved', {
     tenant: 'city',
+    mairieId: incident.mairieId ?? undefined,
     incidentId: incident.id,
     type: incident.category ?? incident.type,
     citizenPhone: digitsOnly,

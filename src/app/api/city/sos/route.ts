@@ -241,6 +241,7 @@ export async function POST(req: NextRequest) {
   // ---------------------------------------------------------------
   dispatchNotification('city_sos_silent', {
     tenant: 'city',
+    mairieId: incident.mairieId ?? undefined,
     incidentId: incident.id,
     zone: incident.plate?.label,
     citizenPhone: citizenPhone ?? undefined,

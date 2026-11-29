@@ -27,7 +27,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
-import { getSetting } from '@/lib/settings'
 import { dispatchNotification } from '@/lib/notification-engine'
 import { requireCityMairie } from '@/lib/guards'
 
@@ -311,12 +310,11 @@ export async function POST(req: NextRequest) {
   // validé ne nécessite pas d'action mairie). Notifie le secretariat.
   // ---------------------------------------------------------------
   if (isPremium) {
-    const secretariatEmail = await getSetting('city_secretariat_email', '')
     dispatchNotification('city_new_business', {
       tenant: 'city',
+      mairieId: business.mairieId ?? undefined,
       name: business.name,
       plan: 'premium',
-      recipientEmail: secretariatEmail || undefined,
     }).catch(() => {})
   }
 

@@ -18,7 +18,6 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
-import { getSetting } from '@/lib/settings'
 import { dispatchNotification } from '@/lib/notification-engine'
 
 export const runtime = 'nodejs'
@@ -57,45 +56,48 @@ export async function GET(req: NextRequest) {
     return ok({ groups: [], notified: 0 })
   }
 
-  // ---------- Groupage par quartier (plate.district) ----------
-  // On regroupe par district (fallback 'inconnu' si pas de plaque ou
-  // pas de district renseigné).
+  // ---------- Groupage par MAIRIE puis par quartier (multi-tenant) ----------
+  // Chaque mairie est notifiée séparément — le moteur résout son directorEmail
+  // depuis CityMairie via ctx.mairieId (plus de variable d'env globale).
+  // Clé : `${mairieId}|${district}` pour séparer les mairies.
   const groups = new Map<
     string,
     {
+      mairieId: string
       district: string
       incidents: typeof stuck
     }
   >()
 
   for (const inc of stuck) {
-    const key = inc.plate?.district ?? 'inconnu'
+    const mairieId = inc.mairieId ?? 'sans-mairie'
+    const district = inc.plate?.district ?? 'inconnu'
+    const key = `${mairieId}|${district}`
     const g = groups.get(key)
     if (g) {
       g.incidents.push(inc)
     } else {
-      groups.set(key, { district: key, incidents: [inc] })
+      groups.set(key, { mairieId, district, incidents: [inc] })
     }
   }
 
   // ---------- Dispatch par groupe — fire-and-forget ----------
-  const directorEmail = await getSetting('city_director_email', '')
-
-  const groupSummary: Array<{ district: string; count: number; notified: boolean }> = []
+  // mairieId passé au contexte → le moteur résout directorEmail depuis CityMairie.
+  const groupSummary: Array<{ mairieId: string; district: string; count: number; notified: boolean }> = []
   for (const [, g] of groups) {
     const count = g.incidents.length
     dispatchNotification('city_escalation_24h', {
       tenant: 'city',
+      mairieId: g.mairieId !== 'sans-mairie' ? g.mairieId : undefined,
       count: String(count),
       zones: g.district,
-      recipientEmail: directorEmail || undefined,
     }).catch(() => {})
-    groupSummary.push({ district: g.district, count, notified: true })
+    groupSummary.push({ mairieId: g.mairieId, district: g.district, count, notified: true })
   }
 
   console.log(
     `[cron-ville-escalation] ${stuck.length} incidents bloqués > 24h — ` +
-      `${groups.size} groupe(s) notifié(s) au director`,
+      `${groups.size} groupe(s) notifié(s) (un par mairie+quartier)`,
   )
 
   return ok({

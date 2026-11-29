@@ -82,6 +82,9 @@ export interface NotificationContext {
   citizenPhone?: string
   /** UserId cible pour le canal bell (null = broadcast). */
   targetUserId?: string
+  /** mairieId (User.id du compte mairie) — permet de résoudre les emails
+   *  secretariat/director PAR MAIRIE depuis CityMairie (multi-tenant). */
+  mairieId?: string
 }
 
 type Canal = 'email' | 'whatsapp' | 'sms_mtarget' | 'push_pwa' | 'bell'
@@ -111,7 +114,7 @@ function parseConfig(json: string): Record<string, unknown> {
 
 /**
  * Récupère un setting ville depuis la table Setting (key-value).
- * Évite le fallback hardcodé 'oni@gmail.com' : renvoie null si absent.
+ * Utilisé uniquement pour les settings GLOBAUX (pas les emails par mairie).
  */
 async function getCitySetting(key: string): Promise<string | null> {
   try {
@@ -119,6 +122,34 @@ async function getCitySetting(key: string): Promise<string | null> {
     return row?.value ?? null
   } catch {
     return null
+  }
+}
+
+/**
+ * Résout les coordonnées d'une mairie (secretariatEmail, directorEmail,
+ * directorPhone) depuis CityMairie par mairieId. Chaque mairie configure
+ * les SIENS dans son dashboard — plus de variable d'env globale.
+ * Renvoie null si la mairie n'est pas trouvée ou les champs sont vides.
+ */
+async function getMairieContacts(mairieId?: string): Promise<{
+  secretariatEmail?: string
+  directorEmail?: string
+  directorPhone?: string
+}> {
+  if (!mairieId) return {}
+  try {
+    const mairie = await db.cityMairie.findUnique({
+      where: { userId: mairieId },
+      select: { secretariatEmail: true, directorEmail: true, directorPhone: true },
+    })
+    if (!mairie) return {}
+    return {
+      secretariatEmail: mairie.secretariatEmail ?? undefined,
+      directorEmail: mairie.directorEmail ?? undefined,
+      directorPhone: mairie.directorPhone ?? undefined,
+    }
+  } catch {
+    return {}
   }
 }
 
@@ -186,21 +217,23 @@ async function resolveRecipient(
     return { phone: ctx.citizenPhone, staffName: ctx.name ?? ctx.staffName }
   }
 
-  // 3. Rôles ville : résolution depuis Setting (pas de fallback hardcodé)
-  if (recipient === 'secretariat') {
-    const email = await getCitySetting('city_secretariat_email')
-    if (email) return { email, staffName: ctx.staffName }
+  // 3. Rôles ville : résolution PAR MAIRIE depuis CityMairie (multi-tenant).
+  // Chaque mairie configure ses propres emails secretariat/director dans
+  // son dashboard — plus de variable d'env globale.
+  if (recipient === 'secretariat' || recipient === 'manager') {
+    const contacts = await getMairieContacts(ctx.mairieId)
+    if (contacts.secretariatEmail) {
+      return { email: contacts.secretariatEmail, staffName: ctx.staffName }
+    }
     return { staffName: ctx.staffName }
   }
   if (recipient === 'director') {
-    const email = await getCitySetting('city_director_email')
-    const phone = await getCitySetting('city_director_phone')
-    return { email: email ?? undefined, phone: phone ?? undefined, staffName: ctx.staffName }
-  }
-  if (recipient === 'manager') {
-    // manager = email du compte mairie propriétaire (résolu via mairieId si dispo)
-    const email = await getCitySetting('city_secretariat_email')
-    return { email: email ?? undefined, staffName: ctx.staffName }
+    const contacts = await getMairieContacts(ctx.mairieId)
+    return {
+      email: contacts.directorEmail,
+      phone: contacts.directorPhone,
+      staffName: ctx.staffName,
+    }
   }
 
   // 4. Rôle "supervisor" aéroport : email du premier Pro "Aéroport"

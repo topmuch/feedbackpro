@@ -31,7 +31,6 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { sendEmail } from '@/lib/email'
-import { getSetting } from '@/lib/settings'
 import { dispatchNotification } from '@/lib/notification-engine'
 
 export const runtime = 'nodejs'
@@ -194,37 +193,55 @@ export async function GET(req: NextRequest) {
     )
 
     // ---------------------------------------------------------------
-    // Dispatch notification (trigger 'city_daily_report') — fire-and-
-    // forget. Notifie le director (email city_director_email) avec les
-    // chiffres clés. Le template supporte {TOTAL}, {RESOLVED}, {PENDING}.
+    // Dispatch + email PAR MAIRIE (multi-tenant).
+    // Chaque mairie configurée (CityMairie) reçoit SON rapport à SON
+    // directorEmail. Le moteur résout l'email depuis CityMairie via
+    // ctx.mairieId (plus de variable d'env globale CITY_DIRECTOR_EMAIL).
+    // TODO: filtrer les métriques par mairieId quand le volume le justifie
+    // (aujourd'hui les chiffres sont globaux à la plateforme ville).
     // ---------------------------------------------------------------
-    const directorEmail = await getSetting('city_director_email', '')
-    dispatchNotification('city_daily_report', {
-      tenant: 'city',
-      total: String(incidentsToday),
-      resolved: String(resolvedCount),
-      pending: String(incidentsToday - resolvedCount),
-      recipientEmail: directorEmail || undefined,
-    }).catch(() => {})
-
-    // ---------- Email récapitulatif à la mairie ----------
-    const mairieEmail =
-      process.env.CITY_MAIRIE_EMAIL || 'mairie@feedvoice.local'
+    const mairies = await db.cityMairie.findMany({
+      where: { directorEmail: { not: null } },
+      select: { userId: true, directorEmail: true, communeName: true },
+    })
 
     const html = emailRapportVille(data)
     const sujet = `Rapport quotidien Ville Connectée — ${period}`
-    const emailSent = await sendEmail(mairieEmail, sujet, html)
 
-    console.log(
-      `[cron-ville] Email ${emailSent ? 'envoyé' : 'simulé/loggué'} → ${mairieEmail}`,
-    )
+    let emailsSent = 0
+    for (const mairie of mairies) {
+      // Dispatch notification (trigger 'city_daily_report') — fire-and-forget.
+      dispatchNotification('city_daily_report', {
+        tenant: 'city',
+        mairieId: mairie.userId,
+        total: String(incidentsToday),
+        resolved: String(resolvedCount),
+        pending: String(incidentsToday - resolvedCount),
+      }).catch(() => {})
+
+      // Email récapitulatif direct au director de cette mairie
+      if (mairie.directorEmail) {
+        try {
+          const sent = await sendEmail(mairie.directorEmail, sujet, html)
+          if (sent) emailsSent++
+          console.log(`[cron-ville] Email ${sent ? 'envoyé' : 'échoué'} → ${mairie.directorEmail} (${mairie.communeName ?? 'mairie'})`)
+        } catch {
+          /* best-effort */
+        }
+      }
+    }
+
+    // Fallback : si aucune mairie n'a de directorEmail configuré, on logge.
+    if (mairies.length === 0) {
+      console.warn('[cron-ville] Aucune mairie avec directorEmail configuré — rapport généré mais non envoyé')
+    }
 
     return ok({
       period,
       reportId,
       metrics: data,
-      emailSent,
-      emailRecipient: mairieEmail,
+      emailsSent,
+      mairiesNotifiees: mairies.length,
     })
   } catch (e) {
     console.error('[cron-ville] Erreur:', e)

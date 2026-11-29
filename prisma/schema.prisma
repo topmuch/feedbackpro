@@ -2181,6 +2181,12 @@ model CityMairie {
   centerLng     Float?
   contactPhone  String?
   contactEmail  String?
+  // Emails/tél par rôle — chaque mairie configure les SIENS (multi-tenant).
+  // Le moteur de notifications résout secretariat/director depuis ces champs
+  // selon le mairieId du contexte (plus de variable d'env globale).
+  secretariatEmail String?                      // email du secrétariat (notifications RDV)
+  directorEmail    String?                      // email du maire/directeur (escalades, rapports)
+  directorPhone    String?                      // tél du maire/directeur (SMS escalades)
   plan          String   @default("standard")  // standard | premium
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

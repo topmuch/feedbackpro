@@ -1419,6 +1419,9 @@ export default function CityDashboard() {
                 </div>
               </div>
 
+              {/* Coordonnées mairie (notifications multi-tenant) */}
+              <MairieConfigCard />
+
               {/* Configuration Aminata */}
               <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
                 <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
@@ -11458,6 +11461,186 @@ function ChefsQuartierView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// MairieConfigCard — Coordonnées mairie (notifications multi-tenant)
+// ------------------------------------------------------------
+// Chaque mairie configure SES propres emails :
+//   - secretariatEmail : notifications de RDV
+//   - directorEmail : escalades 24h + rapports quotidiens
+//   - directorPhone : SMS escalades
+// Plus de variable d'env globale — résolu par CityMairie via mairieId.
+// ============================================================
+
+function MairieConfigCard() {
+  const { toast } = useToast()
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [secretariatEmail, setSecretariatEmail] = useState('')
+  const [directorEmail, setDirectorEmail] = useState('')
+  const [directorPhone, setDirectorPhone] = useState('')
+  const [contactPhone, setContactPhone] = useState('')
+  const [contactEmail, setContactEmail] = useState('')
+  const [communeCode, setCommuneCode] = useState('')
+  const [communes, setCommunes] = useState<Array<{ code: string; name: string; department: string }>>([])
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    fetch('/api/city/mairie-config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((res: { ok?: boolean; data?: { mairie?: { secretariatEmail?: string; directorEmail?: string; directorPhone?: string; contactPhone?: string; contactEmail?: string; communeCode?: string }; communes?: Array<{ code: string; name: string; department: string }> } }) => {
+        if (cancelled) return
+        if (res?.ok && res.data) {
+          const m = res.data.mairie
+          if (m) {
+            setSecretariatEmail(m.secretariatEmail ?? '')
+            setDirectorEmail(m.directorEmail ?? '')
+            setDirectorPhone(m.directorPhone ?? '')
+            setContactPhone(m.contactPhone ?? '')
+            setContactEmail(m.contactEmail ?? '')
+            setCommuneCode(m.communeCode ?? '')
+          }
+          if (Array.isArray(res.data.communes)) setCommunes(res.data.communes)
+          setLoaded(true)
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+    return () => { cancelled = true }
+  }, [])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const res = await fetch('/api/city/mairie-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          secretariatEmail: secretariatEmail.trim() || undefined,
+          directorEmail: directorEmail.trim() || undefined,
+          directorPhone: directorPhone.trim() || undefined,
+          contactPhone: contactPhone.trim() || undefined,
+          contactEmail: contactEmail.trim() || undefined,
+          communeCode: communeCode || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Coordonnées enregistrées', description: 'Les notifications utiliseront ces emails.' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec enregistrement', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Réessayez.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
+        <Loader2 className="h-5 w-5 animate-spin text-[#0026A3]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
+      <h3 className="mb-1 text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+        Coordonnées mairie (notifications)
+      </h3>
+      <p className="mb-4 text-xs text-[#1A1A1A]/50">
+        Chaque mairie configure ses propres emails. Les notifications (RDV, escalades, rapports) utilisent ces coordonnées — pas de variable globale.
+      </p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Email secrétariat (notifications RDV)</label>
+          <Input
+            type="email"
+            value={secretariatEmail}
+            onChange={(e) => setSecretariatEmail(e.target.value)}
+            placeholder="secretariat@mairie.sn"
+            className="border-[#EAE5DC]"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Email maire / directeur (escalades + rapports)</label>
+          <Input
+            type="email"
+            value={directorEmail}
+            onChange={(e) => setDirectorEmail(e.target.value)}
+            placeholder="maire@mairie.sn"
+            className="border-[#EAE5DC]"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Tél maire / directeur (SMS escalades)</label>
+          <Input
+            type="tel"
+            value={directorPhone}
+            onChange={(e) => setDirectorPhone(e.target.value)}
+            placeholder="+221 77 123 45 67"
+            className="border-[#EAE5DC]"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Commune</label>
+          <Select value={communeCode || '__none__'} onValueChange={(v) => setCommuneCode(v === '__none__' ? '' : v)}>
+            <SelectTrigger className="border-[#EAE5DC]">
+              <SelectValue placeholder="Sélectionner…" />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              <SelectItem value="__none__">— Non précisée —</SelectItem>
+              {communes.map((c) => (
+                <SelectItem key={c.code} value={c.code}>
+                  {c.name} ({c.department})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Tél contact public (affiché citoyens)</label>
+          <Input
+            type="tel"
+            value={contactPhone}
+            onChange={(e) => setContactPhone(e.target.value)}
+            placeholder="+221 33 800 00 00"
+            className="border-[#EAE5DC]"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#1A1A1A]/70">Email contact public</label>
+          <Input
+            type="email"
+            value={contactEmail}
+            onChange={(e) => setContactEmail(e.target.value)}
+            placeholder="contact@mairie.sn"
+            className="border-[#EAE5DC]"
+          />
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center justify-between">
+        <p className="text-xs text-[#1A1A1A]/40">
+          {loaded ? 'Configuré' : 'Nouvelle configuration'}
+        </p>
+        <Button
+          onClick={handleSave}
+          disabled={saving}
+          className="bg-[#0026A3] text-white hover:bg-[#001F7A]"
+        >
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
+          Enregistrer les coordonnées
+        </Button>
+      </div>
     </div>
   )
 }
