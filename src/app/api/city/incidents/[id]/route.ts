@@ -47,6 +47,14 @@ export async function PATCH(
     data.staffName = body.staffName.trim() || null
   }
 
+  // assignedTo : permet au staff de réaffecter un incident vers un service
+  // (Police / Senelec / ONAS / Mairie) lors de la prise en charge. Corrige le
+  // bug "assignedTo ignoré" — l'override optimiste du staff PWA était annulé
+  // par le prochain poll car la route ne lisait pas ce champ.
+  if (typeof body.assignedTo === 'string' && body.assignedTo.trim()) {
+    data.assignedTo = body.assignedTo.trim()
+  }
+
   // SLA : scan d'arrivée agent (timestamp ISO)
   if (body.arrivedAt !== undefined && body.arrivedAt !== null) {
     if (typeof body.arrivedAt === 'string') {

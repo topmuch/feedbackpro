@@ -2295,3 +2295,36 @@ model CityAuditLog {
   @@index([actorUserId])
   @@index([action])
 }
+
+// ============================================================
+// Ville Connectée — Commandes restaurant (suivi réel)
+// ============================================================
+// Remplace le fake setTimeout dans RestaurantOrderView. Le citoyen crée
+// une commande → POST /api/city/orders → WhatsApp au restaurateur + ligne
+// en base. Le restaurateur met à jour le statut (received→cooking→ready)
+// via PATCH /api/city/orders/[ref]. Le citoyen poll /api/city/orders/[ref]
+// pour un suivi réel au lieu du setTimeout simulé.
+// ============================================================
+
+model CityOrder {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  reference     String   @unique               // CMD-XXXX (collision-checked)
+  businessId    String?                         // CityArtisan.id du restaurant
+  plateId       String?
+  qrToken       String?
+  citizenPhone  String?
+  items         String                          // JSON: [{name, price, qty, photo?}]
+  total         Int                              // FCFA
+  mode          String   @default("delivery")  // delivery | pickup
+  status        String   @default("received")  // received | cooking | ready | cancelled
+  whatsappSentAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([businessId])
+  @@index([reference])
+  @@index([citizenPhone])
+  @@index([status])
+}

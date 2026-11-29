@@ -3905,6 +3905,7 @@ function RestaurantOrderView({
 
   // --- État persistant ---
   const lsKey = `cart_${business.name}`
+  const { toast } = useToast()
   const [cart, setCart] = useState<RoCartLine[]>([])
   const [cartOpen, setCartOpen] = useState(false)
   const [orderMode, setOrderMode] = useState<'livrer' | 'recuperer'>('recuperer')
@@ -3919,7 +3920,13 @@ function RestaurantOrderView({
     Array<{ id: string; src: string; fromX: number; fromY: number; toX: number; toY: number }>
   >([])
   const cartFabRef = useRef<HTMLDivElement>(null)
-  const trackingTimers = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  // Polling de suivi de commande (interval). On garde le nom trackingTimers
+  // pour compat avec le cleanup existant ; le type englobe setInterval
+  // (même type de retour que setTimeout en browser / Node).
+  const trackingTimers = useRef<Array<ReturnType<typeof setInterval>>>([])
+  // Indicateur « Suivi en temps réel » : true tant que le polling est actif
+  // (entre placeOrder et la réception du statut ready / cancelled).
+  const [isPolling, setIsPolling] = useState(false)
 
   // --- Hydratation localStorage ---
   useEffect(() => {
@@ -3955,9 +3962,17 @@ function RestaurantOrderView({
   }, [darkMode, lsKey])
 
   // --- Cleanup des timers de tracking au démontage ---
+  // Au démontage du composant (citoyen ferme la carte restaurant), on
+  // stoppe le polling pour éviter les fuites mémoire et les fetch fantômes.
+  // On appelle clearInterval ET clearTimeout : en browser/Node les IDs
+  // partagent le même espace, donc l'un comme l'autre fonctionnent — on
+  // reste défensif au cas où un setTimeout aurait été empilé manuellement.
   useEffect(() => {
     return () => {
-      trackingTimers.current.forEach(clearTimeout)
+      trackingTimers.current.forEach((t) => {
+        clearInterval(t)
+        clearTimeout(t)
+      })
       trackingTimers.current = []
     }
   }, [])
@@ -4070,44 +4085,151 @@ function RestaurantOrderView({
     return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`
   }
 
-  const placeOrder = () => {
+  const placeOrder = async () => {
     if (cart.length === 0) return
     // VOIX — Aminata confirme l'envoi en cuisine DANS le geste utilisateur
     // (clic sur le bouton). iOS Safari et Chrome mobile exigent que
     // speechSynthesis.speak() soit appelé synchronement dans un handler de
-    // geste ; on parle donc ICI, avant window.open et les setTimeout.
+    // geste ; on parle donc ICI, avant le fetch et window.open.
     try {
       parler('Commande envoyée en cuisine.')
     } catch {
       /* ignore — synthèse vocale indisponible */
     }
-    const ref = `CMD-${Math.floor(1000 + Math.random() * 9000)}`
-    setOrderRef(ref)
+
+    // ---------------------------------------------------------------
+    // 1. POST la commande à /api/city/orders (création CityOrder).
+    //    Le serveur génère une référence collision-checkée, persiste la
+    //    commande avec status='received', et renvoie waUrl (lien wa.me
+    //    pré-construit à destination du restaurateur).
+    // ---------------------------------------------------------------
+    let reference: string | null = null
+    let waUrl: string | null = null
+    try {
+      const apiItems = cart.map((l) => ({
+        name: l.name,
+        price: l.price,
+        qty: l.qty,
+        photo: l.photoUrl ?? null,
+      }))
+      const res = await fetch('/api/city/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessId: business.id,
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+          items: apiItems,
+          total: totals.total,
+          mode: orderMode === 'livrer' ? 'delivery' : 'pickup',
+        }),
+      })
+      const json = await res.json()
+      if (!json?.ok || typeof json.data?.reference !== 'string') {
+        throw new Error(typeof json?.error === 'string' ? json.error : 'create_failed')
+      }
+      reference = json.data.reference
+      waUrl = typeof json.data.waUrl === 'string' ? json.data.waUrl : null
+    } catch {
+      // Échec réseau / serveur — la commande n'a pas été persistée.
+      // On garde le panier intact pour que le citoyen puisse réessayer.
+      toast({
+        title: 'Échec de la commande',
+        description: 'Réessayez dans un instant.',
+      })
+      return
+    }
+
+    // ---------------------------------------------------------------
+    // 2. Succès : on bascule sur l'écran de suivi (orderStep=1).
+    //    On ouvre le WhatsApp du restaurateur dans un nouvel onglet
+    //    (peut être bloqué par le navigateur — le bouton « Renvoyer sur
+    //    WhatsApp » reste disponible dans l'écran de suivi).
+    // ---------------------------------------------------------------
+    setOrderRef(reference)
     setOrderStep(1)
     setCartOpen(false)
-    // Vider le panier (la commande est partie)
+    // Vider le panier (la commande est partie en cuisine)
     setCart([])
-    // Ouvrir WhatsApp (peut être bloqué — fallback manuel via bouton)
-    const url = buildWhatsAppUrl(ref)
-    if (url) {
+    if (waUrl) {
       try {
-        window.open(url, '_blank', 'noopener,noreferrer')
+        window.open(waUrl, '_blank', 'noopener,noreferrer')
       } catch {
         /* ignore — l'utilisateur peut cliquer le bouton manuel */
       }
     }
-    // Simulation de suivi (en prod : WebSocket / polling API)
-    trackingTimers.current.forEach(clearTimeout)
+
+    // ---------------------------------------------------------------
+    // 3. Polling de suivi : GET /api/city/orders/{ref} toutes les 5 s.
+    //    On mappe status → orderStep :
+    //      received  → 1 (reçue par le restaurateur)
+    //      cooking   → 2 (en préparation)
+    //      ready     → 3 (prête)           → stop polling
+    //      cancelled → (sans étape)        → stop polling
+    //    Le premier tick est immédiat pour confirmer la persistance,
+    //    puis on interroge toutes les 5 s jusqu'à statut terminal.
+    // ---------------------------------------------------------------
+    // Garde-fou défensif : reference est forcément non-null ici (le catch
+    // ci-dessus a déjà `return` si la création a échoué), mais TS ne sait
+    // pas le déduire depuis le flux de contrôle (assignation dans try).
+    if (!reference) return
+    stopTracking()
+    setIsPolling(true)
+    void fetchOrderStatus(reference)
+    const intervalId = setInterval(() => {
+      void fetchOrderStatus(reference)
+    }, 5000)
+    trackingTimers.current.push(intervalId)
+  }
+
+  /**
+   * Interroge /api/city/orders/{ref} et met à jour orderStep selon le
+   * statut courant. Stoppe le polling automatiquement quand la commande
+   * atteint un statut terminal ('ready' ou 'cancelled').
+   *
+   * Définie AVANT stopTracking dans le source : la fermeture capture la
+   * liaison `stopTracking` (initialisée au moment du rendu), pas sa
+   * valeur — l'appel à l'intérieur du fetch n'a lieu qu'après le rendu,
+   * donc la liaison est déjà assignée. Aucune erreur TDZ.
+   */
+  const fetchOrderStatus = async (ref: string) => {
+    try {
+      const res = await fetch(`/api/city/orders/${encodeURIComponent(ref)}`)
+      const json = await res.json()
+      if (!json?.ok) return
+      const order = json.data?.order as { status?: string } | undefined
+      if (!order || typeof order.status !== 'string') return
+      const status = order.status
+      if (status === 'received') setOrderStep(1)
+      else if (status === 'cooking') setOrderStep(2)
+      else if (status === 'ready') {
+        setOrderStep(3)
+        stopTracking()
+      } else if (status === 'cancelled') {
+        // Pas d'étape visuelle pour l'annulation — on stoppe juste le
+        // polling. L'écran de suivi reste affiché avec l'étape courante.
+        stopTracking()
+      }
+    } catch {
+      // Réseau coupé / fetch rejeté — non bloquant : on retentera au
+      // prochain tick d'interval (5 s plus tard).
+    }
+  }
+
+  /** Stoppe le polling de suivi et masque l'indicateur « temps réel ». */
+  const stopTracking = () => {
+    trackingTimers.current.forEach((t) => {
+      clearInterval(t)
+      clearTimeout(t)
+    })
     trackingTimers.current = []
-    trackingTimers.current.push(setTimeout(() => setOrderStep(2), 4000))
-    trackingTimers.current.push(setTimeout(() => setOrderStep(3), 9000))
+    setIsPolling(false)
   }
 
   const closeTracking = () => {
     setOrderRef(null)
     setOrderStep(0)
-    trackingTimers.current.forEach(clearTimeout)
-    trackingTimers.current = []
+    stopTracking()
   }
 
   // --- Backgrounds du hero ---
@@ -4661,6 +4783,25 @@ function RestaurantOrderView({
             Le chef a reçu votre commande. Suivez sa préparation en temps réel ci-dessous.
           </p>
 
+          {/* Indicateur « Suivi en temps réel » — point pulsant pendant le polling */}
+          {isPolling && (
+            <div
+              className="mb-4 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[0.7rem] font-bold"
+              style={{
+                background: 'rgba(45,139,111,0.12)',
+                color: RO_COLORS.sage,
+                border: '1px solid rgba(45,139,111,0.25)',
+              }}
+            >
+              <span
+                className="inline-block size-2 rounded-full"
+                style={{ background: RO_COLORS.sage, animation: 'roPulse 1.4s infinite' }}
+                aria-hidden
+              />
+              Suivi en temps réel
+            </div>
+          )}
+
           {/* Suivi 3 étapes */}
           <div className="mb-5 flex items-center gap-1.5">
             <TrackStep
@@ -4682,7 +4823,7 @@ function RestaurantOrderView({
             />
           </div>
 
-          {/* Message contextuel selon l'étape */}
+          {/* Message contextuel selon l'étape — reflète le statut réel CityOrder */}
           <div
             className="mb-5 max-w-[300px] rounded-2xl px-4 py-3 text-xs font-semibold"
             style={{
@@ -4690,12 +4831,9 @@ function RestaurantOrderView({
               color: themeVars.charcoal,
             }}
           >
-            {orderStep === 1 && '✓ Commande reçue par la cuisine. Le chef prépare ses ingrédients…'}
-            {orderStep === 2 && '🔥 Cuisson en cours. Ça sent bon !'}
-            {orderStep === 3 &&
-              (orderMode === 'livrer'
-                ? '✓ Le livreur est en route vers vous !'
-                : '✓ Votre commande est prête ! Présentez-vous au comptoir.')}
+            {orderStep === 1 && '✓ Commande reçue par le restaurateur'}
+            {orderStep === 2 && '🔥 En préparation'}
+            {orderStep === 3 && '✓ Votre commande est prête !'}
           </div>
 
           {/* Bouton manuel WhatsApp (fallback si popup bloqué) */}
@@ -6761,9 +6899,22 @@ function TaxFraudView({
   const [gpsLng, setGpsLng] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // --- Anti-fraude IA (VLM) — Task 3 ---
+  // L'analyse IA est OPTIONNELLE : le citoyen peut la déclencher manuellement
+  // après avoir pris la photo, ou ignorer et soumettre le signalement tel quel.
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiBanner, setAiBanner] = useState<
+    | { kind: 'success'; depositType: string; vehiclePlate: string | null; confidence: number | null }
+    | { kind: 'warning'; message: string }
+    | null
+  >(null)
+
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    // On remet à zéro le banner IA quand la photo change : l'analyse
+    // précédente ne correspond plus à la nouvelle photo capturée.
+    setAiBanner(null)
     const reader = new FileReader()
     reader.onload = () => {
       // Resize image to max 800px to keep dataURL manageable
@@ -6783,6 +6934,88 @@ function TaxFraudView({
       img.src = reader.result as string
     }
     reader.readAsDataURL(file)
+  }
+
+  // --- Analyse IA anti-fraude (VLM) — Task 3 ---
+  // Le citoyen déclenche manuellement l'analyse après avoir pris la photo.
+  // On POST { photoDataUrl } à /api/city/tax-reports/analyze (VLM z-ai-web-dev-sdk).
+  // En succès : on pré-remplit vehiclePlate + description et on affiche un
+  //   banner vert « ✓ IA: {depositType} détecté… ».
+  // En échec (réseau, VLM indisponible, payload invalide) : banner orange non
+  //   bloquant — le citoyen peut continuer et soumettre manuellement.
+  const handleAnalyzePhoto = async () => {
+    if (!photoDataUrl || aiLoading) return
+    setAiLoading(true)
+    setAiBanner(null)
+    try {
+      const res = await fetch('/api/city/tax-reports/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photoDataUrl }),
+      })
+      const json = await res.json()
+      if (!json?.ok) {
+        setAiBanner({
+          kind: 'warning',
+          message: 'Analyse IA indisponible — vous pouvez continuer manuellement',
+        })
+        return
+      }
+      // L'API renvoie { data: { analysis: { depositType, hasVehicle,
+      // vehiclePlate, description, confidence? } } }. Le champ confidence
+      // est optionnel selon l'implémentation du VLM — on reste défensif.
+      const analysis = (json.data?.analysis ?? {}) as {
+        depositType?: string
+        hasVehicle?: boolean
+        vehiclePlate?: string | null
+        description?: string
+        confidence?: number | null
+      }
+
+      // Pré-remplissage des champs du formulaire (uniquement si le VLM
+      // a détecté un véhicule avec plaque, et si la description n'est
+      // pas vide — on n'écrase pas une saisie citoyenne existante).
+      if (analysis.hasVehicle && typeof analysis.vehiclePlate === 'string') {
+        const plate = analysis.vehiclePlate.trim()
+        if (plate.length > 0 && vehiclePlate.trim().length === 0) {
+          setVehiclePlate(plate.toUpperCase())
+        }
+      }
+      if (typeof analysis.description === 'string') {
+        const desc = analysis.description.trim()
+        if (desc.length > 0 && description.trim().length === 0) {
+          setDescription(desc)
+        }
+      }
+
+      const depositType =
+        typeof analysis.depositType === 'string' && analysis.depositType.trim().length > 0
+          ? analysis.depositType.trim()
+          : 'dépôt'
+      const plate =
+        analysis.hasVehicle && typeof analysis.vehiclePlate === 'string'
+          ? analysis.vehiclePlate.trim() || null
+          : null
+      const confidence =
+        typeof analysis.confidence === 'number' && !Number.isNaN(analysis.confidence)
+          ? Math.round(analysis.confidence)
+          : null
+
+      setAiBanner({
+        kind: 'success',
+        depositType,
+        vehiclePlate: plate,
+        confidence,
+      })
+    } catch {
+      // Réseau coupé ou fetch rejeté — non bloquant.
+      setAiBanner({
+        kind: 'warning',
+        message: 'Analyse IA indisponible — vous pouvez continuer manuellement',
+      })
+    } finally {
+      setAiLoading(false)
+    }
   }
 
   const handleCaptureGps = () => {
@@ -6878,6 +7111,49 @@ function TaxFraudView({
           </button>
         )}
       </div>
+
+      {/* --- Analyse IA anti-fraude (Task 3) — bouton + banniers --- */}
+      {/* Visible uniquement quand une photo est sélectionnée. L'analyse
+          est OPTIONNELLE : le citoyen peut la déclencher pour pré-remplir
+          le formulaire, ou ignorer et soumettre manuellement. */}
+      {photoDataUrl && (
+        <div className="space-y-2">
+          <button
+            onClick={handleAnalyzePhoto}
+            disabled={aiLoading || submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#8B0000]/30 bg-gradient-to-r from-[#8B0000]/8 to-[#FF6B00]/8 py-3 text-sm font-bold text-[#8B0000] transition hover:border-[#8B0000]/60 hover:from-[#8B0000]/12 hover:to-[#FF6B00]/12 disabled:opacity-50 disabled:hover:border-[#8B0000]/30 disabled:hover:from-[#8B0000]/8 disabled:hover:to-[#FF6B00]/8"
+          >
+            {aiLoading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Sparkles className="size-4" />
+            )}
+            {aiLoading ? 'Analyse IA en cours…' : '✨ Analyser avec l’IA'}
+          </button>
+
+          {/* Bannier succès (vert) — pré-remplissage effectué */}
+          {aiBanner?.kind === 'success' && (
+            <div
+              className="rounded-xl border border-[#4A7C59]/30 bg-[#4A7C59]/8 px-4 py-2.5 text-xs font-semibold text-[#4A7C59]"
+              role="status"
+            >
+              ✓ IA : {aiBanner.depositType} détecté
+              {aiBanner.vehiclePlate ? `, plaque ${aiBanner.vehiclePlate}` : ''}{' '}
+              (confiance {aiBanner.confidence !== null ? `${aiBanner.confidence}%` : 'N/A'})
+            </div>
+          )}
+
+          {/* Bannier avertissement (orange) — non bloquant */}
+          {aiBanner?.kind === 'warning' && (
+            <div
+              className="rounded-xl border border-[#FF6B00]/30 bg-[#FF6B00]/8 px-4 py-2.5 text-xs font-medium text-[#FF6B00]"
+              role="status"
+            >
+              ⚠ {aiBanner.message}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Plaque véhicule (optionnel) */}
       <div>
