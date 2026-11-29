@@ -203,7 +203,23 @@ export default function Home() {
     if (vipStaffTag) openVipStaff(vipStaffTag)
     // Ville Connectée — Aminata citoyen : ?cityPlate=<token>
     const cityPlateTok = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityPlate") : null
-    if (cityPlateTok) openCityScan(cityPlateTok)
+    if (cityPlateTok) {
+      openCityScan(cityPlateTok)
+    } else if (typeof window !== "undefined") {
+      // PWA standalone : si la PWA est installée et lancée sans token de plaque,
+      // on redirige vers la DERNIÈRE plaque visitée (stockée en localStorage).
+      // Corrige le bug "la PWA installée affiche le site au lieu de l'app citoyenne".
+      const isStandalone =
+        window.matchMedia?.("(display-mode: standalone)").matches === true ||
+        (navigator as unknown as { standalone?: boolean }).standalone === true
+      if (isStandalone) {
+        const lastPlate = localStorage.getItem("city_last_plate")
+        if (lastPlate) {
+          window.history.replaceState({}, "", `/?cityPlate=${lastPlate}`)
+          openCityScan(lastPlate)
+        }
+      }
+    }
     // Ville Connectée — Staff municipal : ?cityStaff=<tag>
     const cityStaffTag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityStaff") : null
     if (cityStaffTag) openCityStaff(cityStaffTag)

@@ -1,30 +1,23 @@
 // ============================================================
-// staff-tts.ts — Voix Nathalie pour la PWA staff aéroport
+// staff-tts.ts — Voix Aminata (citoyen) / Nathalie (staff)
 // ------------------------------------------------------------
-// Synthèse vocale navigateur (Web Speech API) configurée pour
-// imiter "Nathalie" : voix française, débit rapide (assertif),
-// ton grave. Réutilise la même API que le wallboard ops
-// (src/app/ops-wallboard/page.tsx → speak()) mais avec un profil
-// vocal plus commandant pour le staff terrain.
+// Synthèse vocale HYBRIDE :
+//   - Wolof ('wo-SN') + Anglais ('en-US') : TTS serveur (z-ai SDK via
+//     /api/city/voice/tts). Bien meilleure qualité que le navigateur,
+//     surtout pour l'anglais (voix 'jam' = English gentleman). Pour le
+//     Wolof, aucun moteur n'a de voix native — 'tongtong' prononce le
+//     texte Wolof phonétiquement (meilleur qu'une voix française).
+//   - Français ('fr-FR') : Web Speech API navigateur (instantané, qualité
+//     correcte, pas de latence réseau).
+//
+// Fallback : si le TTS serveur échoue (réseau, SDK), on retombe sur la
+// Web Speech API avec la meilleure voix disponible pour la langue.
 //
 // Utilisation :
 //   import { parler } from '@/lib/staff-tts'
-//   parler("Nouvel incident signalé. Zone toilettes T1.")
-//   // ou en Wolof / Anglais :
+//   parler("Votre signalement est bien envoyé.")
 //   parler("Welcome to your city.", 'en-US')
-//   setTtsLang('wo-SN') // défaut module-level pour tous les appels
-//
-// Notes :
-//   - speechSynthesis.cancel() coupe l'annonce précédente pour
-//     éviter la cacophonie si plusieurs incidents arrivent d'un coup.
-//   - getVoices() peut renvoyer [] au premier appel (les voix ne
-//     sont pas encore chargées) — on tombe alors sur la voix par
-//     défaut avec lang='fr-FR', ce qui reste acceptable.
-//   - Aucun effet si window.speechSynthesis n'existe pas (SSR,
-//     vieux navigateur) — silencieux.
-//   - Wolof ('wo-SN') : voix rarement disponible sur les navigateurs
-//     du marché. Si aucune voix 'wo*' n'est trouvée, on fallback sur
-//     une voix française (log warning UNE seule fois par session).
+//   setTtsLang('wo-SN') // défaut module-level
 // ============================================================
 
 /** Langues supportées par la synthèse vocale. */
@@ -33,93 +26,154 @@ export type TtsLang = 'fr-FR' | 'wo-SN' | 'en-US'
 /** Langue par défaut (module-level) — modifiable via setTtsLang(). */
 let defaultLang: TtsLang = 'fr-FR'
 
-/**
- * Définit la langue par défaut utilisée par parler() quand aucun
- * `lang` explicite n'est passé. Persistance en mémoire pour la
- * session courante (suffisant — le citizen PWA est mono-session).
- */
+/** Audio actuellement en cours (pour pouvoir le couper). */
+let currentAudio: HTMLAudioElement | null = null
+
 export function setTtsLang(lang: TtsLang): void {
   defaultLang = lang
 }
 
-/** Getter — utile pour les composants qui veulent afficher la langue active. */
 export function getTtsLang(): TtsLang {
   return defaultLang
 }
 
-/** Trace si on a déjà loggé l'absence de voix wolof (anti-spam console). */
-let woFallbackWarned = false
+/** Map TtsLang → code langue court pour l'API serveur. */
+function langCode(lang: TtsLang): 'fr' | 'wo' | 'en' {
+  if (lang.startsWith('en')) return 'en'
+  if (lang.startsWith('wo')) return 'wo'
+  return 'fr'
+}
 
 /**
- * Sélectionne la voix la plus appropriée pour la langue demandée.
- *  - 'fr-FR' → première voix dont v.lang commence par 'fr'
- *  - 'en-US' → première voix dont v.lang commence par 'en'
- *  - 'wo-SN' → première voix dont v.lang commence par 'wo' si disponible,
- *              sinon fallback 'fr' (avec warning UNE fois)
- * Retourne { voice, lang } pour fixer utter.voice et utter.lang.
+ * Sélectionne la meilleure voix navigateur pour la langue (fallback).
  */
-function pickVoice(
-  lang: TtsLang,
-): { voice: SpeechSynthesisVoice | null; lang: string } {
+function pickBrowserVoice(lang: TtsLang): { voice: SpeechSynthesisVoice | null; lang: string } {
   if (typeof window === 'undefined' || !window.speechSynthesis) {
     return { voice: null, lang }
   }
   const voices = window.speechSynthesis.getVoices()
-  if (!voices || voices.length === 0) {
-    return { voice: null, lang }
+  if (!voices || voices.length === 0) return { voice: null, lang }
+
+  const findBest = (prefix: string) => {
+    // Préfère les voix Google (meilleure qualité) puis les voices "natural"/"premium"
+    const google = voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && /google/i.test(v.name))
+    if (google) return google
+    const premium = voices.find(
+      (v) => v.lang.toLowerCase().startsWith(prefix) && /(natural|premium|enhanced|samantha|daniel)/i.test(v.name),
+    )
+    if (premium) return premium
+    return voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ?? null
   }
+
+  if (lang === 'en-US') return { voice: findBest('en'), lang: 'en-US' }
   if (lang === 'wo-SN') {
-    const woVoice = voices.find((v) => v.lang.toLowerCase().startsWith('wo'))
-    if (woVoice) {
-      return { voice: woVoice, lang: 'wo-SN' }
-    }
-    // Fallback français — warn UNE fois pour ne pas spammer la console.
-    if (!woFallbackWarned) {
-      console.warn(
-        '[staff-tts] Aucune voix Wolof (wo*) disponible sur ce navigateur — ' +
-          'fallback sur la voix française. Le texte Wolof sera prononcé ' +
-          'avec une phonétique approximative.',
-      )
-      woFallbackWarned = true
-    }
-    const frVoice = voices.find((v) => v.lang.toLowerCase().startsWith('fr'))
-    if (frVoice) {
-      // On garde utter.lang='wo-SN' pour signaler l'intention, mais la voix
-      // est française — la phonétique sera imparfaite mais lisible.
-      return { voice: frVoice, lang: 'wo-SN' }
-    }
-    return { voice: null, lang: 'wo-SN' }
+    const wo = voices.find((v) => v.lang.toLowerCase().startsWith('wo'))
+    if (wo) return { voice: wo, lang: 'wo-SN' }
+    // Fallback français pour Wolof (aucune voix wo sur les navigateurs)
+    return { voice: findBest('fr'), lang: 'wo-SN' }
   }
-  if (lang === 'en-US') {
-    const enVoice = voices.find((v) => v.lang.toLowerCase().startsWith('en'))
-    if (enVoice) return { voice: enVoice, lang: 'en-US' }
-    return { voice: null, lang: 'en-US' }
-  }
-  // fr-FR (par défaut)
-  const frVoice = voices.find((v) => v.lang.toLowerCase().startsWith('fr'))
-  return { voice: frVoice ?? null, lang: 'fr-FR' }
+  return { voice: findBest('fr'), lang: 'fr-FR' }
 }
 
 /**
- * Annonce vocale (voix "Nathalie" : grave + rapide).
- * Coupe toute annonce en cours avant de parler.
- *
- * @param texte  Phrase à annoncer.
- * @param lang   Langue BCP-47 ('fr-FR' | 'wo-SN' | 'en-US').
- *               Défaut : la valeur courante de defaultLang (setTtsLang).
- *               En Wolof, si aucune voix 'wo*' n'est disponible, on
- *               fallback sur la voix française (avec warning console).
+ * Coupe toute annonce en cours (audio serveur ET speechSynthesis navigateur).
  */
-export function parler(texte: string, lang?: TtsLang): void {
+function stopCurrent(): void {
+  if (currentAudio) {
+    try {
+      currentAudio.pause()
+      currentAudio.currentTime = 0
+    } catch {
+      /* ignore */
+    }
+    currentAudio = null
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try {
+      window.speechSynthesis.cancel()
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Synthèse vocale via le serveur (z-ai SDK). Joue l'audio mp3 renvoyé
+ * par /api/city/voice/tts. Returns true si l'audio a pu être joué,
+ * false sinon (l'appelant peut alors fallback sur le navigateur).
+ */
+async function speakViaServer(texte: string, lang: TtsLang): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const res = await fetch('/api/city/voice/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: texte.slice(0, 1024), lang: langCode(lang) }),
+    })
+    if (!res.ok) return false
+    const blob = await res.blob()
+    if (!blob || blob.size === 0) return false
+    const url = URL.createObjectURL(blob)
+    const audio = new Audio(url)
+    audio.type = 'audio/wav'
+    currentAudio = audio
+    audio.onended = () => {
+      URL.revokeObjectURL(url)
+      if (currentAudio === audio) currentAudio = null
+    }
+    audio.onerror = () => {
+      URL.revokeObjectURL(url)
+      if (currentAudio === audio) currentAudio = null
+    }
+    await audio.play()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Synthèse vocale via le navigateur (Web Speech API). Fallback.
+ */
+function speakViaBrowser(texte: string, lang: TtsLang): void {
   if (typeof window === 'undefined' || !window.speechSynthesis) return
-  const effectiveLang = lang ?? defaultLang
   const utter = new SpeechSynthesisUtterance(texte)
-  const { voice, lang: voiceLang } = pickVoice(effectiveLang)
+  const { voice, lang: voiceLang } = pickBrowserVoice(lang)
   utter.lang = voiceLang
   if (voice) utter.voice = voice
-  utter.rate = 1.1 // débit rapide (assertif)
-  utter.pitch = 0.9 // ton grave (Nathalie)
+  utter.rate = lang === 'en-US' ? 1.0 : 1.1 // anglais un peu plus lent pour la clarté
+  utter.pitch = 0.9
   utter.volume = 1
-  window.speechSynthesis.cancel() // coupe l'annonce précédente
+  window.speechSynthesis.cancel()
   window.speechSynthesis.speak(utter)
+}
+
+/**
+ * Annonce vocale.
+ *   - Wolof + Anglais : TTS serveur (meilleure qualité), fallback navigateur.
+ *   - Français : Web Speech API navigateur (instantané).
+ *
+ * Coupe toute annonce en cours avant de parler.
+ *
+ * @param texte  Phrase à annoncer (max 1024 caractères pour le serveur).
+ * @param lang   Langue BCP-47 ('fr-FR' | 'wo-SN' | 'en-US').
+ */
+export function parler(texte: string, lang?: TtsLang): void {
+  if (typeof window === 'undefined') return
+  const effectiveLang = lang ?? defaultLang
+  stopCurrent()
+
+  // Français : navigateur (instantané, qualité correcte)
+  if (effectiveLang === 'fr-FR') {
+    speakViaBrowser(texte, effectiveLang)
+    return
+  }
+
+  // Wolof + Anglais : TTS serveur, fallback navigateur si échec
+  speakViaServer(texte, effectiveLang).then((ok) => {
+    if (!ok) {
+      // Fallback : voix navigateur (moindre qualité mais fonctionnel)
+      speakViaBrowser(texte, effectiveLang)
+    }
+  })
 }

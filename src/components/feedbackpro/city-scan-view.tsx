@@ -1678,6 +1678,22 @@ export function CityScanView({
     setPlateError(null)
 
     ;(async () => {
+      // Helper : cache la plaque en localStorage (offline + redirect PWA)
+      const cachePlate = (p: CityPlate) => {
+        try {
+          localStorage.setItem(`city_plate_${qrToken}`, JSON.stringify(p))
+          localStorage.setItem('city_last_plate', qrToken)
+        } catch { /* ignore quota */ }
+      }
+      // Helper : tente de lire la plaque depuis le cache (mode offline)
+      const readCachedPlate = (): CityPlate | null => {
+        try {
+          const raw = localStorage.getItem(`city_plate_${qrToken}`)
+          if (!raw) return null
+          return JSON.parse(raw) as CityPlate
+        } catch { return null }
+      }
+
       try {
         const res = await fetch('/api/city/plates', { cache: 'no-store' })
         const json = (await res.json().catch(() => null)) as {
@@ -1687,6 +1703,13 @@ export function CityScanView({
         } | null
         if (cancelled) return
         if (!json?.ok || !Array.isArray(json.data?.plates)) {
+          // Service indisponible — fallback cache offline si disponible
+          const cached = readCachedPlate()
+          if (cached) {
+            setPlate(cached)
+            setPhase('welcome')
+            return
+          }
           setPlateError(json?.error ?? 'Service indisponible')
           setPhase('error')
           return
@@ -1695,14 +1718,30 @@ export function CityScanView({
           (p) => p.qrToken === qrToken && p.status === 'active',
         )
         if (!found) {
+          // Plaque non trouvée (peut-être inactive) — fallback cache offline
+          const cached = readCachedPlate()
+          if (cached) {
+            setPlate(cached)
+            setPhase('welcome')
+            return
+          }
           setPlateError('Ce QR code est introuvable')
           setPhase('error')
           return
         }
+        // Succès : cache la plaque pour usage offline + redirect PWA standalone
+        cachePlate(found)
         setPlate(found)
         setPhase('welcome')
       } catch {
         if (cancelled) return
+        // Hors ligne : fallback cache offline (la PWA reste utilisable)
+        const cached = readCachedPlate()
+        if (cached) {
+          setPlate(cached)
+          setPhase('welcome')
+          return
+        }
         setPlateError('Connexion impossible. Vérifiez votre réseau.')
         setPhase('error')
       }
@@ -2960,35 +2999,11 @@ function MainView({
       >
         <span className="text-sm">{t('sos_button')}</span>
       </button>
-      {/* === PWA — "Aminata dans ma poche" (en bas, après tous les modules) === */}
-      {!alreadyInstalled && (
-        <button
-          type="button"
-          onClick={() => {
-            if (deferredPrompt) {
-              deferredPrompt.prompt()
-              deferredPrompt.userChoice.then(
-                (choice: { outcome: string }) => {
-                  setDeferredPrompt(null)
-                  if (choice?.outcome === 'accepted') {
-                    toast({
-                      title: 'Aminata installée',
-                      description: 'L\'application est sur votre écran d\'accueil.',
-                    })
-                  }
-                },
-              )
-            } else {
-              setShowInstallModal(true)
-            }
-          }}
-          className="mx-auto mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0026A3] py-4 text-sm font-bold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
-          style={{ borderRadius: tc.cardRadius }}
-          aria-label={t('install_app')}
-        >
-          📱 {t('install_app')}
-        </button>
-      )}
+      {/* Le bouton "Aminata dans ma poche" a été supprimé de la page QR code
+          sur demande. La PWA reste installable via l'UI native du navigateur
+          (icône installer dans la barre d'adresse Chrome / menu Partager iOS).
+          Une fois installée, la PWA s'ouvre sur la dernière plaque visitée
+          (redirect standalone dans page.tsx via city_last_plate localStorage). */}
 
       {/* === FOOTER === */}
       <footer className="px-4 pb-24 pt-5 text-center">
