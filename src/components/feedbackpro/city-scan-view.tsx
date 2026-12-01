@@ -97,6 +97,12 @@ import {
   UserCheck,
   Megaphone,
   Mail,
+  ChevronRight,
+  Truck,
+  Ban,
+  HardHat,
+  Scissors,
+  Baby,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -5105,11 +5111,17 @@ function TrackLine({ active }: { active: boolean }) {
 
 type ArtisanTabId = 'restaurant' | 'commerce' | 'artisan' | 'coiffure'
 
-const ARTISAN_TABS: ReadonlyArray<{ id: ArtisanTabId; label: string }> = [
-  { id: 'restaurant', label: 'Restaurants' },
-  { id: 'commerce',   label: 'Commerces' },
-  { id: 'artisan',    label: 'Artisans' },
-  { id: 'coiffure',   label: 'Salon de coiffure' },
+const ARTISAN_TABS: ReadonlyArray<{
+  id: ArtisanTabId
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
+}> = [
+  { id: 'restaurant', label: 'Restaurants',       icon: Utensils,    bg: '#FF6B00', text: '#FFFFFF' },
+  { id: 'commerce',   label: 'Commerces',         icon: ShoppingBag, bg: '#0066CC', text: '#FFFFFF' },
+  { id: 'artisan',    label: 'Artisans',          icon: Wrench,      bg: '#00A651', text: '#FFFFFF' },
+  { id: 'coiffure',   label: 'Salon de coiffure', icon: Scissors,    bg: '#7C3AED', text: '#FFFFFF' },
 ]
 
 /** Renvoie true si le commerce `b` appartient à l'onglet catégorie `tab`. */
@@ -5248,38 +5260,15 @@ function ArtisansView({
         </span>
       </button>
 
-      {/* Barre d'onglets catégories — horizontale scrollable, bleu signalétique */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Catégories d'établissements">
-        {ARTISAN_TABS.map((tab) => {
-          const active = activeTab === tab.id
-          const count = sorted.filter((b) => matchesArtisanTab(b, tab.id)).length
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold uppercase tracking-wide transition',
-                active
-                  ? 'bg-[#0026A3] text-white shadow'
-                  : 'border-b-2 border-[#0026A3]/30 bg-white text-[#0026A3] hover:border-[#0026A3]',
-              )}
-            >
-              {tab.label}
-              <span
-                className={cn(
-                  'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold',
-                  active ? 'bg-white/20 text-white' : 'bg-[#0026A3]/10 text-[#0026A3]',
-                )}
-              >
-                {count}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      {/* Liste verticale d'onglets catégories — patron unifié SubTabList
+          (même style que MairieView) : tuile icône colorée + libellé uppercase
+          + chevron droite. Remplace l'ancienne barre horizontale scrollable. */}
+      <SubTabList
+        tabs={ARTISAN_TABS}
+        activeId={activeTab}
+        onSelect={setActiveTab}
+        ariaLabel="Catégories d'établissements"
+      />
 
       {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
       <button
@@ -6584,6 +6573,89 @@ function MairieServiceCard({
   )
 }
 
+// ============================================================
+// SubTabList — liste verticale d'onglets (style signalétique)
+// ------------------------------------------------------------
+// Patron unifié pour tous les modules (Mairie, Artisans, TaxFraud,
+// Santé, Annonces quartier, Écoles). Chaque onglet est une ligne
+// horizontale pleine largeur :
+//   • tuile icône 40×40 (couleur de fond = tab.bg, icône = tab.text)
+//   • libellé gras uppercase (signalétique)
+//   • chevron droite (ChevronRight)
+//   • actif : bordure gauche bleue 4px #0026A3 + teinte #0026A310
+//   • inactif : fond blanc + séparateur bas subtil
+// Le conteneur est une carte arrondie (rounded-2xl) avec ombre douce.
+// ============================================================
+
+function SubTabList<T extends string>({
+  tabs,
+  activeId,
+  onSelect,
+  ariaLabel,
+}: {
+  tabs: ReadonlyArray<{
+    id: T
+    label: string
+    icon: React.ComponentType<{ className?: string }>
+    bg: string
+    text: string
+  }>
+  activeId: T
+  onSelect: (id: T) => void
+  ariaLabel: string
+}) {
+  return (
+    <div
+      className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-[#1A1A1A]/5"
+      role="tablist"
+      aria-label={ariaLabel}
+    >
+      {tabs.map((tab, idx) => {
+        const active = activeId === tab.id
+        const Icon = tab.icon
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onSelect(tab.id)}
+            className={cn(
+              'flex w-full items-center gap-3 px-3 py-3 text-left transition-colors',
+              active ? 'bg-[#0026A310] hover:bg-[#0026A315]' : 'bg-white hover:bg-[#0026A305]',
+              idx < tabs.length - 1 && 'border-b border-[#EAE5DC]/70',
+            )}
+            style={{
+              borderLeft: active ? '4px solid #0026A3' : '4px solid transparent',
+            }}
+          >
+            <div
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl"
+              style={{ backgroundColor: tab.bg, color: tab.text }}
+              aria-hidden
+            >
+              <Icon className="size-5" />
+            </div>
+            <span
+              className="flex-1 truncate text-xs font-bold uppercase tracking-wide"
+              style={{ fontFamily: 'Arial, Helvetica, sans-serif', color: '#1A1A1A' }}
+            >
+              {tab.label}
+            </span>
+            <ChevronRight
+              className={cn(
+                'size-4 shrink-0 transition-colors',
+                active ? 'text-[#0026A3]' : 'text-[#1A1A1A]/30',
+              )}
+              aria-hidden
+            />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 // Onglets de la Mairie dynamique — barre horizontale scrollable.
 // L'ordre correspond à la spec Task 4 (1 à 8).
 const MAIRIE_TABS: ReadonlyArray<{
@@ -6882,55 +6954,18 @@ function MairieView({
         </div>
       </section>
 
-      {/* === Grille de cartes services — Mairie dynamique === */}
-      {/* 8 cartes colorées en grille 2 colonnes (multi-col), style signalétique
-          comme les catégories de la page d'accueil. Carte active : anneau blanc
-          + scale. Chaque carte a sa propre couleur de fond. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="tablist" aria-label="Services de la mairie">
-        {MAIRIE_TABS.map((tab) => {
-          const active = activeMairieTab === tab.id
-          const Icon = tab.icon
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveMairieTab(tab.id)}
-              className={cn(
-                'group relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.97]',
-                active && 'ring-4 ring-white ring-offset-2 ring-offset-[#0026A3] scale-[1.02]',
-              )}
-              style={{
-                background: tab.bg,
-                color: tab.text,
-                borderRadius: '16px',
-              }}
-            >
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-xl"
-                style={{ background: tab.text === '#FFFFFF' ? 'rgba(255,255,255,0.18)' : 'rgba(26,26,26,0.10)' }}
-              >
-                <Icon className="size-5" />
-              </div>
-              <span
-                className="text-xs font-bold uppercase leading-tight tracking-wide"
-                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-              >
-                {tab.label}
-              </span>
-              {active && (
-                <span
-                  className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full"
-                  style={{ background: tab.text === '#FFFFFF' ? '#FFFFFF' : '#1A1A1A' }}
-                >
-                  <span style={{ color: tab.bg }} className="text-[10px] font-black">✓</span>
-                </span>
-              )}
-            </button>
-          )
-        })}
-      </div>
+      {/* === Liste verticale d'onglets — Mairie dynamique === */}
+      {/* Patron unifié SubTabList : chaque service est une ligne horizontale
+          pleine largeur (tuile icône 40×40 colorée + libellé uppercase +
+          chevron droite). Onglet actif : bordure gauche bleue 4px #0026A3 +
+          teinte #0026A310. Remplace l'ancienne grille 2 colonnes de cartes
+          colorées (multi-col) — même tableau MAIRIE_TABS conservé. */}
+      <SubTabList
+        tabs={MAIRIE_TABS}
+        activeId={activeMairieTab}
+        onSelect={setActiveMairieTab}
+        ariaLabel="Services de la mairie"
+      />
 
       {/* === Onglet 1 : Annonces municipales === */}
       {activeMairieTab === 'annonces' && (
@@ -7416,6 +7451,81 @@ function ConfirmationView({
 // TaxFraudView — Module 🚨 Radar Taxes & Dépôts
 // ============================================================
 
+// Sous-onglets du module « Protégez mon quartier » — liste verticale
+// (patron SubTabList). Chaque type de signalement pré-remplit le champ
+// `category` envoyé au POST /api/city/tax-reports (dechet / voirie / eau /
+// urbanisme / proprete) et affiche un hint + placeholder différent. Le
+// formulaire (photo, GPS, description, plaque, téléphone) reste identique
+// quel que soit l'onglet — seul le contexte pré-rempli change.
+type TaxFraudTabId =
+  | 'dechargement'
+  | 'rue-barree'
+  | 'canalisation'
+  | 'chantier'
+  | 'depot-sauvage'
+
+const TAX_FRAUD_TABS: ReadonlyArray<{
+  id: TaxFraudTabId
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
+  category: string
+  hint: string
+  placeholder: string
+}> = [
+  {
+    id: 'dechargement',
+    label: 'Déchargement de conteneur',
+    icon: Truck,
+    bg: '#8B0000',
+    text: '#FFFFFF',
+    category: 'dechet',
+    hint: 'Photographiez le camion, conteneur ou gravats non déclaré. Avec la plaque d\'immatriculation visible si possible.',
+    placeholder: 'ex: Camion de gravats déchargé sur le trottoir depuis 2h…',
+  },
+  {
+    id: 'rue-barree',
+    label: 'Rue barrée',
+    icon: Ban,
+    bg: '#FF6B00',
+    text: '#FFFFFF',
+    category: 'voirie',
+    hint: 'Photographiez la rue barrée, l\'obstacle ou le blocage illégal de la circulation.',
+    placeholder: 'ex: Rue barrée par des plots et un panneau non officiel depuis hier…',
+  },
+  {
+    id: 'canalisation',
+    label: 'Canalisation qui déborde',
+    icon: Droplet,
+    bg: '#0066CC',
+    text: '#FFFFFF',
+    category: 'eau',
+    hint: 'Photographiez la canalisation qui déborde, l\'égout bouché ou l\'inondation d\'eaux usées.',
+    placeholder: 'ex: Égout qui déborde devant le numéro 12 depuis ce matin…',
+  },
+  {
+    id: 'chantier',
+    label: 'Chantier illégal',
+    icon: HardHat,
+    bg: '#DC2626',
+    text: '#FFFFFF',
+    category: 'urbanisme',
+    hint: 'Photographiez le chantier sans autorisation, les travaux non déclarés ou la construction illégale.',
+    placeholder: 'ex: Chantier sans autorisation, coulage de dalle sans permis…',
+  },
+  {
+    id: 'depot-sauvage',
+    label: 'Dépôt sauvage',
+    icon: Trash2,
+    bg: '#059669',
+    text: '#FFFFFF',
+    category: 'proprete',
+    hint: 'Photographiez le dépôt sauvage d\'ordures ou d\'encombrants sur la voie publique.',
+    placeholder: 'ex: Tas d\'ordures déposé au coin de la rue depuis plusieurs jours…',
+  },
+]
+
 function TaxFraudView({
   plate,
   gpsConsent,
@@ -7447,6 +7557,16 @@ function TaxFraudView({
   const [gpsLat, setGpsLat] = useState<number | null>(null)
   const [gpsLng, setGpsLng] = useState<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // --- Sous-onglets « Protégez mon quartier » ---
+  // Liste verticale (patron SubTabList) en tête de module. L'onglet actif
+  // détermine la `category` envoyée au POST /api/city/tax-reports ainsi que
+  // le hint et le placeholder affichés. Le formulaire reste identique quel
+  // que soit l'onglet — seul le contexte pré-rempli change. Onglet par
+  // défaut : « Déchargement de conteneur ».
+  const [activeTab, setActiveTab] = useState<TaxFraudTabId>('dechargement')
+  const activeTabConfig =
+    TAX_FRAUD_TABS.find((t) => t.id === activeTab) ?? TAX_FRAUD_TABS[0]
 
   // --- Anti-fraude IA (VLM) — Task 3 ---
   // L'analyse IA est OPTIONNELLE : le citoyen peut la déclencher manuellement
@@ -7604,6 +7724,10 @@ function TaxFraudView({
           photoUrl: photoDataUrl,
           vehiclePlate: vehiclePlate.trim() || null,
           description: description.trim() || null,
+          // `category` est pré-rempli par le sous-onglet actif (dechet /
+          // voirie / eau / urbanisme / proprete). L'API l'utilise pour
+          // router le signalement vers le service municipal compétent.
+          category: activeTabConfig.category,
           gpsLat: gpsConsent ? gpsLat : null,
           gpsLng: gpsConsent ? gpsLng : null,
           citizenPhone: citizenPhone.trim() || null,
@@ -7625,8 +7749,20 @@ function TaxFraudView({
 
   return (
     <div className="space-y-4">
+      {/* === Sous-onglets « Protégez mon quartier » === */}
+      {/* Liste verticale (patron SubTabList) — 5 types de signalement :
+          Déchargement de conteneur, Rue barrée, Canalisation qui déborde,
+          Chantier illégal, Dépôt sauvage. Chaque onglet pré-remplit la
+          `category` envoyée à l'API et adapte le hint + placeholder. */}
+      <SubTabList
+        tabs={TAX_FRAUD_TABS}
+        activeId={activeTab}
+        onSelect={setActiveTab}
+        ariaLabel="Types de signalement — Protégez mon quartier"
+      />
+
       <p className="text-sm text-[#1A1A1A]/70">
-        Photographiez le camion, conteneur ou chantier non déclaré. Avec la plaque d'immatriculation visible si possible.
+        {activeTabConfig.hint}
       </p>
 
       {/* Photo capture */}
@@ -7725,7 +7861,7 @@ function TaxFraudView({
         <Textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="ex: Camion de gravats déchargé sur le trottoir depuis 2h…"
+          placeholder={activeTabConfig.placeholder}
           rows={2}
           className="border-[#EAE5DC] bg-[#FAFAF7]"
         />
@@ -8340,6 +8476,26 @@ const MEDECINS: ReadonlyArray<Doctor> = [
   },
 ]
 
+// Sous-onglets du module Santé — liste verticale (patron SubTabList).
+// Chaque onglet filtre les données existantes (mock) : pharmacies (de garde
+// + ville), médecins, cliniques (CENTRES_SANTE dont le nom contient
+// « Clinique » / « Polyclinique »), centres de santé (le reste de
+// CENTRES_SANTE). Onglet par défaut : « Pharmacie de garde ».
+type SanteTabId = 'pharmacie' | 'medecins' | 'cliniques' | 'centre-sante'
+
+const SANTE_TABS: ReadonlyArray<{
+  id: SanteTabId
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
+}> = [
+  { id: 'pharmacie',    label: 'Pharmacie de garde', icon: Pill,        bg: AMINATA_TOKENS.vert,      text: '#FFFFFF' },
+  { id: 'medecins',     label: 'Médecins',           icon: Stethoscope, bg: AMINATA_TOKENS.violet,   text: '#FFFFFF' },
+  { id: 'cliniques',    label: 'Cliniques',          icon: Building2,   bg: AMINATA_TOKENS.bleu,     text: '#FFFFFF' },
+  { id: 'centre-sante', label: 'Centre de santé',    icon: HeartPulse,  bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF' },
+]
+
 function SanteView({ plate }: { plate: CityPlate }) {
   // Helper générique — accepte tout objet ayant lat/lng (pharmacie,
   // centre de santé, médecin).
@@ -8364,6 +8520,30 @@ function SanteView({ plate }: { plate: CityPlate }) {
     ? `Plaque #${plate.plateNumber} · ${plate.district}`
     : `Plaque #${plate.plateNumber}`
 
+  // --- Sous-onglets Santé (patron SubTabList) ---
+  // Onglet par défaut : « Pharmacie de garde ». On filtre côté client les
+  // données mock existantes selon l'onglet actif :
+  //   • pharmacie    → PHARMACIE_GARDE_SANTE + PHARMACIES_VILLE
+  //   • medecins     → MEDECINS
+  //   • cliniques    → CENTRES_SANTE filtré (nom contient « Clinique » /
+  //                    « Polyclinique »)
+  //   • centre-sante → CENTRES_SANTE filtré (le reste — centres médicaux
+  //                    et centres de santé non cliniques)
+  const [activeSanteTab, setActiveSanteTab] = useState<SanteTabId>('pharmacie')
+
+  // Sépare CENTRES_SANTE en cliniques vs centres de santé, une seule fois
+  // (données mock statiques — useMemo pour éviter le recalcul à chaque render).
+  const isClinique = (name: string): boolean =>
+    /clinique|polyclinique/i.test(name)
+  const cliniquesList = useMemo(
+    () => CENTRES_SANTE.filter((c) => isClinique(c.name)),
+    [],
+  )
+  const centresList = useMemo(
+    () => CENTRES_SANTE.filter((c) => !isClinique(c.name)),
+    [],
+  )
+
   return (
     <div
       className="aminata-screen-enter space-y-5"
@@ -8387,6 +8567,17 @@ function SanteView({ plate }: { plate: CityPlate }) {
         text="Pharmacie de garde 24h/24, centres de santé & cliniques, et médecins de la ville. Appelez ou lancez le guidage Google Maps en un geste."
       />
 
+      {/* === Sous-onglets Santé — liste verticale (patron SubTabList) === */}
+      <SubTabList
+        tabs={SANTE_TABS}
+        activeId={activeSanteTab}
+        onSelect={setActiveSanteTab}
+        ariaLabel="Catégories de santé"
+      />
+
+      {/* === Onglet « Pharmacie de garde » : Section 1 + Section 2 === */}
+      {activeSanteTab === 'pharmacie' && (
+      <>
       {/* ============ Section 1 : Pharmacie de garde ============ */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
@@ -8557,8 +8748,11 @@ function SanteView({ plate }: { plate: CityPlate }) {
           ))}
         </ul>
       </section>
+      </>
+      )}
 
-      {/* ============ Section 3 : Centres de santé & Cliniques ============ */}
+      {/* === Onglet « Cliniques » / « Centre de santé » === */}
+      {(activeSanteTab === 'cliniques' || activeSanteTab === 'centre-sante') && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
           <span className="text-base" aria-hidden>🏥</span>
@@ -8566,11 +8760,11 @@ function SanteView({ plate }: { plate: CityPlate }) {
             className="text-base font-bold"
             style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
           >
-            Centres de santé &amp; Cliniques
+            {activeSanteTab === 'cliniques' ? 'Cliniques' : 'Centres de santé'}
           </h3>
         </div>
         <ul className="space-y-2.5">
-          {CENTRES_SANTE.map((c, idx) => (
+          {(activeSanteTab === 'cliniques' ? cliniquesList : centresList).map((c, idx) => (
             <li
               key={c.id}
               className="aminata-card-enter relative overflow-hidden rounded-2xl bg-white p-3.5 transition-all duration-300 hover:-translate-y-0.5"
@@ -8637,7 +8831,11 @@ function SanteView({ plate }: { plate: CityPlate }) {
           ))}
         </ul>
       </section>
+      )}
 
+      {/* === Onglet « Médecins » === */}
+      {activeSanteTab === 'medecins' && (
+      <>
       {/* ============ Section 4 : Médecins ============ */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
@@ -8712,6 +8910,8 @@ function SanteView({ plate }: { plate: CityPlate }) {
           ))}
         </ul>
       </section>
+      </>
+      )}
     </div>
   )
 }
@@ -8738,11 +8938,21 @@ type QuartierAd = {
   status?: string
 }
 
-const QUARTIER_AD_TYPES: ReadonlyArray<{ id: string; label: string; color: string }> = [
-  { id: 'all',     label: 'TOUS',    color: AMINATA_TOKENS.jauneDark },
-  { id: 'vente',   label: 'VENTE',   color: AMINATA_TOKENS.orange },
-  { id: 'don',     label: 'DON',     color: AMINATA_TOKENS.vertClair },
-  { id: 'service', label: 'SERVICE', color: AMINATA_TOKENS.bleuClair },
+// Sous-onglets des annonces de quartier — liste verticale (patron
+// SubTabList). L'entrée « TOUS » (id 'all') est retirée : chaque sous-onglet
+// filtre directement côté API (params.set('type', id)). L'onglet par défaut
+// est « Vente ». Couleurs reprises de QUARTIER_AD_TYPES (orange / bleu / vert).
+const QUARTIER_AD_TYPES: ReadonlyArray<{
+  id: string
+  label: string
+  color: string
+  icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
+}> = [
+  { id: 'vente',   label: 'Vente',    color: AMINATA_TOKENS.orange,    icon: Tag,       bg: AMINATA_TOKENS.orange,    text: '#FFFFFF' },
+  { id: 'service', label: 'Services', color: AMINATA_TOKENS.bleuClair, icon: Briefcase, bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF' },
+  { id: 'don',     label: 'Don',      color: AMINATA_TOKENS.vertClair, icon: Gift,      bg: AMINATA_TOKENS.vertClair, text: '#FFFFFF' },
 ]
 
 /** Bordure gauche dégradée selon le type d'annonce (orange→rouge / vert / bleu). */
@@ -8781,7 +8991,9 @@ function QuartierAdsView({
   const [ads, setAds] = useState<QuartierAd[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedType, setSelectedType] = useState<string>('all')
+  // Onglet par défaut : « Vente » (plus de mode « TOUS » — chaque sous-onglet
+  // filtre directement par type côté API).
+  const [selectedType, setSelectedType] = useState<string>('vente')
   const [showForm, setShowForm] = useState(false)
 
   const fetchAds = useCallback(async () => {
@@ -8868,18 +9080,16 @@ function QuartierAdsView({
         onClick={() => setShowForm(true)}
       />
 
-      {/* Filtres type — chips horizontaux scrollables */}
-      <div className="aminata-filters-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {QUARTIER_AD_TYPES.map((chip) => (
-          <AminataFilterChip
-            key={chip.id}
-            label={chip.label}
-            active={selectedType === chip.id}
-            color={chip.color}
-            onClick={() => setSelectedType(chip.id)}
-          />
-        ))}
-      </div>
+      {/* === Sous-onglets « Annonces du quartier » — liste verticale
+          (patron SubTabList) : Vente / Services / Don. Remplace l'ancien
+          filtre chips horizontal scrollable. Le selectedType pilote
+          directement le paramètre `type` de l'API. */}
+      <SubTabList
+        tabs={QUARTIER_AD_TYPES}
+        activeId={selectedType}
+        onSelect={setSelectedType}
+        ariaLabel="Types d'annonces du quartier"
+      />
 
       {/* Liste */}
       {loading ? (
@@ -9500,12 +9710,53 @@ function schoolTypeLabel(type: string): string {
   return found ? found.label.toUpperCase() : type.toUpperCase()
 }
 
+// Sous-onglets du module Écoles — liste verticale (patron SubTabList).
+// 3 onglets groupant plusieurs types d'établissements :
+//   • prive    → type contient 'prive' / 'lycee' / 'institut' / 'formation'
+//   • maternel → type === 'creche' OU type contient 'maternel'
+//   • primaire → type === 'primaire' OU type === 'college'
+// L'onglet par défaut est « Écoles privées ». Le filtrage se fait côté client
+// (on fetch toutes les écoles puis on filtre par sous-onglet). Les types non
+// couverts (ex: 'repetiteur') n'apparaissent dans aucun sous-onglet —
+// comportement attendu selon la spec.
+type SchoolSubTabId = 'prive' | 'maternel' | 'primaire'
+
+const SCHOOL_SUBTABS: ReadonlyArray<{
+  id: SchoolSubTabId
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
+}> = [
+  { id: 'prive',    label: 'Écoles privées',              icon: GraduationCap, bg: AMINATA_TOKENS.violet,    text: '#FFFFFF' },
+  { id: 'maternel', label: 'Maternel & Garde d\'enfant',  icon: Baby,          bg: AMINATA_TOKENS.orange,    text: '#FFFFFF' },
+  { id: 'primaire', label: 'École primaire',              icon: Building2,     bg: AMINATA_TOKENS.vert,      text: '#FFFFFF' },
+]
+
+/** Renvoie true si l'école `s` appartient au sous-onglet `sub`. */
+function matchesSchoolSubTab(s: School, sub: SchoolSubTabId): boolean {
+  const t = (s.type ?? '').toLowerCase()
+  if (sub === 'prive') {
+    return t.includes('prive') || t.includes('lycee') || t.includes('institut') || t.includes('formation')
+  }
+  if (sub === 'maternel') {
+    return t === 'creche' || t.includes('maternel')
+  }
+  // 'primaire'
+  return t === 'primaire' || t === 'college'
+}
+
 function SchoolsView({ plate }: { plate: CityPlate }) {
   const { toast } = useToast()
   const [schools, setSchools] = useState<School[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedType, setSelectedType] = useState<string>('all')
+  // Sous-onglets Écoles (patron SubTabList) — 3 onglets : Écoles privées /
+  // Maternel & Garde d'enfant / École primaire. L'onglet par défaut est
+  // « Écoles privées ». Le filtrage par sous-onglet se fait côté client
+  // (matchesSchoolSubTab) sur la liste complète des écoles fetchée depuis
+  // l'API. L'API n'est plus filtrée par type — on récupère tout.
+  const [activeSchoolTab, setActiveSchoolTab] = useState<SchoolSubTabId>('prive')
   const [showForm, setShowForm] = useState(false)
   // Filtre "Ouvert maintenant" — jaune #FFD700 quand actif, badge count.
   const [showOpenOnly, setShowOpenOnly] = useState(false)
@@ -9516,8 +9767,9 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
     setError(null)
     ;(async () => {
       try {
+        // On ne filtre plus par type côté API : on récupère toutes les
+        // écoles du district et on filtre côté client par sous-onglet.
         const params = new URLSearchParams()
-        if (selectedType !== 'all') params.set('type', selectedType)
         if (plate.district) params.set('district', plate.district)
         const res = await fetch(`/api/city/schools?${params.toString()}`, {
           cache: 'no-store',
@@ -9544,7 +9796,7 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
     return () => {
       cancelled = true
     }
-  }, [selectedType, plate.district])
+  }, [plate.district])
 
   if (showForm) {
     return (
@@ -9562,12 +9814,16 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
     ? `Plaque #${plate.plateNumber} · ${plate.district}`
     : `Plaque #${plate.plateNumber}`
 
-  // Nombre d'écoles actuellement OUVERTES (pour le badge du toggle).
-  const openCount = schools.filter((s) => isOpenNow(s.hours)).length
+  // Filtrage par sous-onglet actif (premier niveau) — appliqué côté client
+  // sur la liste complète des écoles. Puis filtre "Ouvert maintenant"
+  // (second niveau) si activé.
+  const subTabFiltered = schools.filter((s) => matchesSchoolSubTab(s, activeSchoolTab))
+  // Nombre d'écoles actuellement OUVERTES dans le sous-onglet actif (badge).
+  const openCount = subTabFiltered.filter((s) => isOpenNow(s.hours)).length
   // Liste filtrée si "Ouvert maintenant" est actif.
   const visibleSchools = showOpenOnly
-    ? schools.filter((s) => isOpenNow(s.hours))
-    : schools
+    ? subTabFiltered.filter((s) => isOpenNow(s.hours))
+    : subTabFiltered
 
   return (
     <div
@@ -9600,18 +9856,17 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
         onClick={() => setShowForm(true)}
       />
 
-      {/* Filtres type — chips horizontaux scrollables, couleur par type */}
-      <div className="aminata-filters-scroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {SCHOOL_TYPES.map((chip) => (
-          <AminataFilterChip
-            key={chip.id}
-            label={chip.label}
-            active={selectedType === chip.id}
-            color={chip.color}
-            onClick={() => setSelectedType(chip.id)}
-          />
-        ))}
-      </div>
+      {/* === Sous-onglets Écoles — liste verticale (patron SubTabList) :
+          Écoles privées / Maternel & Garde d'enfant / École primaire.
+          Remplace l'ancien filtre chips horizontal scrollable. Le
+          filtrage par type se fait côté client (matchesSchoolSubTab) sur
+          la liste complète des écoles. */}
+      <SubTabList
+        tabs={SCHOOL_SUBTABS}
+        activeId={activeSchoolTab}
+        onSelect={setActiveSchoolTab}
+        ariaLabel="Types d'établissements scolaires"
+      />
 
       {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
       <button
