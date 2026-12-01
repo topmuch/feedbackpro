@@ -3119,6 +3119,32 @@ function SubViewShell({
 /** Durée d'appui long requise pour déclencher le SOS silencieux. */
 const SOS_HOLD_MS = 3000
 
+// ============================================================
+// URGENCE_TABS — cartes d'entrée du module Urgence
+// ------------------------------------------------------------
+// Pattern « page d'accueil → page d'infos » : 5 catégories d'urgence
+// (SOS silencieux, Police, Pompiers, SAMU, Mes contacts). Cliquer sur une
+// carte ouvre la page d'infos dédiée avec un bouton retour. La structrure
+// est compatible avec ServiceCard (cf. ServiceCardList).
+// ============================================================
+type UrgenceTabId = 'sos' | 'police' | 'pompiers' | 'samu' | 'contacts'
+
+const URGENCE_TABS: ReadonlyArray<{
+  id: UrgenceTabId
+  label: string
+  emoji: string
+  desc: string
+  sub: string
+  bg: string
+  text: string
+}> = [
+  { id: 'sos',      label: 'SOS Silencieux',         emoji: '🚨', desc: 'Alerte silencieuse à la Police',  sub: 'URGENCE VITALE',      bg: '#E30613', text: '#FFFFFF' },
+  { id: 'police',   label: 'Police',                 emoji: '📞', desc: 'Appel direct 17',                 sub: 'SÉCURITÉ',            bg: '#1A1A1A', text: '#FFFFFF' },
+  { id: 'pompiers', label: 'Pompiers',               emoji: '🔥', desc: 'Incendie, secours 18',            sub: 'INCENDIE & SECOURS',  bg: '#DC2626', text: '#FFFFFF' },
+  { id: 'samu',     label: 'SAMU / Urgences',        emoji: '🏥', desc: 'Urgences médicales 1515',         sub: 'URGENCES MÉDICALES',  bg: '#059669', text: '#FFFFFF' },
+  { id: 'contacts', label: 'Mes contacts d’urgence', emoji: '👤', desc: 'Famille, amis à prévenir',        sub: 'CONTACTS PERSONNELS', bg: '#FFD700', text: '#1A1A1A' },
+]
+
 function UrgenceView({
   plate,
   citizenPhone,
@@ -3145,11 +3171,6 @@ function UrgenceView({
   }) => void
 }) {
   const { toast } = useToast()
-  const EMERGENCIES = [
-    { emoji: '📞', label: 'POLICE', num: '17', tel: 'tel:17', color: '#E30613' },
-    { emoji: '🚒', label: 'POMPIERS', num: '180', tel: 'tel:180', color: '#FF6B00' },
-    { emoji: '🚑', label: 'SAMU', num: '1515', tel: 'tel:1515', color: '#0066CC' },
-  ]
 
   // --- SOS silencieux : état local ---
   const longPressTimerRef = useRef<number | null>(null)
@@ -3158,6 +3179,11 @@ function UrgenceView({
   const [sosProgress, setSosProgress] = useState(0) // 0..100
   const [sosSending, setSosSending] = useState(false)
   const [sosSent, setSosSent] = useState(false)
+
+  // --- Navigation carte → page d'infos ---
+  // null = liste des cartes d'urgence (style page d'accueil).
+  // Non-null = page d'infos de la catégorie sélectionnée (avec bouton retour).
+  const [urgenceTab, setUrgenceTab] = useState<UrgenceTabId | null>(null)
 
   // Cleanup à la fermeture du composant.
   useEffect(() => {
@@ -3284,200 +3310,277 @@ function UrgenceView({
 
   return (
     <div className="space-y-5">
-      {/* 3 gros boutons d'appel */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
-          Appels d&apos;urgence
-        </h2>
-        {EMERGENCIES.map((e) => (
-          <a
-            key={e.label}
-            href={e.tel}
-            className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-sm transition hover:shadow-md"
-            style={{ borderLeft: `5px solid ${e.color}` }}
-          >
-            <span className="text-3xl" aria-hidden>
-              {e.emoji}
-            </span>
-            <div className="flex-1">
-              <p className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-                {e.label}
-              </p>
-              <p className="text-sm text-[#1A1A1A]/60">Appel direct · gratuit</p>
-            </div>
-            <span
-              className="rounded-full px-4 py-2 text-lg font-bold text-white"
-              style={{ backgroundColor: e.color }}
-            >
-              {e.num}
-            </span>
-          </a>
-        ))}
-      </div>
-
-      {/* Consentement GPS */}
-      <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <input
-          type="checkbox"
-          checked={gpsConsent}
-          onChange={(e) => setGpsConsent(e.target.checked)}
-          className="mt-1 size-5 accent-[#E30613]"
+      {/* === Cartes d'urgence (style page d'accueil) ===
+          null = liste des cartes d'urgence. non-null = page d'infos + retour.
+          5 catégories : SOS silencieux, Police, Pompiers, SAMU, Mes contacts. */}
+      {!urgenceTab ? (
+        <ServiceCardList
+          cards={URGENCE_TABS}
+          onSelect={(id) => setUrgenceTab(id as UrgenceTabId)}
         />
-        <span className="text-sm text-[#1A1A1A]/80">
-          <strong className="font-semibold">
-            J&apos;autorise l&apos;envoi de ma position GPS aux secours.
-          </strong>
-          <br />
-          <span className="text-xs text-[#1A1A1A]/50">
-            Optionnel. Sans consentement, seul l&apos;appel vocal est transmis.
-          </span>
-        </span>
-      </label>
+      ) : (
+        <div className="space-y-5">
+          <ServiceBackButton
+            label="Retour aux urgences"
+            onClick={() => setUrgenceTab(null)}
+          />
 
-      {/* === SOS SILENCIEUX — appui long 3 s === */}
-      <div className="rounded-2xl bg-[#1A1A1A] p-4 text-white shadow-lg">
-        <div className="mb-3 flex items-center gap-2">
-          <Hand className="size-5 text-[#FFD700]" />
-          <h3 className="text-sm font-bold text-white" style={TITLE_FONT}>
-            SOS silencieux
-          </h3>
-        </div>
-        <p className="mb-3 text-xs leading-relaxed text-white/75">
-          Maintenez <strong className="text-[#FFD700]">3 secondes</strong> pour
-          envoyer un SOS silencieux avec photo et audio aux secours. Aucun son
-          n&apos;est émis — votre sécurité n&apos;est pas compromise.
-        </p>
+          {/* === Onglet « SOS silencieux » === */}
+          {/* Reprise intégrale de l'interface existante : consentement GPS,
+              bouton long-press 3 s avec cercle de progression, capture photo
+              + audio discrète, et signalement silencieux d'agression. */}
+          {urgenceTab === 'sos' && (
+            <>
+              {/* Consentement GPS */}
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 shadow-sm">
+                <input
+                  type="checkbox"
+                  checked={gpsConsent}
+                  onChange={(e) => setGpsConsent(e.target.checked)}
+                  className="mt-1 size-5 accent-[#E30613]"
+                />
+                <span className="text-sm text-[#1A1A1A]/80">
+                  <strong className="font-semibold">
+                    J&apos;autorise l&apos;envoi de ma position GPS aux secours.
+                  </strong>
+                  <br />
+                  <span className="text-xs text-[#1A1A1A]/50">
+                    Optionnel. Sans consentement, seul l&apos;appel vocal est transmis.
+                  </span>
+                </span>
+              </label>
 
-        {/* Bouton long-press avec cercle de progression SVG */}
-        <div className="flex flex-col items-center gap-3">
-          <button
-            type="button"
-            onPointerDown={startLongPress}
-            onPointerUp={cancelLongPress}
-            onPointerLeave={cancelLongPress}
-            onPointerCancel={cancelLongPress}
-            disabled={sosSending || sosSent}
-            className="relative flex h-20 w-20 touch-none select-none items-center justify-center rounded-full bg-[#E30613] shadow-xl transition-transform active:scale-95 disabled:opacity-60"
-            aria-label="Maintenir 3 secondes pour envoyer un SOS silencieux"
-          >
-            {/* Cercle de progression */}
-            <svg
-              className="absolute inset-0 -rotate-90"
-              width="80"
-              height="80"
-              viewBox="0 0 80 80"
-            >
-              <circle
-                cx="40"
-                cy="40"
-                r={radius}
-                fill="none"
-                stroke="rgba(255,255,255,0.15)"
-                strokeWidth="4"
-              />
-              <circle
-                cx="40"
-                cy="40"
-                r={radius}
-                fill="none"
-                stroke="#FFD700"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={dashOffset}
-                style={{ transition: sosHolding ? 'none' : 'stroke-dashoffset 0.2s' }}
-              />
-            </svg>
-            {sosSending ? (
-              <Loader2 className="size-7 animate-spin text-white" />
-            ) : sosSent ? (
-              <Check className="size-8 text-white" />
-            ) : (
-              <span className="text-2xl">🤫</span>
-            )}
-          </button>
+              {/* === SOS SILENCIEUX — appui long 3 s === */}
+              <div className="rounded-2xl bg-[#1A1A1A] p-4 text-white shadow-lg">
+                <div className="mb-3 flex items-center gap-2">
+                  <Hand className="size-5 text-[#FFD700]" />
+                  <h3 className="text-sm font-bold text-white" style={TITLE_FONT}>
+                    SOS silencieux
+                  </h3>
+                </div>
+                <p className="mb-3 text-xs leading-relaxed text-white/75">
+                  Maintenez <strong className="text-[#FFD700]">3 secondes</strong> pour
+                  envoyer un SOS silencieux avec photo et audio aux secours. Aucun son
+                  n&apos;est émis — votre sécurité n&apos;est pas compromise.
+                </p>
 
-          {/* Texte sous le bouton */}
-          {sosSending ? (
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#FFD700]">
-              <Camera className="size-3" />
-              <Mic className="size-3" />
-              Capture discrète en cours…
-            </p>
-          ) : sosSent ? (
-            <p className="inline-flex items-center gap-1.5 rounded-full bg-[#00A651]/20 px-3 py-1 text-xs font-bold text-[#00A651]">
-              <Check className="size-3" />
-              SOS envoyé
-            </p>
-          ) : sosHolding ? (
-            <p className="text-xs font-semibold text-[#FFD700]">
-              Maintenez… {Math.round(sosProgress)}%
-            </p>
-          ) : (
-            <p className="text-xs text-white/60">
-              Appui long requis (3 s)
-            </p>
+                {/* Bouton long-press avec cercle de progression SVG */}
+                <div className="flex flex-col items-center gap-3">
+                  <button
+                    type="button"
+                    onPointerDown={startLongPress}
+                    onPointerUp={cancelLongPress}
+                    onPointerLeave={cancelLongPress}
+                    onPointerCancel={cancelLongPress}
+                    disabled={sosSending || sosSent}
+                    className="relative flex h-20 w-20 touch-none select-none items-center justify-center rounded-full bg-[#E30613] shadow-xl transition-transform active:scale-95 disabled:opacity-60"
+                    aria-label="Maintenir 3 secondes pour envoyer un SOS silencieux"
+                  >
+                    {/* Cercle de progression */}
+                    <svg
+                      className="absolute inset-0 -rotate-90"
+                      width="80"
+                      height="80"
+                      viewBox="0 0 80 80"
+                    >
+                      <circle
+                        cx="40"
+                        cy="40"
+                        r={radius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.15)"
+                        strokeWidth="4"
+                      />
+                      <circle
+                        cx="40"
+                        cy="40"
+                        r={radius}
+                        fill="none"
+                        stroke="#FFD700"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={dashOffset}
+                        style={{ transition: sosHolding ? 'none' : 'stroke-dashoffset 0.2s' }}
+                      />
+                    </svg>
+                    {sosSending ? (
+                      <Loader2 className="size-7 animate-spin text-white" />
+                    ) : sosSent ? (
+                      <Check className="size-8 text-white" />
+                    ) : (
+                      <span className="text-2xl">🤫</span>
+                    )}
+                  </button>
+
+                  {/* Texte sous le bouton */}
+                  {sosSending ? (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-[#FFD700]">
+                      <Camera className="size-3" />
+                      <Mic className="size-3" />
+                      Capture discrète en cours…
+                    </p>
+                  ) : sosSent ? (
+                    <p className="inline-flex items-center gap-1.5 rounded-full bg-[#00A651]/20 px-3 py-1 text-xs font-bold text-[#00A651]">
+                      <Check className="size-3" />
+                      SOS envoyé
+                    </p>
+                  ) : sosHolding ? (
+                    <p className="text-xs font-semibold text-[#FFD700]">
+                      Maintenez… {Math.round(sosProgress)}%
+                    </p>
+                  ) : (
+                    <p className="text-xs text-white/60">
+                      Appui long requis (3 s)
+                    </p>
+                  )}
+                </div>
+
+                {/* Icônes discrètes : photo + audio */}
+                <div className="mt-3 flex items-center justify-center gap-4 text-[10px] uppercase tracking-wider text-white/40">
+                  <span className="inline-flex items-center gap-1">
+                    <Camera className="size-3" /> Photo
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Mic className="size-3" /> Audio 5 s
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3" /> GPS
+                  </span>
+                </div>
+              </div>
+
+              {/* Signaler une agression (silencieux) — version courte via /api/city/incidents */}
+              <div className="rounded-2xl bg-[#E30613]/5 p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <Shield className="size-5 text-[#E30613]" />
+                  <h3 className="text-sm font-bold text-[#E30613]" style={TITLE_FONT}>
+                    Signaler une agression
+                  </h3>
+                </div>
+                <p className="mb-3 text-xs text-[#1A1A1A]/60">
+                  Envoie un signalement silencieux à la Police avec votre plaque. Aucun
+                  appel n&apos;est passé — votre sécurité n&apos;est pas compromise.
+                </p>
+                <Button
+                  onClick={() =>
+                    onSubmit({
+                      type: 'emergency',
+                      category: 'sécurité',
+                      description: 'Agression signalée',
+                      confirmation: {
+                        emoji: '🆘',
+                        title: 'Urgence envoyée',
+                        service: 'Police alertée',
+                        gpsSent: false,
+                        timestamp: new Date().toISOString(),
+                      },
+                    })
+                  }
+                  disabled={submitting || gpsLoading}
+                  className="w-full rounded-xl bg-[#E30613] text-white hover:bg-[#c50511]"
+                >
+                  {submitting ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <AlertTriangle className="size-4" />
+                  )}
+                  Signaler une agression
+                </Button>
+              </div>
+
+              {gpsLoading && (
+                <p className="flex items-center justify-center gap-2 text-xs text-[#1A1A1A]/50">
+                  <Loader2 className="size-3 animate-spin" />
+                  Acquisition du signal GPS…
+                </p>
+              )}
+            </>
+          )}
+
+          {/* === Onglet « Police » === */}
+          {urgenceTab === 'police' && (
+            <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#1A1A1A] text-3xl shadow-md">
+                📞
+              </div>
+              <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                POLICE
+              </h3>
+              <p className="mt-1 text-sm text-[#1A1A1A]/60">
+                Appel direct · gratuit · 24h/24
+              </p>
+              <a
+                href="tel:17"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1A1A1A] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#333] active:scale-[0.98]"
+              >
+                <Phone className="size-5" />
+                Appeler le 17
+              </a>
+            </div>
+          )}
+
+          {/* === Onglet « Pompiers » === */}
+          {urgenceTab === 'pompiers' && (
+            <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#DC2626] text-3xl shadow-md">
+                🔥
+              </div>
+              <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                POMPIERS
+              </h3>
+              <p className="mt-1 text-sm text-[#1A1A1A]/60">
+                Incendie & secours · 24h/24
+              </p>
+              <a
+                href="tel:18"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#DC2626] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#B91C1C] active:scale-[0.98]"
+              >
+                <Phone className="size-5" />
+                Appeler le 18
+              </a>
+            </div>
+          )}
+
+          {/* === Onglet « SAMU / Urgences » === */}
+          {urgenceTab === 'samu' && (
+            <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#059669] text-3xl shadow-md">
+                🏥
+              </div>
+              <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                SAMU / URGENCES
+              </h3>
+              <p className="mt-1 text-sm text-[#1A1A1A]/60">
+                Urgences médicales · 24h/24
+              </p>
+              <a
+                href="tel:1515"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#047857] active:scale-[0.98]"
+              >
+                <Phone className="size-5" />
+                Appeler le 1515
+              </a>
+            </div>
+          )}
+
+          {/* === Onglet « Mes contacts d'urgence » === */}
+          {urgenceTab === 'contacts' && (
+            <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#FFD700] text-3xl shadow-md">
+                👤
+              </div>
+              <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                Mes contacts d&apos;urgence
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#1A1A1A]/60">
+                Ajoutez vos contacts personnels à prévenir en cas d&apos;urgence :
+                famille, amis proches, voisins. Cette fonctionnalité sera
+                disponible prochainement.
+              </p>
+            </div>
           )}
         </div>
-
-        {/* Icônes discrètes : photo + audio */}
-        <div className="mt-3 flex items-center justify-center gap-4 text-[10px] uppercase tracking-wider text-white/40">
-          <span className="inline-flex items-center gap-1">
-            <Camera className="size-3" /> Photo
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Mic className="size-3" /> Audio 5 s
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="size-3" /> GPS
-          </span>
-        </div>
-      </div>
-
-      {/* Signaler une agression (silencieux) — version courte via /api/city/incidents */}
-      <div className="rounded-2xl bg-[#E30613]/5 p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Shield className="size-5 text-[#E30613]" />
-          <h3 className="text-sm font-bold text-[#E30613]" style={TITLE_FONT}>
-            Signaler une agression
-          </h3>
-        </div>
-        <p className="mb-3 text-xs text-[#1A1A1A]/60">
-          Envoie un signalement silencieux à la Police avec votre plaque. Aucun
-          appel n&apos;est passé — votre sécurité n&apos;est pas compromise.
-        </p>
-        <Button
-          onClick={() =>
-            onSubmit({
-              type: 'emergency',
-              category: 'sécurité',
-              description: 'Agression signalée',
-              confirmation: {
-                emoji: '🆘',
-                title: 'Urgence envoyée',
-                service: 'Police alertée',
-                gpsSent: false,
-                timestamp: new Date().toISOString(),
-              },
-            })
-          }
-          disabled={submitting || gpsLoading}
-          className="w-full rounded-xl bg-[#E30613] text-white hover:bg-[#c50511]"
-        >
-          {submitting ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <AlertTriangle className="size-4" />
-          )}
-          Signaler une agression
-        </Button>
-      </div>
-
-      {gpsLoading && (
-        <p className="flex items-center justify-center gap-2 text-xs text-[#1A1A1A]/50">
-          <Loader2 className="size-3 animate-spin" />
-          Acquisition du signal GPS…
-        </p>
       )}
     </div>
   )
@@ -3486,6 +3589,29 @@ function UrgenceView({
 // ============================================================
 // 2. SignalementView (orange) — 6 catégories + description + GPS
 // ============================================================
+
+// SIGNALEMENT_TABS — cartes d'entrée du module Signalement (page d'accueil
+// → page d'infos). Les ids correspondent exactement aux ids de CATEGORIES
+// (voirie, éclairage, eau, propreté, sécurité, transport) : cliquer sur une
+// carte positionne l'état `category` du parent et déclenche l'affichage du
+// formulaire (description + GPS + envoi) avec bouton retour. Compatible
+// ServiceCard (cf. ServiceCardList).
+const SIGNALEMENT_TABS: ReadonlyArray<{
+  id: string
+  label: string
+  emoji: string
+  desc: string
+  sub: string
+  bg: string
+  text: string
+}> = [
+  { id: 'voirie',    label: 'Voirie',     emoji: '🛣️', desc: 'Nid-de-poule, trou, chaussée',   sub: 'MAIRIE',  bg: '#3B82F6', text: '#FFFFFF' },
+  { id: 'éclairage', label: 'Éclairage',  emoji: '💡', desc: 'Lampadaire en panne',           sub: 'SENELEC', bg: '#F59E0B', text: '#1A1A1A' },
+  { id: 'eau',       label: 'Eau',        emoji: '💧', desc: 'Fuite, coupure, débordement',   sub: 'ONAS',    bg: '#06B6D4', text: '#FFFFFF' },
+  { id: 'propreté',  label: 'Propreté',   emoji: '🗑️', desc: 'Déchets, tags, dépôt sauvage',  sub: 'MAIRIE',  bg: '#10B981', text: '#FFFFFF' },
+  { id: 'sécurité',  label: 'Sécurité',   emoji: '🔒', desc: 'Incivilité, trouble, agression',sub: 'POLICE',  bg: '#EF4444', text: '#FFFFFF' },
+  { id: 'transport', label: 'Transport',  emoji: '🚌', desc: 'Arrêt, bus, gare routière',     sub: 'MAIRIE',  bg: '#8B5CF6', text: '#FFFFFF' },
+]
 
 function SignalementView({
   category,
@@ -3535,121 +3661,89 @@ function SignalementView({
 
   return (
     <div className="space-y-5">
-      {/* Sélection catégorie */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
-          Type d&apos;incident
-        </h2>
-        <div className="grid grid-cols-2 gap-4">
-          {CATEGORIES.map((cat) => {
-            const active = category === cat.id
-            const Icon = cat.Icon
-            return (
-              <button
-                key={cat.id}
-                onClick={() => setCategory(cat.id)}
-                className={cn(
-                  'relative flex min-h-32 flex-col items-center rounded-2xl p-4 text-center shadow-sm transition-all',
-                  active
-                    ? 'ring-2 ring-[#FF6B00] ring-offset-2'
-                    : 'hover:shadow-md hover:-translate-y-0.5',
-                )}
-                style={{
-                  // Teinte de fond légère par catégorie (~8% opacité) +
-                  // bordure gauche colorée quand inactif, orange quand actif.
-                  backgroundColor: `${cat.tint}14`,
-                  borderLeft: active ? '4px solid #FF6B00' : `4px solid ${cat.tint}`,
-                }}
-              >
-                {Icon && (
-                  <Icon
-                    className="absolute right-2 top-2 size-4"
-                    style={{ color: cat.tint }}
-                  />
-                )}
-                <span className="text-4xl" aria-hidden>
-                  {cat.emoji}
-                </span>
-                <p className="mt-2 text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-                  {cat.label}
-                </p>
-                <p className="mt-1 text-[11px] leading-tight text-[#1A1A1A]/55">{cat.hint}</p>
-                <p
-                  className="mt-2 text-[11px] font-semibold"
-                  style={{ color: cat.tint }}
-                >
-                  → {cat.service}
-                </p>
-              </button>
-            )
-          })}
+      {/* === Cartes catégories (style page d'accueil) ===
+          null = liste des cartes catégories. non-null = formulaire + retour.
+          Les ids correspondent à ceux de CATEGORIES — cliquer sur une carte
+          positionne `category` côté parent et déclenche l'affichage du
+          formulaire (description, GPS, envoi) avec bouton retour. */}
+      {!category ? (
+        <ServiceCardList
+          cards={SIGNALEMENT_TABS}
+          onSelect={(id) => setCategory(id)}
+        />
+      ) : (
+        <div className="space-y-5">
+          <ServiceBackButton
+            label="Retour aux catégories"
+            onClick={() => setCategory(null)}
+          />
+
+          {/* Description */}
+          <div className="space-y-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Description (optionnel)
+            </h2>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Décrivez le problème en quelques mots…"
+              maxLength={500}
+              className="min-h-24 rounded-xl bg-white"
+            />
+            <p className="text-right text-xs text-[#1A1A1A]/40">
+              {description.length}/500
+            </p>
+          </div>
+
+          {/* GPS optionnel */}
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 shadow-sm">
+            <input
+              type="checkbox"
+              checked={gpsConsent}
+              onChange={(e) => setGpsConsent(e.target.checked)}
+              className="mt-1 size-5 accent-[#FF6B00]"
+            />
+            <span className="text-sm text-[#1A1A1A]/80">
+              <strong className="font-semibold">
+                Joindre ma position GPS
+              </strong>
+              <br />
+              <span className="text-xs text-[#1A1A1A]/50">
+                Aide l&apos;équipe à localiser précisément l&apos;incident.
+              </span>
+            </span>
+          </label>
+
+          {/* Bouton envoyer */}
+          <Button
+            onClick={handleSubmit}
+            disabled={!selected || submitting || gpsLoading}
+            className="w-full rounded-xl bg-[#FF6B00] py-6 text-base text-white hover:bg-[#e55f00]"
+          >
+            {submitting ? (
+              <Loader2 className="size-5 animate-spin" />
+            ) : (
+              <Send className="size-5" />
+            )}
+            {submitting ? 'Envoi en cours…' : 'ENVOYER LE SIGNALEMENT'}
+          </Button>
+
+          {selected && (
+            <p className="text-center text-xs text-[#1A1A1A]/50">
+              {selected.emoji} {selected.label} → routage automatique vers{' '}
+              <strong className="font-semibold text-[#FF6B00]">
+                {selected.service}
+              </strong>
+            </p>
+          )}
+
+          {gpsLoading && (
+            <p className="flex items-center justify-center gap-2 text-xs text-[#1A1A1A]/50">
+              <Loader2 className="size-3 animate-spin" />
+              Acquisition GPS…
+            </p>
+          )}
         </div>
-      </div>
-
-      {/* Description */}
-      <div className="space-y-2">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
-          Description (optionnel)
-        </h2>
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Décrivez le problème en quelques mots…"
-          maxLength={500}
-          className="min-h-24 rounded-xl bg-white"
-        />
-        <p className="text-right text-xs text-[#1A1A1A]/40">
-          {description.length}/500
-        </p>
-      </div>
-
-      {/* GPS optionnel */}
-      <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <input
-          type="checkbox"
-          checked={gpsConsent}
-          onChange={(e) => setGpsConsent(e.target.checked)}
-          className="mt-1 size-5 accent-[#FF6B00]"
-        />
-        <span className="text-sm text-[#1A1A1A]/80">
-          <strong className="font-semibold">
-            Joindre ma position GPS
-          </strong>
-          <br />
-          <span className="text-xs text-[#1A1A1A]/50">
-            Aide l&apos;équipe à localiser précisément l&apos;incident.
-          </span>
-        </span>
-      </label>
-
-      {/* Bouton envoyer */}
-      <Button
-        onClick={handleSubmit}
-        disabled={!selected || submitting || gpsLoading}
-        className="w-full rounded-xl bg-[#FF6B00] py-6 text-base text-white hover:bg-[#e55f00]"
-      >
-        {submitting ? (
-          <Loader2 className="size-5 animate-spin" />
-        ) : (
-          <Send className="size-5" />
-        )}
-        {submitting ? 'Envoi en cours…' : 'ENVOYER LE SIGNALEMENT'}
-      </Button>
-
-      {selected && (
-        <p className="text-center text-xs text-[#1A1A1A]/50">
-          {selected.emoji} {selected.label} → routage automatique vers{' '}
-          <strong className="font-semibold text-[#FF6B00]">
-            {selected.service}
-          </strong>
-        </p>
-      )}
-
-      {gpsLoading && (
-        <p className="flex items-center justify-center gap-2 text-xs text-[#1A1A1A]/50">
-          <Loader2 className="size-3 animate-spin" />
-          Acquisition GPS…
-        </p>
       )}
     </div>
   )
@@ -7639,6 +7733,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
   category: string
   hint: string
   placeholder: string
@@ -7649,6 +7746,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
     icon: Truck,
     bg: '#8B0000',
     text: '#FFFFFF',
+    emoji: '🚛',
+    desc: 'Camion, conteneur, dépôt',
+    sub: 'DÉCHARGEMENT ILLÉGAL',
     category: 'dechet',
     hint: 'Photographiez le camion, conteneur ou gravats non déclaré. Avec la plaque d\'immatriculation visible si possible.',
     placeholder: 'ex: Camion de gravats déchargé sur le trottoir depuis 2h…',
@@ -7659,6 +7759,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
     icon: Ban,
     bg: '#FF6B00',
     text: '#FFFFFF',
+    emoji: '🚧',
+    desc: 'Rue bloquée, barricade',
+    sub: 'VOIRIE',
     category: 'voirie',
     hint: 'Photographiez la rue barrée, l\'obstacle ou le blocage illégal de la circulation.',
     placeholder: 'ex: Rue barrée par des plots et un panneau non officiel depuis hier…',
@@ -7669,6 +7772,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
     icon: Droplet,
     bg: '#0066CC',
     text: '#FFFFFF',
+    emoji: '💧',
+    desc: 'Égout, drainage, inondation',
+    sub: 'EAU & ONAS',
     category: 'eau',
     hint: 'Photographiez la canalisation qui déborde, l\'égout bouché ou l\'inondation d\'eaux usées.',
     placeholder: 'ex: Égout qui déborde devant le numéro 12 depuis ce matin…',
@@ -7679,6 +7785,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
     icon: HardHat,
     bg: '#DC2626',
     text: '#FFFFFF',
+    emoji: '🏗️',
+    desc: 'Construction sans permis',
+    sub: 'URBANISME',
     category: 'urbanisme',
     hint: 'Photographiez le chantier sans autorisation, les travaux non déclarés ou la construction illégale.',
     placeholder: 'ex: Chantier sans autorisation, coulage de dalle sans permis…',
@@ -7689,6 +7798,9 @@ const TAX_FRAUD_TABS: ReadonlyArray<{
     icon: Trash2,
     bg: '#059669',
     text: '#FFFFFF',
+    emoji: '🗑️',
+    desc: 'Déchets sauvages, dépôt',
+    sub: 'PROPRETÉ',
     category: 'proprete',
     hint: 'Photographiez le dépôt sauvage d\'ordures ou d\'encombrants sur la voie publique.',
     placeholder: 'ex: Tas d\'ordures déposé au coin de la rue depuis plusieurs jours…',
@@ -7728,12 +7840,18 @@ function TaxFraudView({
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // --- Sous-onglets « Protégez mon quartier » ---
-  // Liste verticale (patron SubTabList) en tête de module. L'onglet actif
-  // détermine la `category` envoyée au POST /api/city/tax-reports ainsi que
-  // le hint et le placeholder affichés. Le formulaire reste identique quel
-  // que soit l'onglet — seul le contexte pré-rempli change. Onglet par
-  // défaut : « Déchargement de conteneur ».
-  const [activeTab, setActiveTab] = useState<TaxFraudTabId>('dechargement')
+  // Pattern « page d'accueil → page d'infos » : null = liste des cartes
+  // catégories (style page d'accueil) ; non-null = page d'infos du type de
+  // signalement sélectionné avec bouton retour. L'onglet actif détermine la
+  // `category` envoyée au POST /api/city/tax-reports ainsi que le hint et le
+  // placeholder affichés. Le formulaire reste identique quel que soit l'onglet
+  // — seul le contexte pré-rempli change. Onglet par défaut : null (liste).
+  const [activeTab, setActiveTab] = useState<TaxFraudTabId | null>(null)
+  // Sélection courante : quand activeTab est null (liste des cartes), on
+  // retombe sur le premier onglet pour qu'activeTabConfig reste défini et que
+  // les références (category, hint, placeholder) ci-dessous ne plantent pas
+  // en TypeScript. Ces valeurs ne sont utilisées que dans le rendu du
+  // formulaire, lui-même conditionné par `activeTab !== null`.
   const activeTabConfig =
     TAX_FRAUD_TABS.find((t) => t.id === activeTab) ?? TAX_FRAUD_TABS[0]
 
@@ -7918,182 +8036,189 @@ function TaxFraudView({
 
   return (
     <div className="space-y-4">
-      {/* === Sous-onglets « Protégez mon quartier » === */}
-      {/* Liste verticale (patron SubTabList) — 5 types de signalement :
-          Déchargement de conteneur, Rue barrée, Canalisation qui déborde,
-          Chantier illégal, Dépôt sauvage. Chaque onglet pré-remplit la
+      {/* === Cartes catégories (style page d'accueil) ===
+          null = liste des cartes catégories. non-null = formulaire + retour.
+          5 types de signalement (Déchargement, Rue barrée, Canalisation,
+          Chantier illégal, Dépôt sauvage) — chaque carte pré-remplit la
           `category` envoyée à l'API et adapte le hint + placeholder. */}
-      <SubTabList
-        tabs={TAX_FRAUD_TABS}
-        activeId={activeTab}
-        onSelect={setActiveTab}
-        ariaLabel="Types de signalement — Protégez mon quartier"
-      />
-
-      <p className="text-sm text-[#1A1A1A]/70">
-        {activeTabConfig.hint}
-      </p>
-
-      {/* Photo capture */}
-      <div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={handlePhoto}
-          className="hidden"
+      {!activeTab ? (
+        <ServiceCardList
+          cards={TAX_FRAUD_TABS}
+          onSelect={(id) => setActiveTab(id as TaxFraudTabId)}
         />
-        {photoDataUrl ? (
-          <div className="relative rounded-2xl overflow-hidden">
-            <img src={photoDataUrl} alt="Signalement" className="w-full rounded-2xl" />
-            <button
-              onClick={() => setPhotoDataUrl(null)}
-              className="absolute top-2 right-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white"
-            >
-              Changer
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-[#8B0000]/30 bg-[#8B0000]/5 py-12 transition hover:border-[#8B0000]/60 hover:bg-[#8B0000]/8"
-          >
-            <Camera className="size-10 text-[#8B0000]/50" />
-            <span className="text-sm font-bold text-[#8B0000]">📷 Prendre une photo</span>
-            <span className="text-xs text-[#1A1A1A]/50">Camion, conteneur, dépôt sauvage…</span>
-          </button>
-        )}
-      </div>
+      ) : (
+        <div className="space-y-4">
+          <ServiceBackButton
+            label="Retour aux catégories"
+            onClick={() => setActiveTab(null)}
+          />
 
-      {/* --- Analyse IA anti-fraude (Task 3) — bouton + banniers --- */}
-      {/* Visible uniquement quand une photo est sélectionnée. L'analyse
-          est OPTIONNELLE : le citoyen peut la déclencher pour pré-remplir
-          le formulaire, ou ignorer et soumettre manuellement. */}
-      {photoDataUrl && (
-        <div className="space-y-2">
-          <button
-            onClick={handleAnalyzePhoto}
-            disabled={aiLoading || submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#8B0000]/30 bg-gradient-to-r from-[#8B0000]/8 to-[#FF6B00]/8 py-3 text-sm font-bold text-[#8B0000] transition hover:border-[#8B0000]/60 hover:from-[#8B0000]/12 hover:to-[#FF6B00]/12 disabled:opacity-50 disabled:hover:border-[#8B0000]/30 disabled:hover:from-[#8B0000]/8 disabled:hover:to-[#FF6B00]/8"
-          >
-            {aiLoading ? (
-              <Loader2 className="size-4 animate-spin" />
+          <p className="text-sm text-[#1A1A1A]/70">
+            {activeTabConfig.hint}
+          </p>
+
+          {/* Photo capture */}
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handlePhoto}
+              className="hidden"
+            />
+            {photoDataUrl ? (
+              <div className="relative rounded-2xl overflow-hidden">
+                <img src={photoDataUrl} alt="Signalement" className="w-full rounded-2xl" />
+                <button
+                  onClick={() => setPhotoDataUrl(null)}
+                  className="absolute top-2 right-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  Changer
+                </button>
+              </div>
             ) : (
-              <Sparkles className="size-4" />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-[#8B0000]/30 bg-[#8B0000]/5 py-12 transition hover:border-[#8B0000]/60 hover:bg-[#8B0000]/8"
+              >
+                <Camera className="size-10 text-[#8B0000]/50" />
+                <span className="text-sm font-bold text-[#8B0000]">📷 Prendre une photo</span>
+                <span className="text-xs text-[#1A1A1A]/50">Camion, conteneur, dépôt sauvage…</span>
+              </button>
             )}
-            {aiLoading ? 'Analyse IA en cours…' : '✨ Analyser avec l’IA'}
-          </button>
+          </div>
 
-          {/* Bannier succès (vert) — pré-remplissage effectué */}
-          {aiBanner?.kind === 'success' && (
-            <div
-              className="rounded-xl border border-[#4A7C59]/30 bg-[#4A7C59]/8 px-4 py-2.5 text-xs font-semibold text-[#4A7C59]"
-              role="status"
-            >
-              ✓ IA : {aiBanner.depositType} détecté
-              {aiBanner.vehiclePlate ? `, plaque ${aiBanner.vehiclePlate}` : ''}{' '}
-              (confiance {aiBanner.confidence !== null ? `${aiBanner.confidence}%` : 'N/A'})
+          {/* --- Analyse IA anti-fraude (Task 3) — bouton + banniers --- */}
+          {/* Visible uniquement quand une photo est sélectionnée. L'analyse
+              est OPTIONNELLE : le citoyen peut la déclencher pour pré-remplir
+              le formulaire, ou ignorer et soumettre manuellement. */}
+          {photoDataUrl && (
+            <div className="space-y-2">
+              <button
+                onClick={handleAnalyzePhoto}
+                disabled={aiLoading || submitting}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#8B0000]/30 bg-gradient-to-r from-[#8B0000]/8 to-[#FF6B00]/8 py-3 text-sm font-bold text-[#8B0000] transition hover:border-[#8B0000]/60 hover:from-[#8B0000]/12 hover:to-[#FF6B00]/12 disabled:opacity-50 disabled:hover:border-[#8B0000]/30 disabled:hover:from-[#8B0000]/8 disabled:hover:to-[#FF6B00]/8"
+              >
+                {aiLoading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                {aiLoading ? 'Analyse IA en cours…' : '✨ Analyser avec l’IA'}
+              </button>
+
+              {/* Bannier succès (vert) — pré-remplissage effectué */}
+              {aiBanner?.kind === 'success' && (
+                <div
+                  className="rounded-xl border border-[#4A7C59]/30 bg-[#4A7C59]/8 px-4 py-2.5 text-xs font-semibold text-[#4A7C59]"
+                  role="status"
+                >
+                  ✓ IA : {aiBanner.depositType} détecté
+                  {aiBanner.vehiclePlate ? `, plaque ${aiBanner.vehiclePlate}` : ''}{' '}
+                  (confiance {aiBanner.confidence !== null ? `${aiBanner.confidence}%` : 'N/A'})
+                </div>
+              )}
+
+              {/* Bannier avertissement (orange) — non bloquant */}
+              {aiBanner?.kind === 'warning' && (
+                <div
+                  className="rounded-xl border border-[#FF6B00]/30 bg-[#FF6B00]/8 px-4 py-2.5 text-xs font-medium text-[#FF6B00]"
+                  role="status"
+                >
+                  ⚠ {aiBanner.message}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Bannier avertissement (orange) — non bloquant */}
-          {aiBanner?.kind === 'warning' && (
-            <div
-              className="rounded-xl border border-[#FF6B00]/30 bg-[#FF6B00]/8 px-4 py-2.5 text-xs font-medium text-[#FF6B00]"
-              role="status"
-            >
-              ⚠ {aiBanner.message}
-            </div>
+          {/* Plaque véhicule (optionnel) */}
+          <div>
+            <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">
+              Plaque d'immatriculation du véhicule (optionnel)
+            </label>
+            <input
+              type="text"
+              value={vehiclePlate}
+              onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+              placeholder="ex: DK-2024-AB"
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-2.5 text-sm uppercase focus:border-[#8B0000] focus:outline-none"
+            />
+            <p className="mt-1 text-xs text-[#1A1A1A]/50">+500 FCFA de récompense si la plaque est fournie</p>
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">Description (optionnel)</label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={activeTabConfig.placeholder}
+              rows={2}
+              className="border-[#EAE5DC] bg-[#FAFAF7]"
+            />
+          </div>
+
+          {/* GPS */}
+          <div className="rounded-xl bg-[#FAFAF7] p-3">
+            <label className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                checked={gpsConsent}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    handleCaptureGps()
+                  } else {
+                    setGpsConsent(false)
+                    setGpsLat(null)
+                    setGpsLng(null)
+                  }
+                }}
+                className="size-5 accent-[#8B0000]"
+              />
+              <span className="text-sm font-medium text-[#1A1A1A]">
+                {gpsLoading ? 'Localisation en cours…' : gpsConsent ? `GPS capté: ${gpsLat?.toFixed(4)}, ${gpsLng?.toFixed(4)}` : 'Partager ma position GPS'}
+              </span>
+            </label>
+            <p className="mt-1 pl-8 text-xs text-[#1A1A1A]/50">Le GPS est envoyé à l'agent de recouvrement pour intervention rapide.</p>
+          </div>
+
+          {/* Téléphone (pour récompense) */}
+          <div>
+            <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">
+              Votre numéro (pour la récompense)
+            </label>
+            <input
+              type="tel"
+              value={citizenPhone}
+              onChange={(e) => setCitizenPhone(e.target.value)}
+              placeholder="+221 77 000 00 00"
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-2.5 text-sm focus:border-[#8B0000] focus:outline-none"
+            />
+            <p className="mt-1 text-xs text-[#1A1A1A]/50">Récompense envoyée via Wave / Orange Money si la taxe est recouvrée.</p>
+          </div>
+
+          {/* Récompense info */}
+          <div className="rounded-xl bg-[#4A7C59]/8 border border-[#4A7C59]/20 px-4 py-3">
+            <p className="text-sm font-bold text-[#4A7C59]">💰 Récompense citoyenne</p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/60">
+              500 FCFA (signalement simple) ou 1000 FCFA (avec plaque véhicule). Crédit téléphonique envoyé dès que l'agent municipal encaisse la taxe.
+            </p>
+          </div>
+
+          {/* Submit */}
+          <Button
+            onClick={handleSubmit}
+            disabled={!photoDataUrl || submitting}
+            className="w-full rounded-xl bg-[#8B0000] py-5 text-base text-white hover:bg-[#6B0000] disabled:opacity-50"
+          >
+            {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+            {submitting ? 'Envoi en cours…' : '🚨 ENVOYER L\'ALERTE'}
+          </Button>
+          {!photoDataUrl && (
+            <p className="text-center text-xs text-[#1A1A1A]/40">Prenez une photo pour activer l'envoi</p>
           )}
         </div>
-      )}
-
-      {/* Plaque véhicule (optionnel) */}
-      <div>
-        <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">
-          Plaque d'immatriculation du véhicule (optionnel)
-        </label>
-        <input
-          type="text"
-          value={vehiclePlate}
-          onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
-          placeholder="ex: DK-2024-AB"
-          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-2.5 text-sm uppercase focus:border-[#8B0000] focus:outline-none"
-        />
-        <p className="mt-1 text-xs text-[#1A1A1A]/50">+500 FCFA de récompense si la plaque est fournie</p>
-      </div>
-
-      {/* Description */}
-      <div>
-        <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">Description (optionnel)</label>
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder={activeTabConfig.placeholder}
-          rows={2}
-          className="border-[#EAE5DC] bg-[#FAFAF7]"
-        />
-      </div>
-
-      {/* GPS */}
-      <div className="rounded-xl bg-[#FAFAF7] p-3">
-        <label className="flex items-center gap-3">
-          <input
-            type="checkbox"
-            checked={gpsConsent}
-            onChange={(e) => {
-              if (e.target.checked) {
-                handleCaptureGps()
-              } else {
-                setGpsConsent(false)
-                setGpsLat(null)
-                setGpsLng(null)
-              }
-            }}
-            className="size-5 accent-[#8B0000]"
-          />
-          <span className="text-sm font-medium text-[#1A1A1A]">
-            {gpsLoading ? 'Localisation en cours…' : gpsConsent ? `GPS capté: ${gpsLat?.toFixed(4)}, ${gpsLng?.toFixed(4)}` : 'Partager ma position GPS'}
-          </span>
-        </label>
-        <p className="mt-1 pl-8 text-xs text-[#1A1A1A]/50">Le GPS est envoyé à l'agent de recouvrement pour intervention rapide.</p>
-      </div>
-
-      {/* Téléphone (pour récompense) */}
-      <div>
-        <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">
-          Votre numéro (pour la récompense)
-        </label>
-        <input
-          type="tel"
-          value={citizenPhone}
-          onChange={(e) => setCitizenPhone(e.target.value)}
-          placeholder="+221 77 000 00 00"
-          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-2.5 text-sm focus:border-[#8B0000] focus:outline-none"
-        />
-        <p className="mt-1 text-xs text-[#1A1A1A]/50">Récompense envoyée via Wave / Orange Money si la taxe est recouvrée.</p>
-      </div>
-
-      {/* Récompense info */}
-      <div className="rounded-xl bg-[#4A7C59]/8 border border-[#4A7C59]/20 px-4 py-3">
-        <p className="text-sm font-bold text-[#4A7C59]">💰 Récompense citoyenne</p>
-        <p className="mt-1 text-xs text-[#1A1A1A]/60">
-          500 FCFA (signalement simple) ou 1000 FCFA (avec plaque véhicule). Crédit téléphonique envoyé dès que l'agent municipal encaisse la taxe.
-        </p>
-      </div>
-
-      {/* Submit */}
-      <Button
-        onClick={handleSubmit}
-        disabled={!photoDataUrl || submitting}
-        className="w-full rounded-xl bg-[#8B0000] py-5 text-base text-white hover:bg-[#6B0000] disabled:opacity-50"
-      >
-        {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-        {submitting ? 'Envoi en cours…' : '🚨 ENVOYER L\'ALERTE'}
-      </Button>
-      {!photoDataUrl && (
-        <p className="text-center text-xs text-[#1A1A1A]/40">Prenez une photo pour activer l'envoi</p>
       )}
     </div>
   )
