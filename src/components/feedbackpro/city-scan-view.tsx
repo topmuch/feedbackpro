@@ -5117,11 +5117,14 @@ const ARTISAN_TABS: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
 }> = [
-  { id: 'restaurant', label: 'Restaurants',       icon: Utensils,    bg: '#FF6B00', text: '#FFFFFF' },
-  { id: 'commerce',   label: 'Commerces',         icon: ShoppingBag, bg: '#0066CC', text: '#FFFFFF' },
-  { id: 'artisan',    label: 'Artisans',          icon: Wrench,      bg: '#00A651', text: '#FFFFFF' },
-  { id: 'coiffure',   label: 'Salon de coiffure', icon: Scissors,    bg: '#7C3AED', text: '#FFFFFF' },
+  { id: 'restaurant', label: 'Restaurants',       icon: Utensils,    bg: '#FF6B00', text: '#FFFFFF', emoji: '🍽️', desc: 'Restaurants, fast-food, cuisine locale', sub: 'MENUS & COMMANDES' },
+  { id: 'commerce',   label: 'Commerces',         icon: ShoppingBag, bg: '#0066CC', text: '#FFFFFF', emoji: '🏪', desc: 'Boutiques, épicerie, téléphonie', sub: 'ACHATS & LIVRAISON' },
+  { id: 'artisan',    label: 'Artisans',          icon: Wrench,      bg: '#00A651', text: '#FFFFFF', emoji: '🔧', desc: 'Plombier, électricien, menuisier', sub: 'DÉPANNAGE & TRAVAUX' },
+  { id: 'coiffure',   label: 'Salon de coiffure', icon: Scissors,    bg: '#7C3AED', text: '#FFFFFF', emoji: '✂️', desc: 'Coiffure, tresses, soins', sub: 'BEAUTÉ & SOINS' },
 ]
 
 /** Renvoie true si le commerce `b` appartient à l'onglet catégorie `tab`. */
@@ -5176,7 +5179,7 @@ function ArtisansView({
   // Salon de coiffure). Le filtrage se fait côté client sur la liste
   // `businesses` (déjà triée sponsorisés-first puis distance). L'onglet
   // par défaut est « Restaurants ».
-  const [activeTab, setActiveTab] = useState<ArtisanTabId>('restaurant')
+  const [activeTab, setActiveTab] = useState<ArtisanTabId | null>(null)
 
   // Tri : sponsorisés en premier, puis par distance croissante.
   const sorted = useMemo(() => {
@@ -5191,7 +5194,7 @@ function ArtisansView({
 
   // Filtrage par l'onglet catégorie actif (premier niveau).
   const tabFiltered = useMemo(
-    () => sorted.filter((b) => matchesArtisanTab(b, activeTab)),
+    () => activeTab ? sorted.filter((b) => matchesArtisanTab(b, activeTab)) : [],
     [sorted, activeTab],
   )
 
@@ -5260,15 +5263,16 @@ function ArtisansView({
         </span>
       </button>
 
-      {/* Liste verticale d'onglets catégories — patron unifié SubTabList
-          (même style que MairieView) : tuile icône colorée + libellé uppercase
-          + chevron droite. Remplace l'ancienne barre horizontale scrollable. */}
-      <SubTabList
-        tabs={ARTISAN_TABS}
-        activeId={activeTab}
-        onSelect={setActiveTab}
-        ariaLabel="Catégories d'établissements"
-      />
+      {/* === Cartes catégories (style page d'accueil) === */}
+      {/* null = liste des cartes catégories. non-null = contenu catégorie + retour. */}
+      {!activeTab ? (
+        <ServiceCardList
+          cards={ARTISAN_TABS}
+          onSelect={(id) => setActiveTab(id as ArtisanTabId)}
+        />
+      ) : (
+        <div className="space-y-3">
+          <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveTab(null)} />
 
       {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
       <button
@@ -5364,6 +5368,8 @@ function ArtisansView({
             onOpenMenu={(biz) => setSelectedRestaurant(biz)}
           />
         ))
+      )}
+        </div>
       )}
     </div>
   )
@@ -6653,6 +6659,103 @@ function SubTabList<T extends string>({
         )
       })}
     </div>
+  )
+}
+
+// ============================================================
+// ServiceCardList — cartes pleine largeur style page d'accueil
+// ------------------------------------------------------------
+// Rend une liste de cartes colorées IDENTIQUES au design des modules de
+// la page d'accueil du QR code : fond coloré + tuile icône blanche avec
+// emoji + titre uppercase + sous-titre + label + cercle flèche blanc.
+// Utilisé par MairieView, ArtisansView, QuartierAdsView, SanteView,
+// SchoolsView pour un pattern de navigation cohérent :
+//   carte → clic → page d'infos (avec bouton retour)
+// ============================================================
+
+type ServiceCard = {
+  id: string
+  label: string
+  emoji: string
+  desc: string
+  sub: string
+  bg: string
+  text: string
+}
+
+function ServiceCardList({
+  cards,
+  onSelect,
+}: {
+  cards: ReadonlyArray<ServiceCard>
+  onSelect: (id: string) => void
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      {cards.map((card) => {
+        const isInverted = card.text === '#FFFFFF'
+        return (
+          <button
+            key={card.id}
+            onClick={() => onSelect(card.id)}
+            className="group relative flex items-center gap-4 rounded-2xl p-4 shadow-lg transition-all hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98]"
+            style={{ background: card.bg, borderRadius: '16px', color: card.text }}
+          >
+            {/* Tuile icône blanche (gauche) */}
+            <div
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
+              style={{ background: '#FFFFFF', borderRadius: '12px' }}
+            >
+              {card.emoji}
+            </div>
+            {/* Texte central */}
+            <div className="min-w-0 flex-1 text-left">
+              <h2
+                className="text-base font-bold uppercase leading-tight tracking-wide"
+                style={{ color: card.text, fontFamily: 'Arial, Helvetica, sans-serif' }}
+              >
+                {card.label}
+              </h2>
+              <p
+                className="mt-0.5 text-xs leading-snug"
+                style={{ color: isInverted ? 'rgba(255,255,255,0.7)' : 'rgba(26,26,26,0.6)' }}
+              >
+                {card.desc}
+              </p>
+              <p
+                className="mt-1 text-[10px] font-bold uppercase tracking-wider"
+                style={{ color: isInverted ? 'rgba(255,255,255,0.5)' : '#0026A3' }}
+              >
+                {card.sub}
+              </p>
+            </div>
+            {/* Cercle flèche blanche (droite) */}
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-1"
+              style={{ background: '#FFFFFF' }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </div>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Bouton "Retour aux ..." réutilisable pour la navigation carte → page d'infos
+function ServiceBackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0026A3] shadow-sm transition hover:shadow-md"
+    >
+      <ArrowLeft className="size-4" />
+      {label}
+    </button>
   )
 }
 
@@ -8555,11 +8658,14 @@ const SANTE_TABS: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
 }> = [
-  { id: 'pharmacie',    label: 'Pharmacie de garde', icon: Pill,        bg: AMINATA_TOKENS.vert,      text: '#FFFFFF' },
-  { id: 'medecins',     label: 'Médecins',           icon: Stethoscope, bg: AMINATA_TOKENS.violet,   text: '#FFFFFF' },
-  { id: 'cliniques',    label: 'Cliniques',          icon: Building2,   bg: AMINATA_TOKENS.bleu,     text: '#FFFFFF' },
-  { id: 'centre-sante', label: 'Centre de santé',    icon: HeartPulse,  bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF' },
+  { id: 'pharmacie',    label: 'Pharmacie de garde', icon: Pill,        bg: AMINATA_TOKENS.vert,      text: '#FFFFFF', emoji: '💊',     desc: 'Pharmacies ouvertes maintenant',          sub: 'URGENCES & GARDE' },
+  { id: 'medecins',     label: 'Médecins',           icon: Stethoscope, bg: AMINATA_TOKENS.violet,   text: '#FFFFFF', emoji: '👨‍⚕️',  desc: 'Médecins généralistes et spécialistes',   sub: 'CONSULTATIONS' },
+  { id: 'cliniques',    label: 'Cliniques',          icon: Building2,   bg: AMINATA_TOKENS.bleu,     text: '#FFFFFF', emoji: '🏥',     desc: 'Cliniques et polycliniques',              sub: 'SOINS SPÉCIALISÉS' },
+  { id: 'centre-sante', label: 'Centre de santé',    icon: HeartPulse,  bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF', emoji: '❤️',    desc: 'Centres de santé de quartier',            sub: 'SOINS PRIMAIRES' },
 ]
 
 function SanteView({ plate }: { plate: CityPlate }) {
@@ -8586,16 +8692,17 @@ function SanteView({ plate }: { plate: CityPlate }) {
     ? `Plaque #${plate.plateNumber} · ${plate.district}`
     : `Plaque #${plate.plateNumber}`
 
-  // --- Sous-onglets Santé (patron SubTabList) ---
-  // Onglet par défaut : « Pharmacie de garde ». On filtre côté client les
-  // données mock existantes selon l'onglet actif :
+  // --- Sous-onglets Santé (cartes pleine largeur style page d'accueil) ---
+  // null = liste des cartes catégories (style page d'accueil).
+  // non-null = page d'infos de la catégorie sélectionnée + bouton retour.
+  // On filtre côté client les données mock existantes selon l'onglet actif :
   //   • pharmacie    → PHARMACIE_GARDE_SANTE + PHARMACIES_VILLE
   //   • medecins     → MEDECINS
   //   • cliniques    → CENTRES_SANTE filtré (nom contient « Clinique » /
   //                    « Polyclinique »)
   //   • centre-sante → CENTRES_SANTE filtré (le reste — centres médicaux
   //                    et centres de santé non cliniques)
-  const [activeSanteTab, setActiveSanteTab] = useState<SanteTabId>('pharmacie')
+  const [activeSanteTab, setActiveSanteTab] = useState<SanteTabId | null>(null)
 
   // Sépare CENTRES_SANTE en cliniques vs centres de santé, une seule fois
   // (données mock statiques — useMemo pour éviter le recalcul à chaque render).
@@ -8633,13 +8740,16 @@ function SanteView({ plate }: { plate: CityPlate }) {
         text="Pharmacie de garde 24h/24, centres de santé & cliniques, et médecins de la ville. Appelez ou lancez le guidage Google Maps en un geste."
       />
 
-      {/* === Sous-onglets Santé — liste verticale (patron SubTabList) === */}
-      <SubTabList
-        tabs={SANTE_TABS}
-        activeId={activeSanteTab}
-        onSelect={setActiveSanteTab}
-        ariaLabel="Catégories de santé"
-      />
+      {/* === Sous-onglets Santé — cartes pleine largeur (style page d'accueil) ===
+          null = liste des cartes catégories. non-null = page d'infos + retour. */}
+      {!activeSanteTab ? (
+        <ServiceCardList
+          cards={SANTE_TABS}
+          onSelect={(id) => setActiveSanteTab(id as SanteTabId)}
+        />
+      ) : (
+        <div className="space-y-3">
+          <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveSanteTab(null)} />
 
       {/* === Onglet « Pharmacie de garde » : Section 1 + Section 2 === */}
       {activeSanteTab === 'pharmacie' && (
@@ -8978,6 +9088,8 @@ function SanteView({ plate }: { plate: CityPlate }) {
       </section>
       </>
       )}
+        </div>
+      )}
     </div>
   )
 }
@@ -9015,10 +9127,13 @@ const QUARTIER_AD_TYPES: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
 }> = [
-  { id: 'vente',   label: 'Vente',    color: AMINATA_TOKENS.orange,    icon: Tag,       bg: AMINATA_TOKENS.orange,    text: '#FFFFFF' },
-  { id: 'service', label: 'Services', color: AMINATA_TOKENS.bleuClair, icon: Briefcase, bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF' },
-  { id: 'don',     label: 'Don',      color: AMINATA_TOKENS.vertClair, icon: Gift,      bg: AMINATA_TOKENS.vertClair, text: '#FFFFFF' },
+  { id: 'vente',   label: 'Vente',    color: AMINATA_TOKENS.orange,    icon: Tag,       bg: AMINATA_TOKENS.orange,    text: '#FFFFFF', emoji: '🏷️', desc: 'Produits à vendre',           sub: 'VENTES PARTICULIERS' },
+  { id: 'service', label: 'Services', color: AMINATA_TOKENS.bleuClair, icon: Briefcase, bg: AMINATA_TOKENS.bleuClair, text: '#FFFFFF', emoji: '🛠️', desc: 'Services entre particuliers', sub: 'SERVICES LOCAUX' },
+  { id: 'don',     label: 'Don',      color: AMINATA_TOKENS.vertClair, icon: Gift,      bg: AMINATA_TOKENS.vertClair, text: '#FFFFFF', emoji: '🎁', desc: 'Dons et gratuit',             sub: 'SOLIDARITÉ' },
 ]
 
 /** Bordure gauche dégradée selon le type d'annonce (orange→rouge / vert / bleu). */
@@ -9057,9 +9172,10 @@ function QuartierAdsView({
   const [ads, setAds] = useState<QuartierAd[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  // Onglet par défaut : « Vente » (plus de mode « TOUS » — chaque sous-onglet
-  // filtre directement par type côté API).
-  const [selectedType, setSelectedType] = useState<string>('vente')
+  // Onglet par défaut : null = liste des cartes catégories (style page
+  // d'accueil). Non-null = page d'infos du type sélectionné + bouton retour.
+  // Chaque sous-onglet filtre directement par type côté API.
+  const [selectedType, setSelectedType] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
 
   const fetchAds = useCallback(async () => {
@@ -9067,7 +9183,7 @@ function QuartierAdsView({
     setError(null)
     try {
       const params = new URLSearchParams()
-      if (selectedType !== 'all') params.set('type', selectedType)
+      if (selectedType) params.set('type', selectedType)
       if (plate.district) params.set('district', plate.district)
       const res = await fetch(`/api/city/quartier-ads?${params.toString()}`, {
         cache: 'no-store',
@@ -9146,16 +9262,18 @@ function QuartierAdsView({
         onClick={() => setShowForm(true)}
       />
 
-      {/* === Sous-onglets « Annonces du quartier » — liste verticale
-          (patron SubTabList) : Vente / Services / Don. Remplace l'ancien
-          filtre chips horizontal scrollable. Le selectedType pilote
-          directement le paramètre `type` de l'API. */}
-      <SubTabList
-        tabs={QUARTIER_AD_TYPES}
-        activeId={selectedType}
-        onSelect={setSelectedType}
-        ariaLabel="Types d'annonces du quartier"
-      />
+      {/* === Sous-onglets « Annonces du quartier » — cartes pleine largeur
+          (style page d'accueil) : Vente / Services / Don.
+          null = liste des cartes catégories. non-null = page d'infos + retour.
+          Le selectedType pilote directement le paramètre `type` de l'API. */}
+      {!selectedType ? (
+        <ServiceCardList
+          cards={QUARTIER_AD_TYPES}
+          onSelect={(id) => setSelectedType(id)}
+        />
+      ) : (
+        <div className="space-y-3">
+          <ServiceBackButton label="Retour aux catégories" onClick={() => setSelectedType(null)} />
 
       {/* Liste */}
       {loading ? (
@@ -9218,6 +9336,8 @@ function QuartierAdsView({
             <QuartierAdCard key={ad.id} ad={ad} index={idx} />
           ))}
         </>
+      )}
+        </div>
       )}
     </div>
   )
@@ -9793,10 +9913,13 @@ const SCHOOL_SUBTABS: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
 }> = [
-  { id: 'prive',    label: 'Écoles privées',              icon: GraduationCap, bg: AMINATA_TOKENS.violet,    text: '#FFFFFF' },
-  { id: 'maternel', label: 'Maternel & Garde d\'enfant',  icon: Baby,          bg: AMINATA_TOKENS.orange,    text: '#FFFFFF' },
-  { id: 'primaire', label: 'École primaire',              icon: Building2,     bg: AMINATA_TOKENS.vert,      text: '#FFFFFF' },
+  { id: 'prive',    label: 'Écoles privées',              icon: GraduationCap, bg: AMINATA_TOKENS.violet,    text: '#FFFFFF', emoji: '🎓', desc: 'Écoles privées, lycées, instituts',       sub: 'ENSEIGNEMENT PRIVÉ' },
+  { id: 'maternel', label: 'Maternel & Garde d\'enfant',  icon: Baby,          bg: AMINATA_TOKENS.orange,    text: '#FFFFFF', emoji: '🧒', desc: 'Crèches, maternelles, garde',             sub: 'PETITE ENFANCE' },
+  { id: 'primaire', label: 'École primaire',              icon: Building2,     bg: AMINATA_TOKENS.vert,      text: '#FFFFFF', emoji: '🏫', desc: 'Écoles primaires et collèges',            sub: 'ENSEIGNEMENT DE BASE' },
 ]
 
 /** Renvoie true si l'école `s` appartient au sous-onglet `sub`. */
@@ -9817,12 +9940,12 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
   const [schools, setSchools] = useState<School[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  // Sous-onglets Écoles (patron SubTabList) — 3 onglets : Écoles privées /
-  // Maternel & Garde d'enfant / École primaire. L'onglet par défaut est
-  // « Écoles privées ». Le filtrage par sous-onglet se fait côté client
-  // (matchesSchoolSubTab) sur la liste complète des écoles fetchée depuis
-  // l'API. L'API n'est plus filtrée par type — on récupère tout.
-  const [activeSchoolTab, setActiveSchoolTab] = useState<SchoolSubTabId>('prive')
+  // Sous-onglets Écoles (cartes pleine largeur style page d'accueil) —
+  // 3 onglets : Écoles privées / Maternel & Garde d'enfant / École primaire.
+  // null = liste des cartes catégories. non-null = page d'infos + retour.
+  // Le filtrage par sous-onglet se fait côté client (matchesSchoolSubTab)
+  // sur la liste complète des écoles fetchée depuis l'API.
+  const [activeSchoolTab, setActiveSchoolTab] = useState<SchoolSubTabId | null>(null)
   const [showForm, setShowForm] = useState(false)
   // Filtre "Ouvert maintenant" — jaune #FFD700 quand actif, badge count.
   const [showOpenOnly, setShowOpenOnly] = useState(false)
@@ -9882,8 +10005,11 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
 
   // Filtrage par sous-onglet actif (premier niveau) — appliqué côté client
   // sur la liste complète des écoles. Puis filtre "Ouvert maintenant"
-  // (second niveau) si activé.
-  const subTabFiltered = schools.filter((s) => matchesSchoolSubTab(s, activeSchoolTab))
+  // (second niveau) si activé. Quand activeSchoolTab est null (liste des
+  // cartes catégories affichée), on renvoie [] — la liste n'est pas rendue.
+  const subTabFiltered = activeSchoolTab
+    ? schools.filter((s) => matchesSchoolSubTab(s, activeSchoolTab))
+    : []
   // Nombre d'écoles actuellement OUVERTES dans le sous-onglet actif (badge).
   const openCount = subTabFiltered.filter((s) => isOpenNow(s.hours)).length
   // Liste filtrée si "Ouvert maintenant" est actif.
@@ -9922,17 +10048,18 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
         onClick={() => setShowForm(true)}
       />
 
-      {/* === Sous-onglets Écoles — liste verticale (patron SubTabList) :
+      {/* === Sous-onglets Écoles — cartes pleine largeur (style page d'accueil) :
           Écoles privées / Maternel & Garde d'enfant / École primaire.
-          Remplace l'ancien filtre chips horizontal scrollable. Le
-          filtrage par type se fait côté client (matchesSchoolSubTab) sur
-          la liste complète des écoles. */}
-      <SubTabList
-        tabs={SCHOOL_SUBTABS}
-        activeId={activeSchoolTab}
-        onSelect={setActiveSchoolTab}
-        ariaLabel="Types d'établissements scolaires"
-      />
+          null = liste des cartes catégories. non-null = page d'infos + retour.
+          Le filtrage par type se fait côté client (matchesSchoolSubTab). */}
+      {!activeSchoolTab ? (
+        <ServiceCardList
+          cards={SCHOOL_SUBTABS}
+          onSelect={(id) => setActiveSchoolTab(id as SchoolSubTabId)}
+        />
+      ) : (
+        <div className="space-y-3">
+          <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveSchoolTab(null)} />
 
       {/* Toggle "Ouvert maintenant" — jaune #FFD700 quand actif, badge count */}
       <button
@@ -10043,6 +10170,8 @@ function SchoolsView({ plate }: { plate: CityPlate }) {
             <SchoolCard key={s.id} school={s} plate={plate} index={idx} />
           ))}
         </>
+      )}
+        </div>
       )}
     </div>
   )
