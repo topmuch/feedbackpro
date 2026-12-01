@@ -14,11 +14,11 @@ WORKDIR /app
 # Avec RUN curl + ARG CACHEBUST référencé dans la commande, le cache key
 # change à chaque valeur de CACHEBUST → re-téléchargement forcé du
 # tarball = toujours le dernier commit de main.
-ARG CACHEBUST=76
+ARG CACHEBUST=77
 RUN echo "cachebust=$CACHEBUST" && \
     curl -fsSL "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
     tar -xzf /tmp/code.tar.gz -C /app --strip-components=1 && rm /tmp/code.tar.gz && \
-    echo "build-v76-card-pattern-all-modules" && git log --oneline -1 2>/dev/null || echo "no git log"
+    echo "build-v77-dieuppeul-demo-data" && git log --oneline -1 2>/dev/null || echo "no git log"
 
 RUN bun install
 RUN npx prisma generate
@@ -37,4 +37,4 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATABASE_URL=file:/app/data/feedbackpro.db
 
-CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && npx prisma db push --skip-generate 2>/dev/null || true && node scripts/create-admin.cjs && node scripts/seed-city-demo.cjs && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
+CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && npx prisma db push --skip-generate 2>/dev/null || true && node scripts/create-admin.cjs && node scripts/seed-city-demo.cjs && node scripts/seed-dieuppeul-demo.cjs && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
