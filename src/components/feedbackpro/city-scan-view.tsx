@@ -6590,15 +6590,17 @@ const MAIRIE_TABS: ReadonlyArray<{
   id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier'
   label: string
   icon: React.ComponentType<{ className?: string }>
+  bg: string
+  text: string
 }> = [
-  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone },
-  { id: 'etat-civil',    label: 'État civil',                    icon: FileText },
-  { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark },
-  { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp },
-  { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2 },
-  { id: 'secretariat',   label: 'Secrétariat de la mairie',      icon: Phone },
-  { id: 'rdv',           label: 'Rendez-vous avec le maire',     icon: Calendar },
-  { id: 'chef-quartier', label: 'Contacter le chef de quartier', icon: UserCheck },
+  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF' },
+  { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A' },
+  { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF' },
+  { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp,      bg: '#7C3AED', text: '#FFFFFF' },
+  { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2,  bg: '#DC2626', text: '#FFFFFF' },
+  { id: 'secretariat',   label: 'Secrétariat',                   icon: Phone,      bg: '#1A1A1A', text: '#FFFFFF' },
+  { id: 'rdv',           label: 'Rendez-vous Maire',             icon: Calendar,   bg: '#FFD700', text: '#1A1A1A' },
+  { id: 'chef-quartier', label: 'Chef de quartier',              icon: UserCheck,  bg: '#0EA5E9', text: '#FFFFFF' },
 ]
 
 // Configuration du badge de priorité des annonces municipales (réutilisé
@@ -6880,11 +6882,11 @@ function MairieView({
         </div>
       </section>
 
-      {/* === Barre d'onglets — Mairie dynamique === */}
-      {/* 8 onglets horizontaux scrollables. Onglet actif : fond bleu
-          signalétique #0026A3 + texte blanc. Onglets inactifs : fond blanc,
-          texte bleu + bordure inférieure. */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2" role="tablist" aria-label="Services de la mairie">
+      {/* === Grille de cartes services — Mairie dynamique === */}
+      {/* 8 cartes colorées en grille 2 colonnes (multi-col), style signalétique
+          comme les catégories de la page d'accueil. Carte active : anneau blanc
+          + scale. Chaque carte a sa propre couleur de fond. */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="tablist" aria-label="Services de la mairie">
         {MAIRIE_TABS.map((tab) => {
           const active = activeMairieTab === tab.id
           const Icon = tab.icon
@@ -6896,14 +6898,35 @@ function MairieView({
               aria-selected={active}
               onClick={() => setActiveMairieTab(tab.id)}
               className={cn(
-                'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold uppercase tracking-wide transition',
-                active
-                  ? 'bg-[#0026A3] text-white shadow'
-                  : 'border-b-2 border-[#0026A3]/30 bg-white text-[#0026A3] hover:border-[#0026A3]',
+                'group relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.97]',
+                active && 'ring-4 ring-white ring-offset-2 ring-offset-[#0026A3] scale-[1.02]',
               )}
+              style={{
+                background: tab.bg,
+                color: tab.text,
+                borderRadius: '16px',
+              }}
             >
-              <Icon className="size-3.5" />
-              {tab.label}
+              <div
+                className="flex h-10 w-10 items-center justify-center rounded-xl"
+                style={{ background: tab.text === '#FFFFFF' ? 'rgba(255,255,255,0.18)' : 'rgba(26,26,26,0.10)' }}
+              >
+                <Icon className="size-5" />
+              </div>
+              <span
+                className="text-xs font-bold uppercase leading-tight tracking-wide"
+                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+              >
+                {tab.label}
+              </span>
+              {active && (
+                <span
+                  className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full"
+                  style={{ background: tab.text === '#FFFFFF' ? '#FFFFFF' : '#1A1A1A' }}
+                >
+                  <span style={{ color: tab.bg }} className="text-[10px] font-black">✓</span>
+                </span>
+              )}
             </button>
           )
         })}
