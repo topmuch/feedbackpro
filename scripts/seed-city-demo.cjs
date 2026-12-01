@@ -72,14 +72,32 @@ async function main() {
 
   const mairieId = mairieUser.id
 
-  // 2. Plaque Plateau (idempotent par qrToken)
+  // 2. Plaque Plateau (idempotent — trouve par qrToken OU plateNumber, et
+  //    synchronise le qrToken/status si la plaque existe sous un autre token)
   const plateauToken = 'plateau-plateau-0001'
   let plate = await db.cityPlate.findUnique({ where: { qrToken: plateauToken } })
   if (!plate) {
     // Essayer par plateNumber si le qrToken a changé
     plate = await db.cityPlate.findFirst({ where: { plateNumber: '#0001' } })
   }
-  if (!plate) {
+  if (plate) {
+    // La plaque existe — s'assurer que le qrToken + status + mairieId sont corrects
+    if (plate.qrToken !== plateauToken || plate.status !== 'active' || !plate.mairieId) {
+      plate = await db.cityPlate.update({
+        where: { id: plate.id },
+        data: {
+          qrToken: plateauToken,
+          status: 'active',
+          mairieId: plate.mairieId || mairieId,
+          district: plate.district || 'Plateau',
+          label: plate.label || "Place de l'Indépendance",
+        },
+      })
+      console.log('✓ Plaque Plateau synchronisée:', plate.plateNumber, plate.qrToken)
+    } else {
+      console.log('✓ Plaque Plateau existe déjà:', plate.plateNumber)
+    }
+  } else {
     plate = await db.cityPlate.create({
       data: {
         plateNumber: '#0001',
@@ -95,8 +113,6 @@ async function main() {
       },
     })
     console.log('✓ Plaque Plateau créée:', plate.plateNumber, plate.qrToken)
-  } else {
-    console.log('✓ Plaque Plateau existe déjà:', plate.plateNumber)
   }
 
   // 3. Commerces/restaurants/artisans/coiffure de démo (idempotent par name+phone)
