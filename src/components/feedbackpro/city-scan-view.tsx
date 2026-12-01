@@ -6664,15 +6664,18 @@ const MAIRIE_TABS: ReadonlyArray<{
   icon: React.ComponentType<{ className?: string }>
   bg: string
   text: string
+  emoji: string
+  desc: string
+  sub: string
 }> = [
-  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF' },
-  { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A' },
-  { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF' },
-  { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp,      bg: '#7C3AED', text: '#FFFFFF' },
-  { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2,  bg: '#DC2626', text: '#FFFFFF' },
-  { id: 'secretariat',   label: 'Secrétariat',                   icon: Phone,      bg: '#1A1A1A', text: '#FFFFFF' },
-  { id: 'rdv',           label: 'Rendez-vous Maire',             icon: Calendar,   bg: '#FFD700', text: '#1A1A1A' },
-  { id: 'chef-quartier', label: 'Chef de quartier',              icon: UserCheck,  bg: '#0EA5E9', text: '#FFFFFF' },
+  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF', emoji: '📢', desc: 'Messages officiels de la mairie', sub: 'INFO MUNICIPALE' },
+  { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A', emoji: '📄', desc: 'Naissances, mariages, décès, extraits', sub: 'ACTES & EXTRAITS' },
+  { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF', emoji: '🏦', desc: 'Taxe habitation, foncier, patentes', sub: 'PAIEMENTS' },
+  { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp,      bg: '#7C3AED', text: '#FFFFFF', emoji: '✍️', desc: 'Authentification de documents', sub: 'SIGNATURES OFFICIELLES' },
+  { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2,  bg: '#DC2626', text: '#FFFFFF', emoji: '🏗️', desc: 'Permis construire, certificats', sub: 'PLANS & PERMIS' },
+  { id: 'secretariat',   label: 'Secrétariat',                   icon: Phone,      bg: '#1A1A1A', text: '#FFFFFF', emoji: '📞', desc: 'Courrier, réclamations, renseignements', sub: 'CONTACT GÉNÉRAL' },
+  { id: 'rdv',           label: 'Rendez-vous Maire',             icon: Calendar,   bg: '#FFD700', text: '#1A1A1A', emoji: '📅', desc: 'Demander un rendez-vous', sub: 'PRISE DE RDV' },
+  { id: 'chef-quartier', label: 'Chef de quartier',              icon: UserCheck,  bg: '#0EA5E9', text: '#FFFFFF', emoji: '👤', desc: 'Contacter votre chef de quartier', sub: 'REPRÉSENTANT LOCAL' },
 ]
 
 // Configuration du badge de priorité des annonces municipales (réutilisé
@@ -6717,12 +6720,12 @@ function MairieView({
   // Référence renvoyée par l'API après création du RDV (ex: "RDV-1544DFF").
   const [rdvReference, setRdvReference] = useState<string | null>(null)
 
-  // --- Onglets de la Mairie dynamique ---
-  // Barre horizontale scrollable (8 onglets). L'onglet par défaut est
-  // « Annonces municipales ». Chaque onglet affiche son contenu sous la barre.
+  // --- Navigation Mairie dynamique ---
+  // null = liste des services (cartes style page d'accueil).
+  // Non-null = page d'infos du service sélectionné (avec bouton retour).
   const [activeMairieTab, setActiveMairieTab] = useState<
-    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier'
-  >('annonces')
+    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | null
+  >(null)
 
   // --- Onglet « Annonces municipales » : fetch paresseux ---
   // On ne déclenche l'appel que lorsque l'onglet devient actif, et on ne
@@ -6954,18 +6957,79 @@ function MairieView({
         </div>
       </section>
 
-      {/* === Liste verticale d'onglets — Mairie dynamique === */}
-      {/* Patron unifié SubTabList : chaque service est une ligne horizontale
-          pleine largeur (tuile icône 40×40 colorée + libellé uppercase +
-          chevron droite). Onglet actif : bordure gauche bleue 4px #0026A3 +
-          teinte #0026A310. Remplace l'ancienne grille 2 colonnes de cartes
-          colorées (multi-col) — même tableau MAIRIE_TABS conservé. */}
-      <SubTabList
-        tabs={MAIRIE_TABS}
-        activeId={activeMairieTab}
-        onSelect={setActiveMairieTab}
-        ariaLabel="Services de la mairie"
-      />
+      {/* === Liste des services — cartes pleine largeur style page d'accueil === */}
+      {/* Chaque service est une carte colorée (fond propre + tuile icône blanche
+          + titre uppercase + sous-titre + flèche), identique au design des
+          modules de la page d'accueil du QR code. Cliquer ouvre la page d'infos
+          dédiée (avec bouton retour). */}
+      {!activeMairieTab && (
+        <div className="flex flex-col gap-3">
+          {MAIRIE_TABS.map((tab) => {
+            const isInverted = tab.text === '#FFFFFF'
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveMairieTab(tab.id)}
+                className="group relative flex items-center gap-4 rounded-2xl p-4 shadow-lg transition-all hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98]"
+                style={{ background: tab.bg, borderRadius: '16px', color: tab.text }}
+              >
+                {/* Tuile icône blanche (gauche) */}
+                <div
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
+                  style={{ background: '#FFFFFF', borderRadius: '12px' }}
+                >
+                  {tab.emoji}
+                </div>
+
+                {/* Texte central */}
+                <div className="min-w-0 flex-1 text-left">
+                  <h2
+                    className="text-base font-bold uppercase leading-tight tracking-wide"
+                    style={{ color: tab.text, fontFamily: 'Arial, Helvetica, sans-serif' }}
+                  >
+                    {tab.label}
+                  </h2>
+                  <p
+                    className="mt-0.5 text-xs leading-snug"
+                    style={{ color: isInverted ? 'rgba(255,255,255,0.7)' : 'rgba(26,26,26,0.6)' }}
+                  >
+                    {tab.desc}
+                  </p>
+                  <p
+                    className="mt-1 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ color: isInverted ? 'rgba(255,255,255,0.5)' : '#0026A3' }}
+                  >
+                    {tab.sub}
+                  </p>
+                </div>
+
+                {/* Cercle flèche blanche (droite) */}
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-1"
+                  style={{ background: '#FFFFFF' }}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                    <polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* === Page d'infos du service sélectionné === */}
+      {activeMairieTab && (
+        <div className="space-y-4">
+          {/* Bouton retour vers la liste des services */}
+          <button
+            onClick={() => setActiveMairieTab(null)}
+            className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0026A3] shadow-sm transition hover:shadow-md"
+          >
+            <ArrowLeft className="size-4" />
+            Retour aux services
+          </button>
 
       {/* === Onglet 1 : Annonces municipales === */}
       {activeMairieTab === 'annonces' && (
@@ -7342,6 +7406,8 @@ function MairieView({
             </div>
           )}
         </section>
+      )}
+        </div>
       )}
     </div>
   )
