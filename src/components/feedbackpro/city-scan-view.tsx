@@ -91,6 +91,12 @@ import {
   ChevronDown,
   ExternalLink,
   Globe,
+  FileText,
+  Landmark,
+  Stamp,
+  UserCheck,
+  Megaphone,
+  Mail,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -5091,6 +5097,39 @@ function TrackLine({ active }: { active: boolean }) {
 }
 
 // ============================================================
+// Onglets catégories ArtisansView — 4 onglets (Restaurants, Commerces,
+// Artisans, Salon de coiffure). Filtrage côté client de la liste
+// `businesses` (déjà triée sponsorisés-first puis distance). Couleurs
+// signalétiques bleu #0026A3 pour cohérence avec la MairieView.
+// ============================================================
+
+type ArtisanTabId = 'restaurant' | 'commerce' | 'artisan' | 'coiffure'
+
+const ARTISAN_TABS: ReadonlyArray<{ id: ArtisanTabId; label: string }> = [
+  { id: 'restaurant', label: 'Restaurants' },
+  { id: 'commerce',   label: 'Commerces' },
+  { id: 'artisan',    label: 'Artisans' },
+  { id: 'coiffure',   label: 'Salon de coiffure' },
+]
+
+/** Renvoie true si le commerce `b` appartient à l'onglet catégorie `tab`. */
+function matchesArtisanTab(b: CityBusiness, tab: ArtisanTabId): boolean {
+  const cat = (b.category ?? '').toLowerCase()
+  switch (tab) {
+    case 'restaurant':
+      return cat === 'restaurant'
+    case 'commerce':
+      return cat === 'commerce' || cat === 'telephonie'
+    case 'artisan':
+      return cat === 'artisan'
+    case 'coiffure':
+      return cat === 'coiffure'
+    default:
+      return true
+  }
+}
+
+// ============================================================
 // 4. ArtisansView (vert) — annuaire étendu des commerces du quartier
 //    Catégories, WhatsApp, cartes détaillées, premium (menu/tarifs),
 //    sponsorisé, vérifié. Tri : sponsorisés en premier puis distance.
@@ -5121,6 +5160,11 @@ function ArtisansView({
   // Filtre "Ouvert maintenant" — jaune #FFD700 quand actif, affiche le
   // nombre de commerces actuellement ouverts selon isOpenNow(hours).
   const [showOpenOnly, setShowOpenOnly] = useState(false)
+  // Onglets catégories — 4 onglets (Restaurants, Commerces, Artisans,
+  // Salon de coiffure). Le filtrage se fait côté client sur la liste
+  // `businesses` (déjà triée sponsorisés-first puis distance). L'onglet
+  // par défaut est « Restaurants ».
+  const [activeTab, setActiveTab] = useState<ArtisanTabId>('restaurant')
 
   // Tri : sponsorisés en premier, puis par distance croissante.
   const sorted = useMemo(() => {
@@ -5133,15 +5177,22 @@ function ArtisansView({
     })
   }, [businesses])
 
-  // Nombre de commerces actuellement OUVERTS (pour le badge du toggle).
-  const openCount = useMemo(
-    () => sorted.filter((b) => isOpenNow(b.hours)).length,
-    [sorted],
+  // Filtrage par l'onglet catégorie actif (premier niveau).
+  const tabFiltered = useMemo(
+    () => sorted.filter((b) => matchesArtisanTab(b, activeTab)),
+    [sorted, activeTab],
   )
-  // Liste filtrée si "Ouvert maintenant" est actif.
+
+  // Nombre de commerces actuellement OUVERTS dans l'onglet actif (badge).
+  const openCount = useMemo(
+    () => tabFiltered.filter((b) => isOpenNow(b.hours)).length,
+    [tabFiltered],
+  )
+  // Liste filtrée si "Ouvert maintenant" est actif (second niveau,
+  // appliqué dans l'onglet actif).
   const visibleBusinesses = useMemo(
-    () => (showOpenOnly ? sorted.filter((b) => isOpenNow(b.hours)) : sorted),
-    [sorted, showOpenOnly],
+    () => (showOpenOnly ? tabFiltered.filter((b) => isOpenNow(b.hours)) : tabFiltered),
+    [tabFiltered, showOpenOnly],
   )
 
   if (loading) {
@@ -5197,24 +5248,34 @@ function ArtisansView({
         </span>
       </button>
 
-      {/* Filtres catégories — chips horizontaux scrollables */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {BUSINESS_CATEGORIES.map((chip) => {
-          const active = selectedCategory === chip.id
-          const color = chip.color
+      {/* Barre d'onglets catégories — horizontale scrollable, bleu signalétique */}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Catégories d'établissements">
+        {ARTISAN_TABS.map((tab) => {
+          const active = activeTab === tab.id
+          const count = sorted.filter((b) => matchesArtisanTab(b, tab.id)).length
           return (
             <button
-              key={chip.id}
-              onClick={() => onSelectCategory(chip.id)}
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
               className={cn(
-                'shrink-0 rounded-full px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition',
+                'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold uppercase tracking-wide transition',
                 active
-                  ? 'text-white shadow'
-                  : 'bg-white text-[#1A1A1A]/70 ring-1 ring-[#1A1A1A]/10 hover:ring-[#1A1A1A]/25',
+                  ? 'bg-[#0026A3] text-white shadow'
+                  : 'border-b-2 border-[#0026A3]/30 bg-white text-[#0026A3] hover:border-[#0026A3]',
               )}
-              style={active ? { backgroundColor: color } : undefined}
             >
-              {chip.label}
+              {tab.label}
+              <span
+                className={cn(
+                  'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold',
+                  active ? 'bg-white/20 text-white' : 'bg-[#0026A3]/10 text-[#0026A3]',
+                )}
+              >
+                {count}
+              </span>
             </button>
           )
         })}
@@ -5254,11 +5315,11 @@ function ArtisansView({
         )}
       </button>
 
-      {/* Header */}
+      {/* Header — compte dans l'onglet actif */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
-          {visibleBusinesses.length} commerce{visibleBusinesses.length > 1 ? 's' : ''}
-          {showOpenOnly ? ' ouvert(s)' : ' à moins de 500m'}
+          {visibleBusinesses.length} établissement{visibleBusinesses.length > 1 ? 's' : ''}
+          {showOpenOnly ? ' ouvert(s)' : ' dans cette catégorie'}
         </h2>
         <Badge className="bg-[#00A651]/10 text-[#00A651]">
           <Check className="size-3" />
@@ -5269,24 +5330,40 @@ function ArtisansView({
       {visibleBusinesses.length === 0 ? (
         <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
           <Wrench className="mx-auto size-10 text-[#1A1A1A]/30" />
-          <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
-            {showOpenOnly ? 'Aucun commerce ouvert actuellement' : 'Aucun commerce trouvé'}
-          </p>
-          <p className="mt-1 text-xs text-[#1A1A1A]/55">
-            {showOpenOnly
-              ? 'Essayez de désactiver le filtre « Ouvert maintenant » pour voir tous les commerces.'
-              : district
-                ? `Pour le quartier « ${district} ». Essayez une autre catégorie.`
-                : 'Essayez une autre catégorie ou élargissez votre recherche.'}
-          </p>
-          {showOpenOnly && (
-            <Button
-              variant="outline"
-              className="mt-3 rounded-full"
-              onClick={() => setShowOpenOnly(false)}
-            >
-              Voir tous les commerces
-            </Button>
+          {tabFiltered.length === 0 ? (
+            <>
+              <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+                Aucun établissement dans cette catégorie pour le moment.
+              </p>
+              <p className="mt-1 text-xs text-[#1A1A1A]/55">
+                {district
+                  ? `Pour le quartier « ${district} ».`
+                  : 'Inscrivez votre boutique pour apparaître ici.'}
+              </p>
+              <button
+                onClick={() => setShowRegForm(true)}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#00A651] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#008a44]"
+              >
+                <Plus className="size-4" />
+                Inscrire ma boutique
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+                Aucun commerce ouvert actuellement
+              </p>
+              <p className="mt-1 text-xs text-[#1A1A1A]/55">
+                Essayez de désactiver le filtre « Ouvert maintenant » pour voir tous les commerces de cette catégorie.
+              </p>
+              <Button
+                variant="outline"
+                className="mt-3 rounded-full"
+                onClick={() => setShowOpenOnly(false)}
+              >
+                Voir tous les commerces
+              </Button>
+            </>
           )}
         </div>
       ) : (
@@ -6382,6 +6459,162 @@ function BusinessCard({
 }
 
 // ============================================================
+// MairieServiceCard — carte de service municipal réutilisable
+// (État civil, Impôts, Légalisation, Urbanisme, Secrétariat)
+// Utilise les couleurs signalétiques bleu #0026A3 / jaune #FFD700.
+// ============================================================
+
+function MairieServiceCard({
+  icon: Icon,
+  title,
+  description,
+  procedures,
+  requiredDocs,
+  price,
+  hours,
+  contactPhone,
+  contactLabel = 'Contacter le secrétariat',
+  email,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  description: string
+  procedures?: string[]
+  requiredDocs?: string[]
+  price?: string
+  hours?: string
+  contactPhone?: string
+  contactLabel?: string
+  email?: string
+}) {
+  return (
+    <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {/* En-tête : icône bleue + titre + description */}
+      <div className="mb-3 flex items-center gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#0026A3]/10">
+          <Icon className="size-5 text-[#0026A3]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+            {title}
+          </h2>
+          <p className="mt-0.5 text-xs text-[#1A1A1A]/60">{description}</p>
+        </div>
+      </div>
+
+      {/* Démarches proposées */}
+      {procedures && procedures.length > 0 && (
+        <div className="mb-3">
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            Démarches
+          </p>
+          <ul className="space-y-1.5">
+            {procedures.map((p) => (
+              <li
+                key={p}
+                className="flex items-start gap-2 text-sm text-[#1A1A1A]/80"
+              >
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#0026A3]" />
+                <span>{p}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Documents requis */}
+      {requiredDocs && requiredDocs.length > 0 && (
+        <div className="mb-3">
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            Documents requis
+          </p>
+          <ul className="space-y-1.5">
+            {requiredDocs.map((d) => (
+              <li
+                key={d}
+                className="flex items-start gap-2 text-sm text-[#1A1A1A]/80"
+              >
+                <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#E30613]" />
+                <span>{d}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Tarif */}
+      {price && (
+        <div className="mb-3 rounded-xl bg-[#FFD700]/15 px-3 py-2">
+          <p className="text-xs font-bold text-[#1A1A1A]">
+            Tarif : <span className="text-[#1A1A1A]">{price}</span>
+          </p>
+        </div>
+      )}
+
+      {/* Horaires */}
+      {hours && (
+        <p className="mb-3 inline-flex items-center gap-1.5 text-xs text-[#1A1A1A]/60">
+          <Clock className="size-3.5" />
+          {hours}
+        </p>
+      )}
+
+      {/* Boutons d'action */}
+      <div className="flex flex-wrap gap-2">
+        {contactPhone && (
+          <a
+            href={`tel:${contactPhone}`}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0026A3] py-2.5 text-sm font-bold text-white transition hover:bg-[#001d7a]"
+          >
+            <Phone className="size-4" />
+            {contactLabel}
+          </a>
+        )}
+        {email && (
+          <a
+            href={`mailto:${email}`}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#0026A3]/30 py-2.5 text-sm font-bold text-[#0026A3] transition hover:bg-[#0026A3]/5"
+          >
+            <Mail className="size-4" />
+            Email
+          </a>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// Onglets de la Mairie dynamique — barre horizontale scrollable.
+// L'ordre correspond à la spec Task 4 (1 à 8).
+const MAIRIE_TABS: ReadonlyArray<{
+  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier'
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}> = [
+  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone },
+  { id: 'etat-civil',    label: 'État civil',                    icon: FileText },
+  { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark },
+  { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp },
+  { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2 },
+  { id: 'secretariat',   label: 'Secrétariat de la mairie',      icon: Phone },
+  { id: 'rdv',           label: 'Rendez-vous avec le maire',     icon: Calendar },
+  { id: 'chef-quartier', label: 'Contacter le chef de quartier', icon: UserCheck },
+]
+
+// Configuration du badge de priorité des annonces municipales (réutilisé
+// par l'onglet « Annonces municipales » de la MairieView). Miroir du
+// priorityConfig local à AnnoncesView — gardé ici au niveau module pour
+// éviter une duplication dans le rendu de l'onglet.
+const MAIRIE_ANNONCE_PRIORITY: Record<
+  Announcement['priority'],
+  { label: string; bg: string; text: string }
+> = {
+  urgent: { label: 'URGENT', bg: '#E30613', text: '#FFFFFF' },
+  info:   { label: 'INFO',    bg: '#0066CC', text: '#FFFFFF' },
+  normal: { label: 'NORMAL',  bg: '#6B4C9A', text: '#FFFFFF' },
+}
+
+// ============================================================
 // 5. MairieView (violet) — contenu dynamique selon l'heure
 // ============================================================
 
@@ -6400,7 +6633,6 @@ function MairieView({
 }) {
   const { toast } = useToast()
   const greeting = getMairieGreeting(currentHour)
-  const [selectedMotif, setSelectedMotif] = useState<string | null>(null)
 
   // --- Formulaire de rendez-vous avec le Maire ---
   const [rdvName, setRdvName] = useState('')
@@ -6411,18 +6643,152 @@ function MairieView({
   // Référence renvoyée par l'API après création du RDV (ex: "RDV-1544DFF").
   const [rdvReference, setRdvReference] = useState<string | null>(null)
 
-  // Routage automatique : on affiche UNIQUEMENT le chef de quartier
-  // correspondant au district de la plaque scannée. Pas de liste de 20 noms.
-  const chef = (plate.district && CHEFS_QUARTIER[plate.district]) || CHEF_QUARTIER_DEFAUT
-  const zoneLabel = plate.district
-    ? `${plate.district} / Plaque #${plate.plateNumber}`
-    : `Plaque #${plate.plateNumber}`
+  // --- Onglets de la Mairie dynamique ---
+  // Barre horizontale scrollable (8 onglets). L'onglet par défaut est
+  // « Annonces municipales ». Chaque onglet affiche son contenu sous la barre.
+  const [activeMairieTab, setActiveMairieTab] = useState<
+    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier'
+  >('annonces')
 
-  // Construit le message WhatsApp pré-rempli selon le motif choisi.
-  const buildWhatsAppUrl = (motifLabel: string, motifDesc: string) => {
-    const msg = `Bonjour, je vous contacte depuis la zone ${zoneLabel} concernant : ${motifLabel}. ${motifDesc}`
-    return `https://wa.me/${chef.whatsapp}?text=${encodeURIComponent(msg)}`
+  // --- Onglet « Annonces municipales » : fetch paresseux ---
+  // On ne déclenche l'appel que lorsque l'onglet devient actif, et on ne
+  // recharge pas si déjà chargé (cache local). L'API publique retourne
+  // toutes les annonces ; on filtre côté client par statut + district
+  // (même logique que AnnoncesView).
+  const [annonces, setAnnonces] = useState<Announcement[]>([])
+  const [annoncesLoading, setAnnoncesLoading] = useState(false)
+  const [annoncesLoaded, setAnnoncesLoaded] = useState(false)
+  useEffect(() => {
+    if (activeMairieTab !== 'annonces') return
+    if (annoncesLoaded) return
+    let cancelled = false
+    setAnnoncesLoading(true)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/announcements?targetDistrict=${encodeURIComponent(plate.district)}`
+          : '/api/city/announcements'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { announcements?: Announcement[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.announcements)) {
+          setAnnonces(
+            json.data.announcements.filter((a) => {
+              const statusOk = a.status === 'active' || a.status === 'scheduled'
+              const districtOk =
+                a.targetDistrict == null ||
+                a.targetDistrict === '' ||
+                a.targetDistrict === plate.district
+              return statusOk && districtOk
+            }),
+          )
+        } else {
+          setAnnonces([])
+        }
+      } catch {
+        if (!cancelled) setAnnonces([])
+      } finally {
+        if (!cancelled) {
+          setAnnoncesLoading(false)
+          setAnnoncesLoaded(true)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [activeMairieTab, annoncesLoaded, plate.district])
+
+  // --- Onglet « Contacter le chef de quartier » : fetch public ---
+  // Route publique : GET /api/city/chefs-quartier/:commune (commune = slug
+  // du district, ex: "Plateau" → "plateau"). Si la route échoue ou renvoie
+  // data=null (aucun chef configuré), on affiche le message de fallback.
+  type ChefQuartierApi = {
+    chefName: string
+    phone: string
+    whatsapp?: string | null
+    hours?: string | null
+    address?: string | null
   }
+  const [chefApi, setChefApi] = useState<ChefQuartierApi | null>(null)
+  const [chefLoading, setChefLoading] = useState(false)
+  const [chefLoaded, setChefLoaded] = useState(false)
+  useEffect(() => {
+    if (activeMairieTab !== 'chef-quartier') return
+    if (chefLoaded) return
+    // Sans district, on ne peut pas déterminer le chef → fallback.
+    if (!plate.district) {
+      setChefApi(null)
+      setChefLoaded(true)
+      return
+    }
+    // On capture le district dans une const locale pour que TypeScript
+    // conserve le raffinement (non-null) à l'intérieur de la closure async.
+    const districtSlug = plate.district
+    let cancelled = false
+    setChefLoading(true)
+    ;(async () => {
+      try {
+        const slug = districtSlug
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, '-')
+        const res = await fetch(
+          `/api/city/chefs-quartier/${encodeURIComponent(slug)}`,
+          { cache: 'no-store' },
+        )
+        const json = (await res.json().catch(() => null)) as
+          | {
+              ok: true
+              data:
+                | {
+                    chefName?: string
+                    phone?: string
+                    whatsapp?: string | null
+                    hours?: string | null
+                    address?: string | null
+                  }
+                | null
+            }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && json.data && json.data.chefName) {
+          setChefApi({
+            chefName: json.data.chefName,
+            phone: json.data.phone ?? '',
+            whatsapp: json.data.whatsapp ?? null,
+            hours: json.data.hours ?? null,
+            address: json.data.address ?? null,
+          })
+        } else {
+          setChefApi(null)
+        }
+      } catch {
+        if (!cancelled) setChefApi(null)
+      } finally {
+        if (!cancelled) {
+          setChefLoading(false)
+          setChefLoaded(true)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [activeMairieTab, chefLoaded, plate.district])
+
+  // Résout un numéro de téléphone municipal à partir du libellé du service
+  // (configuration mairie prioritaire, sinon valeur codée MAIRIE_SERVICES,
+  // sinon standard principal). Utilisé par les cartes de service.
+  const mairiePhone = (label: string): string =>
+    qrConfig?.mairieServices?.find((s) => s.label.toLowerCase().includes(label))?.phone ??
+    MAIRIE_SERVICES.find((s) => s.label.toLowerCase().includes(label))?.phone ??
+    '+221338000000'
 
   // Soumission du formulaire de RDV → POST /api/city/appointments
   // Référence renvoyée par l'API (ex: "RDV-1544DFF") affichée en confirmation.
@@ -6514,98 +6880,184 @@ function MairieView({
         </div>
       </section>
 
-      {/* Services municipaux */}
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-          Services municipaux
-        </h2>
-        <ul className="space-y-2">
-          {(qrConfig?.mairieServices ?? MAIRIE_SERVICES).map((s) => (
-            <li
-              key={s.label}
-              className="flex items-center justify-between rounded-xl bg-[#6B4C9A]/5 px-3 py-2.5"
+      {/* === Barre d'onglets — Mairie dynamique === */}
+      {/* 8 onglets horizontaux scrollables. Onglet actif : fond bleu
+          signalétique #0026A3 + texte blanc. Onglets inactifs : fond blanc,
+          texte bleu + bordure inférieure. */}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2" role="tablist" aria-label="Services de la mairie">
+        {MAIRIE_TABS.map((tab) => {
+          const active = activeMairieTab === tab.id
+          const Icon = tab.icon
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveMairieTab(tab.id)}
+              className={cn(
+                'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold uppercase tracking-wide transition',
+                active
+                  ? 'bg-[#0026A3] text-white shadow'
+                  : 'border-b-2 border-[#0026A3]/30 bg-white text-[#0026A3] hover:border-[#0026A3]',
+              )}
             >
-              <span className="text-sm font-medium text-[#1A1A1A]">{s.label}</span>
-              <a
-                href={`tel:${s.phone}`}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#6B4C9A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#5a3d82]"
-              >
-                <Phone className="size-3" />
-                Appeler
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+              <Icon className="size-3.5" />
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
 
-      {/* === Contacter le Chef de Quartier — routage automatique === */}
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center gap-2">
-          <User className="size-4 text-[#6B4C9A]" />
-          <h2 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-            Contacter le Chef de Quartier
-          </h2>
-        </div>
-
-        {/* Carte du chef — automatiquement routé selon la plaque */}
-        <div className="mb-4 rounded-xl border-2 border-[#6B4C9A]/15 bg-[#6B4C9A]/5 p-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-bold text-[#1A1A1A]">{chef.name}</p>
-              <p className="text-xs text-[#6B4C9A]">{chef.role}</p>
-              <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
-                <MapPin className="size-3" />
-                Zone : {zoneLabel}
+      {/* === Onglet 1 : Annonces municipales === */}
+      {activeMairieTab === 'annonces' && (
+        <div className="space-y-3">
+          {annoncesLoading ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-10">
+              <Loader2 className="size-7 animate-spin text-[#0026A3]" />
+              <p className="text-sm text-[#1A1A1A]/55">Chargement des annonces…</p>
+            </div>
+          ) : annonces.length === 0 ? (
+            <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+              <Megaphone className="mx-auto size-8 text-[#1A1A1A]/30" />
+              <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+                Aucune annonce pour le moment.
               </p>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
-                <Clock className="size-3" />
-                {chef.hours}
+              <p className="mt-1 text-xs text-[#1A1A1A]/55">
+                Les messages de la mairie apparaîtront ici.
               </p>
             </div>
-            <a
-              href={`tel:${chef.phone}`}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#6B4C9A] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#5a3d82]"
-            >
-              <Phone className="size-3" />
-              Appel
-            </a>
-          </div>
+          ) : (
+            annonces.map((a) => {
+              const p =
+                MAIRIE_ANNONCE_PRIORITY[a.priority] ?? MAIRIE_ANNONCE_PRIORITY.normal
+              return (
+                <article
+                  key={a.id}
+                  className="rounded-2xl bg-white p-4 shadow-sm"
+                  style={{ borderLeft: `4px solid ${p.bg}` }}
+                >
+                  <div className="mb-2 flex items-center gap-2">
+                    <span
+                      className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                      style={{ backgroundColor: p.bg, color: p.text }}
+                    >
+                      {p.label}
+                    </span>
+                    {a.targetDistrict && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/45">
+                        {a.targetDistrict}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                    {a.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#1A1A1A]/75">
+                    {a.message}
+                  </p>
+                  {a.broadcastHours && (
+                    <p className="mt-2 inline-flex items-center gap-1 text-xs text-[#1A1A1A]/55">
+                      <Clock className="size-3" />
+                      Diffusion : {a.broadcastHours}
+                    </p>
+                  )}
+                </article>
+              )
+            })
+          )}
         </div>
+      )}
 
-        {/* 3 motifs rapides — avant d'ouvrir WhatsApp */}
-        <p className="mb-2 text-xs font-semibold text-[#1A1A1A]/60">
-          Sélectionnez un motif pour envoyer un message WhatsApp pré-rempli :
-        </p>
-        <div className="space-y-2">
-          {MOTIFS_CHEF_QUARTIER.map((motif) => {
-            const isSelected = selectedMotif === motif.id
-            return (
-              <a
-                key={motif.id}
-                href={buildWhatsAppUrl(motif.label, motif.desc)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setSelectedMotif(motif.id)}
-                className={cn(
-                  'flex items-center gap-3 rounded-xl border-2 p-3 transition-all hover:scale-[1.02]',
-                  isSelected
-                    ? 'border-[#25D366] bg-[#25D366]/5'
-                    : 'border-[#d5d3d4] bg-white hover:border-[#25D366]/40',
-                )}
-              >
-                <span className="text-2xl" aria-hidden>{motif.emoji}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-[#1A1A1A]">{motif.label}</p>
-                  <p className="text-xs leading-snug text-[#1A1A1A]/55">{motif.desc}</p>
-                </div>
-                <MessageCircle className="size-5 shrink-0 text-[#25D366]" />
-              </a>
-            )
-          })}
-        </div>
-      </section>
+      {/* === Onglet 2 : État civil === */}
+      {activeMairieTab === 'etat-civil' && (
+        <MairieServiceCard
+          icon={FileText}
+          title="État Civil"
+          description="Naissances, mariages, décès, extraits d'acte."
+          procedures={[
+            'Déclaration de naissance',
+            'Extrait de naissance',
+            'Certificat de mariage',
+            'Acte de décès',
+            'Livret de famille',
+          ]}
+          hours="Lun-Ven 8h-12h30 / 15h-17h"
+          contactPhone={mairiePhone('état civil')}
+          contactLabel="Contacter le secrétariat"
+        />
+      )}
 
-      {/* === Rendez-vous avec le Maire === */}
+      {/* === Onglet 3 : Impôts et taxes === */}
+      {activeMairieTab === 'impots' && (
+        <MairieServiceCard
+          icon={Landmark}
+          title="Impôts et Taxes"
+          description="Taxe d'habitation, impôt foncier, patentes."
+          procedures={[
+            "Taxe d'habitation",
+            'Impôt foncier',
+            'Patente commerciale',
+            'Déclaration de revenus',
+            'Certificat de versement',
+          ]}
+          hours="Lun-Ven 8h30-12h / 14h30-16h30"
+          contactPhone={mairiePhone('impôt')}
+          contactLabel="Contacter le secrétariat"
+        />
+      )}
+
+      {/* === Onglet 4 : Légalisation === */}
+      {activeMairieTab === 'legalisation' && (
+        <MairieServiceCard
+          icon={Stamp}
+          title="Légalisation de signature"
+          description="Authentification de documents administratifs."
+          requiredDocs={[
+            'Pièce d\'identité (CNI ou passeport)',
+            'Document à légaliser',
+          ]}
+          price="500 FCFA par document"
+          hours="Lun-Ven 9h-12h / 15h-16h30"
+          contactPhone={mairiePhone('légalisation')}
+          contactLabel="Contacter le secrétariat"
+        />
+      )}
+
+      {/* === Onglet 5 : Urbanisme === */}
+      {activeMairieTab === 'urbanisme' && (
+        <MairieServiceCard
+          icon={Building2}
+          title="Urbanisme & Permis de construire"
+          description="Permis de construire, certificat d'urbanisme, plans."
+          procedures={[
+            'Permis de construire',
+            'Certificat d\'urbanisme',
+            'Déclaration préalable de travaux',
+            "Plan d'aménagement",
+            'Conformité de travaux',
+          ]}
+          hours="Lun-Ven 8h30-12h30 / 15h-17h"
+          contactPhone={mairiePhone('permis')}
+          contactLabel="Contacter le secrétariat"
+        />
+      )}
+
+      {/* === Onglet 6 : Secrétariat de la mairie === */}
+      {activeMairieTab === 'secretariat' && (
+        <MairieServiceCard
+          icon={Phone}
+          title="Secrétariat"
+          description="Courrier, réclamations, renseignements généraux."
+          hours="Lun-Ven 8h-16h"
+          contactPhone={mairiePhone('secrétariat')}
+          contactLabel="Appeler le secrétariat"
+          email="contact@mairie.sn"
+        />
+      )}
+
+      {/* === Onglet 7 : Rendez-vous avec le Maire === */}
+      {activeMairieTab === 'rdv' && (
       <section className="rounded-2xl bg-gradient-to-br from-[#6B4C9A] to-[#5a3d82] p-4 text-white shadow-sm">
         <div className="flex items-center gap-3">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15">
@@ -6749,31 +7201,90 @@ function MairieView({
           </form>
         )}
       </section>
+      )}
 
-      {/* Annonces municipales (mock) */}
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-          📢 Annonces municipales
-        </h2>
-        <div className="space-y-2">
-          <div className="rounded-xl bg-[#FF6B00]/5 p-3">
-            <p className="text-xs font-semibold text-[#FF6B00]">
-              Collecte des déchets
-            </p>
-            <p className="mt-1 text-xs text-[#1A1A1A]/65">
-              Ramassage exceptionnel mardi soir. Sortez vos bacs avant 19h.
-            </p>
+      {/* === Onglet 8 : Contacter le chef de quartier === */}
+      {activeMairieTab === 'chef-quartier' && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center gap-2">
+            <UserCheck className="size-4 text-[#0026A3]" />
+            <h2 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+              Contacter le Chef de Quartier
+            </h2>
           </div>
-          <div className="rounded-xl bg-[#0066CC]/5 p-3">
-            <p className="text-xs font-semibold text-[#0066CC]">
-              Marché de quartier
-            </p>
-            <p className="mt-1 text-xs text-[#1A1A1A]/65">
-              Samedi 8h–14h · Place de l&apos;Indépendance. Artisans locaux.
-            </p>
-          </div>
-        </div>
-      </section>
+
+          {chefLoading ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-8">
+              <Loader2 className="size-6 animate-spin text-[#0026A3]" />
+              <p className="text-sm text-[#1A1A1A]/55">
+                Recherche du chef de quartier…
+              </p>
+            </div>
+          ) : chefApi ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border-2 border-[#0026A3]/15 bg-[#0026A3]/5 p-3">
+                <p className="text-sm font-bold text-[#1A1A1A]">{chefApi.chefName}</p>
+                <p className="text-xs text-[#0026A3]">Chef de Quartier</p>
+                {plate.district && (
+                  <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
+                    <MapPin className="size-3" />
+                    Zone : {plate.district}
+                  </p>
+                )}
+                {chefApi.hours && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
+                    <Clock className="size-3" />
+                    {chefApi.hours}
+                  </p>
+                )}
+                {chefApi.address && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
+                    <MapPin className="size-3" />
+                    {chefApi.address}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={`tel:${chefApi.phone}`}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0026A3] py-2.5 text-sm font-bold text-white transition hover:bg-[#001d7a]"
+                >
+                  <Phone className="size-4" />
+                  Appeler
+                </a>
+                {chefApi.whatsapp && (
+                  <a
+                    href={`https://wa.me/${chefApi.whatsapp.replace(/[^\d]/g, '')}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] py-2.5 text-sm font-bold text-white transition hover:bg-[#1da851]"
+                  >
+                    <MessageCircle className="size-4" />
+                    WhatsApp
+                  </a>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#FF6B00]/5 p-4 text-center">
+              <UserCheck className="mx-auto size-8 text-[#FF6B00]/50" />
+              <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+                Aucun chef de quartier configuré pour ce quartier.
+              </p>
+              <p className="mt-1 text-xs text-[#1A1A1A]/60">
+                Contactez le secrétariat de la mairie.
+              </p>
+              <a
+                href={`tel:${mairiePhone('secrétariat')}`}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0026A3] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#001d7a]"
+              >
+                <Phone className="size-4" />
+                Appeler le secrétariat
+              </a>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   )
 }
