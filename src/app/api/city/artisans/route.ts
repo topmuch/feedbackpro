@@ -168,11 +168,10 @@ function serialize(a: {
 // Params: ?district=xxx ?lat=X&lng=Y&radius=500 (Haversine)
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
-  try {
-    await autoSeedIfEmpty()
-  } catch (e) {
-    console.error('[city-artisans] Erreur auto-seed :', e)
-  }
+  // autoSeedIfEmpty() désactivé : il créait 8 faux artisans avec des numéros
+  // de téléphone non vérifiés (+22177010000X) et des notes fausses (4.5-5.0).
+  // Les données de démo réelles sont créées par scripts/seed-city-demo.cjs
+  // et scripts/seed-dieuppeul-demo.cjs au démarrage du conteneur.
 
   const url = new URL(req.url)
   const district = url.searchParams.get('district')

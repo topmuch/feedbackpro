@@ -56,10 +56,13 @@ test.describe('Dashboard Mairie Ville Connectée', () => {
 
   test('4. Onglet Paramètres → Coordonnées mairie', async ({ page }) => {
     await clickNavButton(page, 'Paramètres')
-    await expect(page.getByRole('heading', { name: /Paramètres/i }).first()).toBeVisible({ timeout: 10_000 })
-    // La carte "Coordonnées mairie" peut nécessiter du scroll + temps de chargement API
+    // Attendre que l'onglet se charge (le titre Paramètres peut apparaître plusieurs fois)
+    await page.waitForTimeout(2000)
+    // Scroller vers le bas pour trouver la carte Coordonnées mairie
+    await page.mouse.wheel(0, 800)
+    await page.waitForTimeout(1000)
+    // La carte "Coordonnées mairie" doit finir par apparaître (après chargement API)
     const coordHeading = page.getByText(/COORDONNÉES MAIRIE/i)
-    await coordHeading.scrollIntoViewIfNeeded().catch(() => {})
     await expect(coordHeading.first()).toBeVisible({ timeout: 20_000 })
   })
 

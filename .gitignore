@@ -73,3 +73,4 @@ tool-results/
 
 # Runtime-uploaded photos (airport PWA, scan-view)
 /data/uploads/
+test-results/

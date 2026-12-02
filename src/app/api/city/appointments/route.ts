@@ -6,7 +6,9 @@
 // Le RDV atterrit dans l'onglet "Rendez-vous" du dashboard.
 // Notification email au secretariat.
 //
-// GET  → liste des RDV (triés par createdAt DESC)
+// GET  → liste des RDV (triés par createdAt DESC, pagination
+//        ?page=1&pageSize=20, max 50/page). Scoping best-effort par
+//        mairieId si la session mairie est disponible.
 // POST → crée un RDV + envoie email au secretariat
 // ============================================================
 
@@ -31,6 +33,8 @@ function generateReference(): string {
 
 // ---------------------------------------------------------------
 // GET — liste des RDV (best-effort scoping par mairieId)
+//        Pagination : ?page=1&pageSize=20 (max pageSize=50).
+//        Retourne { appointments, count, total, page, pageSize, totalPages }.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
   // Best-effort scoping : si une session mairie est disponible, on
@@ -38,16 +42,31 @@ export async function GET(req: NextRequest) {
   const mairieCtx = await requireCityMairie(req)
   const mairieId = mairieCtx?.mairieId
 
-  const appointments = await db.cityAppointment.findMany({
-    where: mairieId ? { mairieId } : undefined,
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-    include: {
-      plate: {
-        select: { id: true, plateNumber: true, label: true, district: true },
+  const url = new URL(req.url)
+  // Pagination : ?page=1&pageSize=20 (max pageSize=50).
+  const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const pageSizeRaw = parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20
+  const pageSize = Math.min(Math.max(1, pageSizeRaw), 50)
+  const skip = (page - 1) * pageSize
+
+  const where = mairieId ? { mairieId } : undefined
+
+  const [appointments, total] = await Promise.all([
+    db.cityAppointment.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: pageSize,
+      include: {
+        plate: {
+          select: { id: true, plateNumber: true, label: true, district: true },
+        },
       },
-    },
-  })
+    }),
+    db.cityAppointment.count({ where }),
+  ])
+
+  const totalPages = Math.ceil(total / pageSize)
 
   const serialized = appointments.map((a) => ({
     id: a.id,
@@ -74,7 +93,14 @@ export async function GET(req: NextRequest) {
     updatedAt: a.updatedAt.toISOString(),
   }))
 
-  return ok({ appointments: serialized, count: serialized.length })
+  return ok({
+    appointments: serialized,
+    count: serialized.length,
+    total,
+    page,
+    pageSize,
+    totalPages,
+  })
 }
 
 // ---------------------------------------------------------------

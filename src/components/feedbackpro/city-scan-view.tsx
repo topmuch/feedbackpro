@@ -1398,6 +1398,11 @@ async function postCheckin(payload: {
 
 /**
  * Inscrit un citoyen (téléphone + champs optionnels) à /api/city/citizens.
+ *
+ * NOTE (Task 9 — OTP) : la route exige désormais `verifiedOtp: true`.
+ * L'appelant (CitizenRegistrationModal) garantit qu'un code OTP a été
+ * vérifié juste avant via /otp + /verify-otp avant d'appeler onSubmit →
+ * postCitizen. On joint donc systématiquement le flag ici.
  */
 async function postCitizen(payload: {
   phone: string
@@ -1409,7 +1414,7 @@ async function postCitizen(payload: {
     const res = await fetch('/api/city/citizens', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, verifiedOtp: true }),
     })
     const json = (await res.json().catch(() => null)) as {
       ok: boolean
@@ -10907,9 +10912,14 @@ function SchoolRegistrationForm({
 }
 
 // ============================================================
-// 9. CitizenRegistrationModal — inscription légère (téléphone)
+// 9. CitizenRegistrationModal — inscription légère (téléphone + OTP)
 //    Réutilisable pour SchoolCheckinView (mode 'school') et SOS
-//    silencieux (mode 'general'). POST /api/city/citizens.
+//    silencieux (mode 'general'). Flow en 3 étapes :
+//      (1) téléphone → POST /api/city/citizens/otp
+//      (2) code OTP  → POST /api/city/citizens/verify-otp
+//      (3) profil    → POST /api/city/citizens (verifiedOtp: true)
+//    Le mode démo (pilote) affiche le code OTP à l'écran tant que
+//    l'envoi SMS / WhatsApp réel n'est pas intégré.
 // ============================================================
 
 function CitizenRegistrationModal({
@@ -10932,30 +10942,127 @@ function CitizenRegistrationModal({
   }) => Promise<boolean> | void
   onClose: () => void
 }) {
+  const isSchool = mode === 'school'
+
+  // Étapes : téléphone → code OTP → profil (nom / parent).
+  const [step, setStep] = useState<'phone' | 'otp' | 'profile'>('phone')
   const [phone, setPhone] = useState('')
   const [name, setName] = useState('')
   const [parentPhone, setParentPhone] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  // Mode démo (pilote) : code renvoyé par /otp pour affichage à l'écran.
+  const [demoCode, setDemoCode] = useState<string | null>(null)
+  const [otpSending, setOtpSending] = useState(false)
+  const [otpVerifying, setOtpVerifying] = useState(false)
   const [localSubmitting, setLocalSubmitting] = useState(false)
-  const isSchool = mode === 'school'
+  const [otpError, setOtpError] = useState<string | null>(null)
+  // Anti-spam UI : secondes restantes avant de pouvoir renvoyer un code.
+  const [resendCooldown, setResendCooldown] = useState(0)
 
-  // Reset des champs quand le modal se ferme
+  // Reset complet quand le modal se ferme.
   useEffect(() => {
     if (!open) {
+      setStep('phone')
       setPhone('')
       setName('')
       setParentPhone('')
+      setOtpCode('')
+      setDemoCode(null)
+      setOtpSending(false)
+      setOtpVerifying(false)
       setLocalSubmitting(false)
+      setOtpError(null)
+      setResendCooldown(0)
     }
   }, [open])
+
+  // Compte à rebours du bouton « Renvoyer le code ».
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000)
+    return () => clearTimeout(t)
+  }, [resendCooldown])
 
   if (!open) return null
 
   const phoneClean = phone.replace(/[^\d+]/g, '')
   const phoneValid = phoneClean.length >= 8
+  const otpClean = otpCode.replace(/\D/g, '').slice(0, 4)
+  const otpValid = otpClean.length === 4
+  const resendDisabled = otpSending || resendCooldown > 0
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // ---------------------------------------------------------------
+  // Étape 1 — envoyer le code OTP
+  // ---------------------------------------------------------------
+  const sendOtp = async () => {
+    if (!phoneValid || otpSending) return
+    setOtpSending(true)
+    setOtpError(null)
+    try {
+      const res = await fetch('/api/city/citizens/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phoneClean }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        data?: { sent?: boolean; demoCode?: string }
+        error?: string
+      } | null
+      if (json?.ok && json.data?.sent) {
+        // Mode démo (pilote) : on récupère le code pour l'afficher.
+        setDemoCode(json.data.demoCode ?? null)
+        setOtpCode('')
+        setStep('otp')
+        setResendCooldown(30)
+      } else {
+        setOtpError(json?.error ?? 'Envoi du code impossible. Réessayez.')
+      }
+    } catch {
+      setOtpError('Erreur réseau. Réessayez.')
+    } finally {
+      setOtpSending(false)
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Étape 2 — vérifier le code OTP
+  // ---------------------------------------------------------------
+  const verifyOtp = async () => {
+    if (!otpValid || otpVerifying) return
+    setOtpVerifying(true)
+    setOtpError(null)
+    try {
+      const res = await fetch('/api/city/citizens/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: phoneClean, code: otpClean }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean
+        data?: { verified?: boolean }
+        error?: string
+      } | null
+      if (json?.ok && json.data?.verified) {
+        setStep('profile')
+      } else {
+        setOtpError('Code invalide')
+        setOtpCode('')
+      }
+    } catch {
+      setOtpError('Erreur réseau. Réessayez.')
+    } finally {
+      setOtpVerifying(false)
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Étape 3 — envoi du profil final (POST /api/city/citizens via
+  //           onSubmit ; le helper postCitizen joint verifiedOtp: true)
+  // ---------------------------------------------------------------
+  const handleFinalSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!phoneValid || submitting || localSubmitting) return
+    if (submitting || localSubmitting) return
     setLocalSubmitting(true)
     const data: {
       phone: string
@@ -10974,6 +11081,13 @@ function CitizenRegistrationModal({
       setLocalSubmitting(false)
     }
   }
+
+  const subtitle =
+    step === 'phone'
+      ? 'Votre numéro suffit — aucune appli à installer.'
+      : step === 'otp'
+        ? 'Saisissez le code reçu par SMS / WhatsApp.'
+        : 'Numéro vérifié — complétez votre profil.'
 
   return (
     <div
@@ -11001,9 +11115,7 @@ function CitizenRegistrationModal({
               <h2 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 {isSchool ? 'Pointage école' : 'Identification rapide'}
               </h2>
-              <p className="text-xs text-[#1A1A1A]/55">
-                Votre numéro suffit — aucune appli à installer.
-              </p>
+              <p className="text-xs text-[#1A1A1A]/55">{subtitle}</p>
             </div>
           </div>
           <button
@@ -11016,91 +11128,276 @@ function CitizenRegistrationModal({
           </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Téléphone (required) */}
-          <div>
-            <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
-              Téléphone <span className="text-[#E30613]">*</span>
-            </label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+221 77 000 00 00"
-              autoComplete="tel"
-              required
-              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
-            />
-            <p className="mt-1 text-xs text-[#1A1A1A]/50">
-              Nous vous identifierons par ce numéro pour vos prochaines visites.
-            </p>
-          </div>
-
-          {/* Nom (optional) */}
-          <div>
-            <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
-              Nom <span className="text-[#1A1A1A]/40">(optionnel)</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Aminata Diop"
-              autoComplete="name"
-              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
-            />
-          </div>
-
-          {/* Mode école : téléphone du parent */}
-          {isSchool && (
+        {/* --------------------------------------------------------------- */}
+        {/* Étape 1 — Téléphone + envoi du code OTP                          */}
+        {/* --------------------------------------------------------------- */}
+        {step === 'phone' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              sendOtp()
+            }}
+            className="space-y-4"
+          >
+            {/* Téléphone (required) */}
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
-                Téléphone du parent / tuteur{' '}
-                <span className="text-[#1A1A1A]/40">(optionnel)</span>
+                Téléphone <span className="text-[#E30613]">*</span>
               </label>
               <input
                 type="tel"
-                value={parentPhone}
-                onChange={(e) => setParentPhone(e.target.value)}
-                placeholder="+221 77 123 45 67"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+221 77 000 00 00"
                 autoComplete="tel"
+                required
                 className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
               />
               <p className="mt-1 text-xs text-[#1A1A1A]/50">
-                Un SMS sera envoyé à votre parent à chaque pointage.
+                Nous vous identifierons par ce numéro pour vos prochaines visites.
               </p>
             </div>
-          )}
 
-          {/* Note privacy */}
-          <div className="rounded-xl bg-[#0026A3]/5 px-3 py-2.5">
-            <p className="text-xs leading-relaxed text-[#1A1A1A]/65">
-              <Shield className="mr-1 inline size-3 text-[#0026A3]" />
-              Vos données restent confidentielles et ne sont partagées qu&apos;avec
-              les services municipaux pour votre sécurité.
-            </p>
-          </div>
-
-          {/* Submit */}
-          <Button
-            type="submit"
-            disabled={!phoneValid || submitting || localSubmitting}
-            className="w-full rounded-xl bg-[#0026A3] py-5 text-base font-bold uppercase tracking-wide text-white hover:bg-[#1E40AF]"
-          >
-            {submitting || localSubmitting ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Inscription…
-              </>
-            ) : (
-              <>
-                <LogIn className="size-4" />
-                Continuer
-              </>
+            {otpError && (
+              <p className="rounded-lg bg-[#E30613]/10 px-3 py-2 text-xs font-semibold text-[#E30613]">
+                {otpError}
+              </p>
             )}
-          </Button>
-        </form>
+
+            {/* Note privacy */}
+            <div className="rounded-xl bg-[#0026A3]/5 px-3 py-2.5">
+              <p className="text-xs leading-relaxed text-[#1A1A1A]/65">
+                <Shield className="mr-1 inline size-3 text-[#0026A3]" />
+                Vos données restent confidentielles et ne sont partagées qu&apos;avec
+                les services municipaux pour votre sécurité.
+              </p>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={!phoneValid || otpSending}
+              className="w-full rounded-xl bg-[#0026A3] py-5 text-base font-bold uppercase tracking-wide text-white hover:bg-[#1E40AF]"
+            >
+              {otpSending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Envoi du code…
+                </>
+              ) : (
+                <>
+                  <MessageCircle className="size-4" />
+                  Envoyer le code
+                </>
+              )}
+            </Button>
+          </form>
+        )}
+
+        {/* --------------------------------------------------------------- */}
+        {/* Étape 2 — Saisie + vérification du code OTP                      */}
+        {/* --------------------------------------------------------------- */}
+        {step === 'otp' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              verifyOtp()
+            }}
+            className="space-y-4"
+          >
+            {/* Succès : code « envoyé » */}
+            <div className="rounded-xl bg-[#00A651]/10 px-3 py-2.5">
+              <p className="text-xs font-semibold leading-relaxed text-[#00A651]">
+                <Check className="mr-1 inline size-3" />
+                Code envoyé par SMS / WhatsApp.
+              </p>
+            </div>
+
+            {/* Mode démo (pilote) : on affiche le code à l'écran tant qu'on
+                n'a pas d'envoi SMS / WhatsApp réel. À supprimer ensuite. */}
+            {demoCode && (
+              <div
+                className="px-3 py-3"
+                style={{ background: '#FFD700', borderRadius: '14px' }}
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]/60">
+                  Mode démonstration
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[#1A1A1A]">
+                  Code de démonstration :&nbsp;
+                  <span className="text-lg font-extrabold tracking-[0.3em]">
+                    {demoCode}
+                  </span>
+                </p>
+                <p className="mt-1 text-[10px] text-[#1A1A1A]/55">
+                  Pilotage en cours — l&apos;envoi réel par SMS / WhatsApp sera
+                  activé prochainement.
+                </p>
+              </div>
+            )}
+
+            {/* Saisie du code (4 chiffres) */}
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
+                Code de vérification <span className="text-[#E30613]">*</span>
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="\d{4}"
+                maxLength={4}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                placeholder="0000"
+                autoComplete="one-time-code"
+                required
+                className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-4 text-center text-2xl font-bold tracking-[0.5em] focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
+              />
+              <p className="mt-1 text-xs text-[#1A1A1A]/50">
+                Saisissez les 4 chiffres reçus.
+              </p>
+            </div>
+
+            {otpError && (
+              <p className="rounded-lg bg-[#E30613]/10 px-3 py-2 text-xs font-semibold text-[#E30613]">
+                {otpError}
+              </p>
+            )}
+
+            {/* Liens : changer le numéro / renvoyer le code */}
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('phone')
+                  setOtpCode('')
+                  setDemoCode(null)
+                  setOtpError(null)
+                }}
+                className="inline-flex items-center gap-1 font-semibold text-[#0026A3] transition hover:underline"
+              >
+                <ArrowLeft className="size-3" />
+                Changer le numéro
+              </button>
+              <button
+                type="button"
+                onClick={sendOtp}
+                disabled={resendDisabled}
+                className="inline-flex items-center gap-1 font-semibold text-[#0026A3] transition hover:underline disabled:cursor-not-allowed disabled:text-[#1A1A1A]/30 disabled:no-underline"
+              >
+                <RefreshCw className="size-3" />
+                {resendCooldown > 0
+                  ? `Renvoyer (${resendCooldown}s)`
+                  : 'Renvoyer le code'}
+              </button>
+            </div>
+
+            {/* Note privacy */}
+            <div className="rounded-xl bg-[#0026A3]/5 px-3 py-2.5">
+              <p className="text-xs leading-relaxed text-[#1A1A1A]/65">
+                <Shield className="mr-1 inline size-3 text-[#0026A3]" />
+                Vos données restent confidentielles et ne sont partagées qu&apos;avec
+                les services municipaux pour votre sécurité.
+              </p>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={!otpValid || otpVerifying}
+              className="w-full rounded-xl bg-[#0026A3] py-5 text-base font-bold uppercase tracking-wide text-white hover:bg-[#1E40AF]"
+            >
+              {otpVerifying ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Vérification…
+                </>
+              ) : (
+                <>
+                  <Check className="size-4" />
+                  Vérifier
+                </>
+              )}
+            </Button>
+          </form>
+        )}
+
+        {/* --------------------------------------------------------------- */}
+        {/* Étape 3 — Profil (nom / parent) + inscription finale             */}
+        {/* --------------------------------------------------------------- */}
+        {step === 'profile' && (
+          <form onSubmit={handleFinalSubmit} className="space-y-4">
+            {/* Rappel du numéro vérifié */}
+            <div className="rounded-xl bg-[#00A651]/10 px-3 py-2.5">
+              <p className="text-xs font-semibold leading-relaxed text-[#00A651]">
+                <Check className="mr-1 inline size-3" />
+                Numéro vérifié : {phone}
+              </p>
+            </div>
+
+            {/* Nom (optional) */}
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
+                Nom <span className="text-[#1A1A1A]/40">(optionnel)</span>
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Aminata Diop"
+                autoComplete="name"
+                className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
+              />
+            </div>
+
+            {/* Mode école : téléphone du parent */}
+            {isSchool && (
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-[#1A1A1A]">
+                  Téléphone du parent / tuteur{' '}
+                  <span className="text-[#1A1A1A]/40">(optionnel)</span>
+                </label>
+                <input
+                  type="tel"
+                  value={parentPhone}
+                  onChange={(e) => setParentPhone(e.target.value)}
+                  placeholder="+221 77 123 45 67"
+                  autoComplete="tel"
+                  className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/20"
+                />
+                <p className="mt-1 text-xs text-[#1A1A1A]/50">
+                  Un SMS sera envoyé à votre parent à chaque pointage.
+                </p>
+              </div>
+            )}
+
+            {/* Note privacy */}
+            <div className="rounded-xl bg-[#0026A3]/5 px-3 py-2.5">
+              <p className="text-xs leading-relaxed text-[#1A1A1A]/65">
+                <Shield className="mr-1 inline size-3 text-[#0026A3]" />
+                Vos données restent confidentielles et ne sont partagées qu&apos;avec
+                les services municipaux pour votre sécurité.
+              </p>
+            </div>
+
+            {/* Submit */}
+            <Button
+              type="submit"
+              disabled={submitting || localSubmitting}
+              className="w-full rounded-xl bg-[#0026A3] py-5 text-base font-bold uppercase tracking-wide text-white hover:bg-[#1E40AF]"
+            >
+              {submitting || localSubmitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Inscription…
+                </>
+              ) : (
+                <>
+                  <LogIn className="size-4" />
+                  Continuer
+                </>
+              )}
+            </Button>
+          </form>
+        )}
       </div>
     </div>
   )

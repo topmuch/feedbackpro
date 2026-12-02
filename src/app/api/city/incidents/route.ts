@@ -4,8 +4,11 @@
 // Ville Connectée — Signalements citoyens émis depuis les
 // plaques QR publiques de Dakar.
 //
-// GET  → liste des incidents (filtres ?status & ?type).
-//        Triés par createdAt DESC, limit 100, avec plaque liée.
+// GET  → liste des incidents (filtres ?status & ?type & ?page & ?pageSize).
+//        Triés par createdAt DESC, pagination skip/take (défaut 20/page,
+//        max 50/page). Backward-compat : ?limit=N fallback sur pageSize.
+//        Retourne { ok: true, data: { incidents, count, total, page,
+//                                     pageSize, totalPages } }.
 // POST → crée un incident depuis le scan citoyen :
 //          - si qrToken → résout la plaque, incrémente scanCount,
 //            met à jour lastScanAt.
@@ -213,10 +216,21 @@ export async function GET(req: NextRequest) {
   const url = new URL(req.url)
   const status = url.searchParams.get('status')
   const type = url.searchParams.get('type')
-  const limit = Math.min(
-    parseInt(url.searchParams.get('limit') ?? '100', 10) || 100,
-    200,
-  )
+
+  // Pagination : ?page=1&pageSize=20 (max pageSize=50).
+  // Backward-compat : si pageSize absent mais ?limit=N fourni, on
+  // l'utilise comme pageSize (clamped à 50). Les filtres status/type/
+  // mairieId restent inchangés.
+  const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const pageSizeParam = url.searchParams.get('pageSize')
+  const limitParam = url.searchParams.get('limit')
+  const pageSizeRaw = pageSizeParam
+    ? parseInt(pageSizeParam, 10)
+    : limitParam
+      ? parseInt(limitParam, 10)
+      : 20
+  const pageSize = Math.min(Math.max(1, pageSizeRaw || 20), 50)
+  const skip = (page - 1) * pageSize
 
   // Best-effort scoping par mairieId (si session mairie disponible).
   const mairieCtx = await requireCityMairie(req)
@@ -231,21 +245,27 @@ export async function GET(req: NextRequest) {
   if (type && VALID_TYPES.has(type)) where.type = type
   if (mairieId) where.mairieId = mairieId
 
-  const incidents = await db.cityIncident.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    take: limit,
-    include: {
-      plate: {
-        select: {
-          id: true,
-          plateNumber: true,
-          label: true,
-          district: true,
+  const [incidents, total] = await Promise.all([
+    db.cityIncident.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: pageSize,
+      include: {
+        plate: {
+          select: {
+            id: true,
+            plateNumber: true,
+            label: true,
+            district: true,
+          },
         },
       },
-    },
-  })
+    }),
+    db.cityIncident.count({ where }),
+  ])
+
+  const totalPages = Math.ceil(total / pageSize)
 
   const serialized = incidents.map((i) => ({
     id: i.id,
@@ -276,7 +296,14 @@ export async function GET(req: NextRequest) {
     updatedAt: i.updatedAt.toISOString(),
   }))
 
-  return ok({ incidents: serialized, count: serialized.length })
+  return ok({
+    incidents: serialized,
+    count: serialized.length,
+    total,
+    page,
+    pageSize,
+    totalPages,
+  })
 }
 
 // ---------------------------------------------------------------

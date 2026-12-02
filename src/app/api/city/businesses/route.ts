@@ -7,18 +7,25 @@
 // POST → Self-service create business listing (artisan ou commerce).
 //        Body : { name, trade, category, phone, whatsapp?, district?,
 //                  address?, lat?, lng?, photoUrl?, hours?,
-//                  description? }
+//                  description?, requestedPlan?, menu?, priceGrid?,
+//                  plateId? }
 //        category ∈ { artisan, commerce, restaurant, coiffure,
 //                     mecanicien, telephonie, nettoyage }
-//        Crée avec status="pending", verified=false.
+//        Crée avec status="pending", verified=false, rating=0 —
+//        NI standard NI premium ne sont auto-validés : la mairie doit
+//        approuver chaque inscription dans son dashboard (sécurité :
+//        avant, les standards apparaissaient "vérifiés 5.0" sans contrôle).
+//        Rate limit : 5 inscriptions / IP / 10 minutes.
 //        Retourne 201 { ok: true, data: { business: { id, status } } }
 //
-// GET  → Liste businesses avec filtres optionnels.
+// GET  → Liste businesses avec filtres optionnels + pagination.
 //        Query : ?lat=X&lng=Y&radius=500 (Haversine, défaut 500m),
 //                ?category=Z, ?status=approved (défaut: approved+verified),
-//                ?district=X
+//                ?district=X,
+//                ?page=1&pageSize=20 (max pageSize=50)
 //        Si lat/lng fournis → calcul distance, filtre radius, tri distance.
-//        Retourne { ok: true, data: { businesses: [{..., distance?}] } }
+//        Retourne { ok: true, data: { businesses: [{..., distance?}],
+//                                     total, page, pageSize, totalPages } }
 //
 // NOTE: Le modèle Prisma est CityArtisan (utilisé pour les artisans
 // ET les commerces — le champ `category` distingue les deux).
@@ -29,6 +36,7 @@ import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { dispatchNotification } from '@/lib/notification-engine'
 import { requireCityMairie } from '@/lib/guards'
+import { limiteTaux } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -98,6 +106,15 @@ function parseNumber(
 // POST — Self-service create business listing
 // ---------------------------------------------------------------
 export async function POST(req: NextRequest) {
+  // Rate limit : 5 inscriptions par IP sur 10 minutes (anti-spam /
+  // création de faux commerces "verified 5.0"). Limite à la source pour
+  // protéger la file d'approbation mairie.
+  const rateLimited = limiteTaux(req, 'city_business_register', {
+    max: 5,
+    fenetreMs: 10 * 60 * 1000, // 10 minutes
+  })
+  if (rateLimited) return rateLimited
+
   let body: unknown
   try {
     body = await req.json()
@@ -249,8 +266,14 @@ export async function POST(req: NextRequest) {
 
   // ---------------------------------------------------------------
   // Création
-  // - Standard : auto-validé (status=approved, verified=true)
-  // - Premium  : en attente (status=pending) + numéro de dossier
+  // - Standard ET Premium → status="pending", verified=false.
+  //   AVANT : les standards étaient auto-validés (verified=true,
+  //   status=approved, rating=5.0) → faille de confiance : n'importe
+  //   qui pouvait créer un commerce "vérifié 5 étoiles" sans contrôle.
+  //   MAINTENANT : tout business part en attente d'approbation mairie,
+  //   rating=0 (aucune note fantôme), reviewCount=0. La mairie approuve
+  //   dans son dashboard (/api/city/businesses/[id] PATCH).
+  // - Premium → numéro de dossier (paiement mairie pour activation).
   // ---------------------------------------------------------------
   const isPremium = requestedPlan === 'premium'
   const dossierNumber = isPremium ? generateDossier() : null
@@ -286,13 +309,13 @@ export async function POST(req: NextRequest) {
       photoUrl,
       hours,
       description: finalDescription,
-      verified: !isPremium, // standard = auto-validé, premium = en attente
-      status: isPremium ? 'pending' : 'approved',
-      premium: false, // sera activé manuellement après paiement
+      verified: false, // Sécurité : aucun business n'est auto-validé.
+      status: 'pending', // Standard ET premium → en attente d'approbation mairie.
+      premium: false, // sera activé manuellement après paiement (premium)
       isSponsored: false,
       menu: menuJson,
       priceGrid: priceGridJson,
-      rating: 5.0,
+      rating: 0, // Aucune note fantôme : part à 0, évolue avec les vrais avis citoyens.
       reviewCount: 0,
       contactCount: 0,
       active: true,
@@ -301,22 +324,21 @@ export async function POST(req: NextRequest) {
   })
 
   console.log(
-    `[city-businesses] Business « ${name} » (${category}/${trade}) créé — ${isPremium ? `PREMIUM dossier ${dossierNumber}` : 'STANDARD auto-validé'}`,
+    `[city-businesses] Business « ${name} » (${category}/${trade}) créé — ${isPremium ? `PREMIUM dossier ${dossierNumber}` : 'STANDARD'} — en attente d'approbation mairie`,
   )
 
   // ---------------------------------------------------------------
   // Dispatch notification (trigger 'city_new_business') — fire-and-
-  // forget. Uniquement pour les inscriptions PREMIUM (un standard auto-
-  // validé ne nécessite pas d'action mairie). Notifie le secretariat.
+  // forget. Tous les business (standard ET premium) sont désormais en
+  // status=pending : la mairie doit approuver chaque inscription dans
+  // son dashboard. Notifie le secretariat.
   // ---------------------------------------------------------------
-  if (isPremium) {
-    dispatchNotification('city_new_business', {
-      tenant: 'city',
-      mairieId: business.mairieId ?? undefined,
-      name: business.name,
-      plan: 'premium',
-    }).catch(() => {})
-  }
+  dispatchNotification('city_new_business', {
+    tenant: 'city',
+    mairieId: business.mairieId ?? undefined,
+    name: business.name,
+    plan: requestedPlan,
+  }).catch(() => {})
 
   // Retour
   return ok(
@@ -403,11 +425,28 @@ export async function GET(req: NextRequest) {
     where.mairieId = mairieId
   }
 
-  const businesses = await db.cityArtisan.findMany({
-    where,
-    orderBy: [{ premium: 'desc' }, { rating: 'desc' }],
-    take: 200,
-  })
+  // ---------------------------------------------------------------
+  // Pagination : ?page=1&pageSize=20 (max pageSize=50).
+  // La `where` reste inchangée (filtres catégorie/district/status/
+  // mairieId) — on ajoute juste skip + take au findMany et un count()
+  // parallèle pour les métadonnées de pagination.
+  // ---------------------------------------------------------------
+  const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const pageSizeRaw = parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20
+  const pageSize = Math.min(Math.max(1, pageSizeRaw), 50)
+  const skip = (page - 1) * pageSize
+
+  const [businesses, total] = await Promise.all([
+    db.cityArtisan.findMany({
+      where,
+      orderBy: [{ premium: 'desc' }, { rating: 'desc' }],
+      skip,
+      take: pageSize,
+    }),
+    db.cityArtisan.count({ where }),
+  ])
+
+  const totalPages = Math.ceil(total / pageSize)
 
   // ---------------------------------------------------------------
   // Si lat/lng fournis → Haversine + filtre radius + tri par distance
@@ -498,10 +537,21 @@ const serialize = (
       count: serialized.length,
       filtered: true,
       radius: radiusNum,
+      total,
+      page,
+      pageSize,
+      totalPages,
     })
   }
 
   const serialized = businesses.map((a) => serialize(a))
 
-  return ok({ businesses: serialized, count: serialized.length })
+  return ok({
+    businesses: serialized,
+    count: serialized.length,
+    total,
+    page,
+    pageSize,
+    totalPages,
+  })
 }

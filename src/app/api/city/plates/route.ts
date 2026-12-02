@@ -6,6 +6,8 @@
 //
 // GET  → liste toutes les plaques (auto-seed de 10 plaques si la
 //        base est vide). Triées par plateNumber ASC.
+//        Pagination : ?page=1&pageSize=50 (max pageSize=50).
+//        Retourne { plates, count, total, page, pageSize, totalPages }.
 // POST → crée une nouvelle plaque (plateNumber + qrToken auto).
 //        Body : { label, district?, address?, lat?, lng? }
 // ============================================================
@@ -221,6 +223,8 @@ function serialize(p: {
 // la liste des plaques pour la carto). Si une session mairie est
 // disponible, on scope par mairieId (tenant isolation) ; sinon on
 // renvoie toutes les plaques (mode démo citoyen sans session).
+// Pagination : ?page=1&pageSize=50 (max pageSize=50). Les plaques sont
+// plus légères que les incidents/RDV → défaut 50/page.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
   // Auto-seed (idempotent) — exécuté avant la lecture.
@@ -233,14 +237,37 @@ export async function GET(req: NextRequest) {
   const ctx = await requireCityMairie(req)
   const mairieId = ctx?.mairieId
 
-  const plates = await db.cityPlate.findMany({
-    where: mairieId ? { mairieId } : undefined,
-    orderBy: { plateNumber: 'asc' },
-  })
+  const url = new URL(req.url)
+  // Pagination : ?page=1&pageSize=50 (max pageSize=50).
+  const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+  const pageSizeRaw = parseInt(url.searchParams.get('pageSize') ?? '50', 10) || 50
+  const pageSize = Math.min(Math.max(1, pageSizeRaw), 50)
+  const skip = (page - 1) * pageSize
+
+  const where = mairieId ? { mairieId } : undefined
+
+  const [plates, total] = await Promise.all([
+    db.cityPlate.findMany({
+      where,
+      orderBy: { plateNumber: 'asc' },
+      skip,
+      take: pageSize,
+    }),
+    db.cityPlate.count({ where }),
+  ])
+
+  const totalPages = Math.ceil(total / pageSize)
 
   const serialized = plates.map(serialize)
 
-  return ok({ plates: serialized, count: serialized.length })
+  return ok({
+    plates: serialized,
+    count: serialized.length,
+    total,
+    page,
+    pageSize,
+    totalPages,
+  })
 }
 
 // ---------------------------------------------------------------

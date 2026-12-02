@@ -94,9 +94,9 @@ test.describe('Flow citoyen Ville Connectée', () => {
 
     // Les cartes d'urgence doivent s'afficher (SOS est la carte principale)
     await expect(page.getByRole('button', { name: /SOS SILENCIEUX/i })).toBeVisible({ timeout: 10_000 })
-    // Vérifier qu'au moins une autre carte d'urgence est présente
-    const urgenceCards = page.locator('button:has-text("POLICE"), button:has-text("POMPIERS"), button:has-text("SAMU")')
-    await expect(urgenceCards.first()).toBeVisible({ timeout: 5_000 })
+    // Vérifier qu'au moins 3 cartes d'urgence sont présentes (SOS + 2 autres)
+    const urgenceButtons = page.locator('button', { hasText: /SOS SILENCIEUX|POLICE|POMPIERS|SAMU/i })
+    await expect(urgenceButtons).toHaveCount(4, { timeout: 5_000 })
   })
 
   test('6. Signalements → cartes catégories → clic → formulaire', async ({ page }) => {

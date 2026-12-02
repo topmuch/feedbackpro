@@ -2,14 +2,19 @@
 // /api/city/citizens
 // ------------------------------------------------------------
 // Ville Connectée — Compte citoyen (téléphone + profil + points).
-// Inscription / connexion par téléphone SANS mot de passe
-// (trust-based : OTP optionnel côté frontend, pas de vérif ici).
+// Inscription / connexion par téléphone SANS mot de passe,
+// MAIS protégée par une vérification OTP préalable.
 //
 // POST → Register or login citizen by phone.
+//        ⚠️ Le client DOIT avoir vérifié un code OTP au préalable
+//           (POST /api/city/citizens/otp puis /verify-otp) et
+//           joindre `verifiedOtp: true` dans le body. Sans cela,
+//           la requête est rejetée (400 "Vérification OTP requise").
 //        If citizen exists → update fields (name, schoolName,
 //        parentPhone, emergencyContacts), return existing.
 //        If not → create new CityCitizen.
-//        Body : { phone, name?, schoolName?, parentPhone?, emergencyContacts? }
+//        Body : { phone, verifiedOtp: true, name?, schoolName?,
+//                 parentPhone?, emergencyContacts? }
 // GET  → ?phone=X → return citizen profile or 404.
 // ============================================================
 
@@ -75,7 +80,7 @@ function serialize(c: {
 }
 
 // ---------------------------------------------------------------
-// POST — Register or login citizen by phone (trust-based)
+// POST — Register or login citizen by phone (OTP-gated)
 // ---------------------------------------------------------------
 export async function POST(req: NextRequest) {
   let body: unknown
@@ -87,6 +92,7 @@ export async function POST(req: NextRequest) {
 
   const b = body as {
     phone?: string
+    verifiedOtp?: boolean
     name?: string
     schoolName?: string
     parentPhone?: string
@@ -96,11 +102,21 @@ export async function POST(req: NextRequest) {
   // phone obligatoire
   const phone = normalizePhone(b.phone)
   if (!phone) {
-    console.log('[city-citizens] phone invalide ou manquant')
+    // Pas de log du numéro saisi (PII) — message générique uniquement.
     return fail(
       'Téléphone invalide (format attendu : +221 77 000 00 00 ou 770000000)',
       400,
     )
+  }
+
+  // ⚠️ Vérification OTP requise : le client doit joindre
+  // `verifiedOtp: true` après avoir validé un code via /otp + /verify-otp.
+  // NOTE : il s'agit d'un gate « soft » (le client atteste de la
+  // vérification). Pour un contrôle cryptographique, il faudrait émettre
+  // un jeton signé côté /verify-otp et le vérifier ici. À durcir en
+  // production si besoin.
+  if (b.verifiedOtp !== true) {
+    return fail('Vérification OTP requise', 400)
   }
 
   // Champs optionnels
@@ -148,12 +164,13 @@ export async function POST(req: NextRequest) {
         where: { id: existing.id },
         data,
       })
+      // Log sans le numéro (PII) — on ne consigne que l'action + le compte.
       console.log(
-        `[city-citizens] Citizen ${phone} reconnecté — ${Object.keys(data).length} champ(s) mis à jour`,
+        `[city-citizens] Citizen reconnecté — ${Object.keys(data).length} champ(s) mis à jour`,
       )
     } else {
       citizen = existing
-      console.log(`[city-citizens] Citizen ${phone} reconnecté (aucune MAJ)`)
+      console.log('[city-citizens] Citizen reconnecté (aucune MAJ)')
     }
   } else {
     // Création
@@ -166,7 +183,8 @@ export async function POST(req: NextRequest) {
         emergencyContacts,
       },
     })
-    console.log(`[city-citizens] Nouveau citizen inscrit: ${phone}`)
+    // Log sans le numéro (PII).
+    console.log('[city-citizens] Nouveau citizen inscrit')
   }
 
   return ok({ citizen: serialize(citizen) })
@@ -193,7 +211,8 @@ export async function GET(req: NextRequest) {
   })
 
   if (!citizen) {
-    console.log(`[city-citizens] Profile introuvable pour ${phone}`)
+    // Log sans le numéro (PII).
+    console.log('[city-citizens] Profile introuvable')
     return fail('Citoyen introuvable', 404)
   }
 
