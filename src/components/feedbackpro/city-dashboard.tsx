@@ -72,6 +72,7 @@ import {
   MessageCircle,
   Mail,
   Pencil,
+  ArrowLeft,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -2422,10 +2423,15 @@ function PlatesManagementView({
   const [savingPlate, setSavingPlate] = useState(false)
   const [locating, setLocating] = useState(false)
   const [showSeeder, setShowSeeder] = useState(false)
+  // Zone sélectionnée : null = vue par zones, non-null = plaques d'une zone
+  const [selectedZone, setSelectedZone] = useState<string | null>(null)
+  // URL de base pour les QR codes (origin du dashboard)
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://feedback.qrbags.com'
 
-  // Filtrage
+  // Filtrage (par zone sélectionnée + statut + recherche)
   const filtered = useMemo(() => {
     return plates.filter((p) => {
+      if (selectedZone && p.district !== selectedZone) return false
       if (statusFilter !== 'all' && p.status !== statusFilter) return false
       if (search.trim()) {
         const q = search.trim().toLowerCase()
@@ -2434,7 +2440,32 @@ function PlatesManagementView({
       }
       return true
     })
-  }, [plates, search, statusFilter])
+  }, [plates, search, statusFilter, selectedZone])
+
+  // Regroupement par zone (district) pour la vue par zones
+  const zones = useMemo(() => {
+    const map = new Map<string, CityPlate[]>()
+    for (const p of plates) {
+      const zone = p.district ?? 'Non assigné'
+      const arr = map.get(zone) ?? []
+      arr.push(p)
+      map.set(zone, arr)
+    }
+    return Array.from(map.entries())
+      .map(([zone, plates]) => ({ zone, plates, count: plates.length, active: plates.filter(p => p.status === 'active').length }))
+      .sort((a, b) => b.count - a.count)
+  }, [plates])
+
+  // Copier l'URL QR dans le presse-papier
+  const copyQrUrl = (token: string) => {
+    const url = `${origin}/?cityPlate=${token}`
+    try {
+      navigator.clipboard.writeText(url)
+      toast({ title: 'URL copiée', description: url })
+    } catch {
+      toast({ title: 'URL', description: url })
+    }
+  }
 
   // Stats par statut
   const stats = useMemo(() => ({
@@ -2595,7 +2626,67 @@ function PlatesManagementView({
         />
       </div>
 
-      {/* Liste plaques (tableau) */}
+      {/* === Vue par zones (quand pas de zone sélectionnée et pas de recherche) === */}
+      {!selectedZone && !search.trim() && (
+        <div className="space-y-3">
+          <p className="text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+            {zones.length} zone{zones.length > 1 ? 's' : ''} · cliquez pour voir les plaques
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {zones.map((z) => (
+              <button
+                key={z.zone}
+                onClick={() => setSelectedZone(z.zone)}
+                className="group flex items-center gap-4 rounded-2xl p-4 shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
+                style={{ background: '#0026A3', borderRadius: '16px', color: '#FFFFFF' }}
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl" style={{ background: 'rgba(255,255,255,0.18)' }}>
+                  📍
+                </div>
+                <div className="min-w-0 flex-1 text-left">
+                  <h3 className="text-sm font-bold uppercase leading-tight tracking-wide" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+                    {z.zone}
+                  </h3>
+                  <p className="mt-0.5 text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>
+                    {z.count} plaque{z.count > 1 ? 's' : ''} · {z.active} active{z.active > 1 ? 's' : ''}
+                  </p>
+                </div>
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-1" style={{ background: '#FFFFFF' }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0026A3" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </div>
+              </button>
+            ))}
+          </div>
+          {zones.length === 0 && (
+            <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+              <p className="text-sm text-[#1A1A1A]/50">Aucune plaque trouvée. Générez un lot ou pré-chargez une ville.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* === Vue tableau (quand une zone est sélectionnée OU recherche active) === */}
+      {(selectedZone || search.trim()) && (
+        <div className="space-y-3">
+          {/* Bouton retour vers les zones */}
+          {selectedZone && (
+            <button
+              onClick={() => setSelectedZone(null)}
+              className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0026A3] shadow-sm transition hover:shadow-md"
+            >
+              <ArrowLeft className="size-4" />
+              Retour aux zones
+            </button>
+          )}
+          {selectedZone && (
+            <h3 className="text-lg font-bold text-[#0026A3]" style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}>
+              Zone {selectedZone} · {filtered.length} plaque{filtered.length > 1 ? 's' : ''}
+            </h3>
+          )}
+
+      {/* Liste plaques (tableau avec URL QR) */}
       <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
@@ -2603,9 +2694,9 @@ function PlatesManagementView({
               <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">N°</th>
               <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Lieu</th>
               <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Quartier</th>
+              <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">URL QR directe</th>
               <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">GPS</th>
               <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
-              <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Scans</th>
               <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Action</th>
             </tr>
           </thead>
@@ -2615,6 +2706,25 @@ function PlatesManagementView({
                 <td className="px-4 py-3 font-bold text-[#1A1A1A]">{p.plateNumber}</td>
                 <td className="px-4 py-3 text-[#1A1A1A]/80">{p.label}</td>
                 <td className="px-4 py-3 text-[#1A1A1A]/60">{p.district ?? '—'}</td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`${origin}/?cityPlate=${p.qrToken}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-[#0026A3] underline hover:text-[#001F7A]"
+                    >
+                      /?cityPlate={p.qrToken.slice(0, 12)}…
+                    </a>
+                    <button
+                      onClick={() => copyQrUrl(p.qrToken)}
+                      className="rounded-md bg-[#FFD700]/15 px-2 py-1 text-[10px] font-bold text-[#B8964F] transition hover:bg-[#FFD700]/25"
+                      title="Copier l'URL complète"
+                    >
+                      Copier
+                    </button>
+                  </div>
+                </td>
                 <td className="px-4 py-3 text-xs text-[#1A1A1A]/50">
                   {p.lat != null ? `${p.lat.toFixed(4)}, ${p.lng?.toFixed(4)}` : '—'}
                 </td>
@@ -2629,7 +2739,6 @@ function PlatesManagementView({
                     {p.status === 'pending' ? 'En attente' : p.status}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-[#1A1A1A]/60">{p.scanCount}</td>
                 <td className="px-4 py-3 text-right">
                   <Button size="sm" variant="outline" onClick={() => openEdit(p)} className="border-[#EAE5DC] text-[#1A1A1A] hover:border-[#FFD700]">
                     Éditer
@@ -2652,6 +2761,8 @@ function PlatesManagementView({
           </div>
         )}
       </div>
+        </div>
+      )}
 
       {/* Dialog génération lot */}
       {showBatchDialog && (
