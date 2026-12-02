@@ -527,15 +527,17 @@ function Header({
           </button>
         </nav>
 
-        {/* Right CTAs */}
-        <div className="hidden md:flex items-center gap-3">
+        {/* Right CTAs — "Se connecter" toujours visible (mobile + desktop) */}
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             onClick={onLogin}
-            className="text-sm font-medium text-[#1A1A1A]/80 transition-colors hover:text-[#1A1A1A]"
+            className="text-sm font-medium text-[#1A1A1A]/80 transition-colors hover:text-[#1A1A1A] whitespace-nowrap"
           >
             Se connecter
           </button>
-          <CtaSignup onSignup={onSignup} />
+          <div className="hidden sm:block">
+            <CtaSignup onSignup={onSignup} />
+          </div>
         </div>
 
         {/* Mobile hamburger */}

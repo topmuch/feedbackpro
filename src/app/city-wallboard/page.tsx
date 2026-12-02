@@ -39,6 +39,8 @@ import {
   Clock,
   MapPin,
   AlertTriangle,
+  Maximize,
+  Minimize,
 } from 'lucide-react'
 import { parler } from '@/lib/staff-tts'
 
@@ -294,6 +296,24 @@ export default function CityWallboardPage() {
   const [now, setNow] = useState<Date | null>(null)
   const [soundOn, setSoundOn] = useState<boolean>(true)
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false)
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false)
+
+  // Plein écran pour affichage TV (masque le menu Chrome)
+  const toggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {})
+    } else {
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {})
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const handler = () => setIsFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', handler)
+    return () => document.removeEventListener('fullscreenchange', handler)
+  }, [])
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const seenIdsRef = useRef<Set<string>>(new Set())
@@ -589,6 +609,23 @@ export default function CityWallboardPage() {
             }}
           >
             {soundOn ? <Volume2 className="h-5 w-5 md:h-7 md:w-7" /> : <VolumeX className="h-5 w-5 md:h-7 md:w-7" />}
+          </button>
+
+          {/* Plein écran pour TV — masque le menu Chrome */}
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Quitter plein écran' : 'Plein écran TV'}
+            title={isFullscreen ? 'Quitter plein écran' : 'Mode plein écran pour TV (masque Chrome)'}
+            className="flex h-10 w-10 shrink-0 items-center justify-center transition-colors md:h-14 md:w-14"
+            style={{
+              backgroundColor: isFullscreen ? YELLOW : WHITE,
+              borderRadius: '14px',
+              color: isFullscreen ? BLACK : BLUE,
+              border: `2px solid ${isFullscreen ? BLACK : BLUE}`,
+            }}
+          >
+            {isFullscreen ? <Minimize className="h-5 w-5 md:h-7 md:w-7" /> : <Maximize className="h-5 w-5 md:h-7 md:w-7" />}
           </button>
         </div>
       </header>

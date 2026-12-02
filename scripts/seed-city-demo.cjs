@@ -303,3 +303,53 @@ main()
     db.$disconnect()
     // Ne pas faire échouer le démarrage du conteneur
   })
+
+// ============================================================
+// SEED NOTIFICATION TEMPLATES (city) + ACTIVATE BELL CANAL
+// ------------------------------------------------------------
+// Sans ces templates, dispatchNotification() ne trouve aucun template
+// et n'envoie AUCUNE notification (dashboard bell, push, email).
+// On seed les 7 templates city + on active le canal "bell" (cloche
+// dashboard) qui ne nécessite aucun service externe.
+// ============================================================
+async function seedNotifications() {
+  const { PrismaClient } = require('@prisma/client')
+  const ndb = new PrismaClient()
+  try {
+    const templates = [
+      { trigger: 'city_new_incident', label: 'Nouvel incident ville', tenantType: 'city', channels: '["push_pwa","bell"]', recipient: 'assigned_staff', template: 'Nouveau signalement {TYPE} à {ZONE}. Lien: {LIEN_DIRECT}', description: 'Un citoyen a signalé un incident', active: true },
+      { trigger: 'city_incident_resolved', label: 'Incident résolu ville', tenantType: 'city', channels: '["bell"]', recipient: 'citizen', template: 'Votre signalement {TYPE} a été résolu par {SERVICE}.', description: 'Un incident citoyen a été résolu', active: true },
+      { trigger: 'city_sos_silent', label: 'SOS silencieux ville', tenantType: 'city', channels: '["push_pwa","bell"]', recipient: 'assigned_staff', template: 'SOS SILENCIEUX déclenché à {ZONE}. ID: {INCIDENT_ID}', description: 'Un citoyen a déclenché un SOS silencieux', active: true },
+      { trigger: 'city_new_rdv', label: 'Nouveau RDV ville', tenantType: 'city', channels: '["email","bell"]', recipient: 'secretariat', template: 'Nouveau RDV demandé par {NAME}. Motif: {MOTIF}. Réf: {REFERENCE}', description: 'Un citoyen a demandé un RDV', active: true },
+      { trigger: 'city_new_business', label: 'Nouvelle boutique ville', tenantType: 'city', channels: '["bell"]', recipient: 'secretariat', template: 'Nouvelle inscription boutique: {NAME}. Plan: {PLAN}', description: 'Un commerce s est inscrit', active: true },
+      { trigger: 'city_daily_report', label: 'Rapport quotidien ville', tenantType: 'city', channels: '["email","bell"]', recipient: 'director', template: 'Rapport quotidien: {TOTAL} incidents, {RESOLVED} résolus, {PENDING} en attente.', description: 'Rapport quotidien de la ville', active: true },
+      { trigger: 'city_escalation_24h', label: 'Escalade 24h ville', tenantType: 'city', channels: '["email","bell"]', recipient: 'director', template: 'ESCALADE: {COUNT} incident(s) non résolu(s) > 24h dans {ZONES}.', description: 'Incidents non résolus depuis 24h', active: true },
+    ]
+
+    let count = 0
+    for (const t of templates) {
+      await ndb.notificationTemplate.upsert({
+        where: { trigger: t.trigger },
+        create: t,
+        update: { active: true, channels: t.channels, recipient: t.recipient, template: t.template },
+      })
+      count++
+    }
+    console.log(`✓ ${count} templates notification city seedés`)
+
+    // Active le canal "bell" (cloche dashboard) — pas de service externe requis
+    await ndb.notificationSetting.upsert({
+      where: { canal: 'bell' },
+      create: { canal: 'bell', active: true, config: '{}' },
+      update: { active: true },
+    })
+    console.log('✓ Canal bell (cloche dashboard) activé')
+
+    await ndb.$disconnect()
+  } catch (e) {
+    console.error('⚠️  Seed notifications (non bloquant):', e.message)
+    ndb.$disconnect()
+  }
+}
+
+seedNotifications()
