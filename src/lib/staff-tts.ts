@@ -150,8 +150,11 @@ function speakViaBrowser(texte: string, lang: TtsLang): void {
 
 /**
  * Annonce vocale.
- *   - Wolof + Anglais : TTS serveur (meilleure qualité), fallback navigateur.
  *   - Français : Web Speech API navigateur (instantané).
+ *   - Anglais : TTS serveur (voix 'jam'), fallback navigateur.
+ *   - Wolof : aucune voix TTS native n'existe sur le marché. On utilise la
+ *     voix française pour prononcer le texte Wolof (meilleur qu'une voix
+ *     chinoise sur du Wolof). Le texte affiché reste en Wolof.
  *
  * Coupe toute annonce en cours avant de parler.
  *
@@ -160,7 +163,11 @@ function speakViaBrowser(texte: string, lang: TtsLang): void {
  */
 export function parler(texte: string, lang?: TtsLang): void {
   if (typeof window === 'undefined') return
-  const effectiveLang = lang ?? defaultLang
+  let effectiveLang = lang ?? defaultLang
+  // Wolof : pas de voix TTS native → voix française (le texte reste Wolof)
+  if (effectiveLang === 'wo-SN') {
+    effectiveLang = 'fr-FR'
+  }
   stopCurrent()
 
   // Français : navigateur (instantané, qualité correcte)
@@ -169,10 +176,9 @@ export function parler(texte: string, lang?: TtsLang): void {
     return
   }
 
-  // Wolof + Anglais : TTS serveur, fallback navigateur si échec
+  // Anglais : TTS serveur, fallback navigateur si échec
   speakViaServer(texte, effectiveLang).then((ok) => {
     if (!ok) {
-      // Fallback : voix navigateur (moindre qualité mais fonctionnel)
       speakViaBrowser(texte, effectiveLang)
     }
   })
