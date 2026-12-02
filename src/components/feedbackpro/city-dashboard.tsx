@@ -2443,15 +2443,17 @@ function PlatesManagementView({
   }, [plates, search, statusFilter, selectedZone])
 
   // Regroupement par zone (district) pour la vue par zones
+  // NB: on utilise un Record (pas new Map()) car l'icône lucide-react <Map>
+  // masque le constructeur global Map dans ce fichier.
   const zones = useMemo(() => {
-    const map = new Map<string, CityPlate[]>()
+    const map: Record<string, CityPlate[]> = {}
     for (const p of plates) {
       const zone = p.district ?? 'Non assigné'
-      const arr = map.get(zone) ?? []
+      const arr = map[zone] ?? []
       arr.push(p)
-      map.set(zone, arr)
+      map[zone] = arr
     }
-    return Array.from(map.entries())
+    return Object.entries(map)
       .map(([zone, plates]) => ({ zone, plates, count: plates.length, active: plates.filter(p => p.status === 'active').length }))
       .sort((a, b) => b.count - a.count)
   }, [plates])
