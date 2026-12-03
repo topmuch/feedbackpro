@@ -2,10 +2,14 @@
 // /api/city/qr-config
 // ------------------------------------------------------------
 // Configuration personnalisable du QR code citoyen.
-// La mairie peut personnaliser le titre, sous-titre et services
-// affichés sur le QR code depuis le dashboard.
+// La mairie peut personnaliser :
+//   - Titre, sous-titre, nom Aminata
+//   - Services mairie (label + phone)
+//   - Téléphones par service (État Civil, Impôts, Légalisation,
+//     Urbanisme, Secrétariat, Police, Pompiers, SAMU, RDV Maire)
+//   - Horaires par service
 //
-// GET  → { ok, data: { qrTitle, qrSubtitle, mairieServices, aminataName } }
+// GET  → { ok, data: { qrTitle, qrSubtitle, mairieServices, aminataName, servicePhones } }
 // POST → sauvegarde la configuration
 // ============================================================
 
@@ -27,11 +31,25 @@ const DEFAULT_SERVICES = JSON.stringify([
   { label: 'Impôts et taxes', phone: '+221338000003' },
 ])
 
+// Téléphones par service — valeurs par défaut (numéros nationaux Senegal)
+const DEFAULT_SERVICE_PHONES = JSON.stringify({
+  etatCivil:    { phone: '+221338000000', hours: 'Lun-Ven 8h-12h30 / 15h-17h', email: '' },
+  impots:       { phone: '+221338000003', hours: 'Lun-Ven 8h-12h30 / 15h-17h' },
+  legalisation: { phone: '+221338000002', hours: 'Lun-Ven 8h-12h30 / 15h-17h', price: '500 FCFA par document' },
+  urbanisme:    { phone: '+221338000001', hours: 'Lun-Ven 8h-12h30 / 15h-17h' },
+  secretariat:  { phone: '+221338000000', hours: 'Lun-Ven 8h-17h', email: '' },
+  police:       { phone: '17' },
+  pompiers:     { phone: '18' },
+  samu:         { phone: '1515' },
+  rdvMaire:     { phone: '+221338000000', email: '' },
+})
+
 export async function GET() {
   const qrTitle = await getSetting('city_qr_title', DEFAULT_TITLE)
   const qrSubtitle = await getSetting('city_qr_subtitle', DEFAULT_SUBTITLE)
   const aminataName = await getSetting('city_aminata_name', DEFAULT_AMINATA_NAME)
   const mairieServicesRaw = await getSetting('city_mairie_services', DEFAULT_SERVICES)
+  const servicePhonesRaw = await getSetting('city_service_phones', DEFAULT_SERVICE_PHONES)
 
   let mairieServices: Array<{ label: string; phone: string }> = []
   try {
@@ -40,11 +58,17 @@ export async function GET() {
     mairieServices = JSON.parse(DEFAULT_SERVICES)
   }
 
-  return ok({ qrTitle, qrSubtitle, mairieServices, aminataName })
+  let servicePhones: Record<string, { phone?: string; hours?: string; email?: string; price?: string }> = {}
+  try {
+    servicePhones = JSON.parse(servicePhonesRaw)
+  } catch {
+    servicePhones = JSON.parse(DEFAULT_SERVICE_PHONES)
+  }
+
+  return ok({ qrTitle, qrSubtitle, mairieServices, aminataName, servicePhones })
 }
 
 export async function POST(req: NextRequest) {
-  // Auth guard — mairie connectée uniquement.
   const ctx = await requireCityMairie(req)
   if (!ctx) return unauthorized()
 
@@ -60,6 +84,7 @@ export async function POST(req: NextRequest) {
     qrSubtitle?: string
     mairieServices?: Array<{ label: string; phone: string }>
     aminataName?: string
+    servicePhones?: Record<string, { phone?: string; hours?: string; email?: string; price?: string }>
   }
 
   if (typeof b.qrTitle === 'string' && b.qrTitle.trim().length > 0) {
@@ -69,8 +94,6 @@ export async function POST(req: NextRequest) {
     await setSetting('city_qr_subtitle', b.qrSubtitle.trim().slice(0, 300))
   }
   if (typeof b.aminataName === 'string') {
-    // Nom de l'assistante vocale (ex: Aminata, Marianne, Marie, Amina…).
-    // On garde un fallback sur la valeur par défaut si la chaîne est vide.
     const name = b.aminataName.trim()
     await setSetting('city_aminata_name', name.length > 0 ? name.slice(0, 30) : DEFAULT_AMINATA_NAME)
   }
@@ -79,6 +102,20 @@ export async function POST(req: NextRequest) {
       .filter(s => s && typeof s.label === 'string' && typeof s.phone === 'string')
       .slice(0, 20)
     await setSetting('city_mairie_services', JSON.stringify(clean))
+  }
+  if (b.servicePhones && typeof b.servicePhones === 'object') {
+    // Valide + nettoie les téléphones par service
+    const clean: Record<string, Record<string, string>> = {}
+    for (const [key, val] of Object.entries(b.servicePhones)) {
+      if (val && typeof val === 'object') {
+        clean[key] = {}
+        if (typeof val.phone === 'string') clean[key].phone = val.phone.trim().slice(0, 30)
+        if (typeof val.hours === 'string') clean[key].hours = val.hours.trim().slice(0, 100)
+        if (typeof val.email === 'string') clean[key].email = val.email.trim().slice(0, 100)
+        if (typeof val.price === 'string') clean[key].price = val.price.trim().slice(0, 50)
+      }
+    }
+    await setSetting('city_service_phones', JSON.stringify(clean))
   }
 
   console.log('[city-qr-config] Configuration QR mise à jour par la mairie')

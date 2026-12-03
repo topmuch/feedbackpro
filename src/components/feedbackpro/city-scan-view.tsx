@@ -749,6 +749,63 @@ const MAIRIE_SERVICES = [
   { label: "Carte d'identité", phone: '+221338000003' },
 ]
 
+// servicePhones — téléphones / horaires / email / tarif configurables par
+// service municipal, chargés depuis /api/city/qr-config et propagés aux
+// cartes MairieView + UrgenceView via qrConfig.servicePhones. Chaque entrée
+// est facultative : la mairie ne remplit que les champs qu'elle souhaite
+// rendre publics. Les cartes utilisent les valeurs configurées à la place
+// des valeurs codées en dur, avec repli sur ces dernières si le champ est
+// vide (ex: police → 17 par défaut).
+type ServicePhoneEntry = {
+  phone?: string
+  hours?: string
+  email?: string
+  price?: string
+}
+
+type ServicePhones = {
+  etatCivil?: ServicePhoneEntry
+  impots?: ServicePhoneEntry
+  legalisation?: ServicePhoneEntry
+  urbanisme?: ServicePhoneEntry
+  secretariat?: ServicePhoneEntry
+  police?: ServicePhoneEntry
+  pompiers?: ServicePhoneEntry
+  samu?: ServicePhoneEntry
+  rdvMaire?: ServicePhoneEntry
+}
+
+// Valeurs par défaut des cartes MairieView quand la configuration mairie
+// n'a pas encore été publiée (ou champs vides). Garantit qu'un numéro
+// d'urgence reste joignable même hors configuration.
+const DEFAULT_SERVICE_PHONES: Readonly<ServicePhones> = {
+  etatCivil:    { phone: '+221338000000', hours: 'Lun-Ven 8h-12h30 / 15h-17h' },
+  impots:       { phone: '+221338000002', hours: 'Lun-Ven 8h30-12h / 14h30-16h30' },
+  legalisation: { phone: '+221338000000', hours: 'Lun-Ven 9h-12h / 15h-16h30', price: '500 FCFA par document' },
+  urbanisme:    { phone: '+221338000001', hours: 'Lun-Ven 8h30-12h30 / 15h-17h' },
+  secretariat:  { phone: '+221338000000', hours: 'Lun-Ven 8h-16h', email: 'contact@mairie.sn' },
+  police:       { phone: '17' },
+  pompiers:     { phone: '18' },
+  samu:         { phone: '1515' },
+  rdvMaire:     { phone: '+221338000000', email: 'rdv.maire@mairie.sn' },
+}
+
+/** Renvoie une entrée servicePhones non-null : utilise la valeur configurée
+ *  si elle existe et n'est pas vide, sinon la valeur par défaut. Garantit
+ *  que les cartes reçoivent toujours un objet exploitable. */
+function resolveServicePhone(
+  configured: ServicePhoneEntry | undefined,
+  fallback: ServicePhoneEntry,
+): ServicePhoneEntry {
+  if (!configured) return fallback
+  return {
+    phone: configured.phone?.trim() ? configured.phone : fallback.phone,
+    hours: configured.hours?.trim() ? configured.hours : fallback.hours,
+    email: configured.email?.trim() ? configured.email : fallback.email,
+    price: configured.price?.trim() ? configured.price : fallback.price,
+  }
+}
+
 // ============================================================
 // Helpers
 // ============================================================
@@ -1623,11 +1680,15 @@ export function CityScanView({
   // par la mairie via /api/city/qr-config. Récupéré une fois au montage.
   // Tant que l'API n'a pas répondu, qrConfig reste null → les vues utilisent
   // leurs valeurs codées en dur (isNight greeting, MAIRIE_SERVICES…).
+  // servicePhones (téléphones / horaires / email / tarif des services mairie
+  // + urgences) est propagé à MairieView et UrgenceView pour remplacer les
+  // valeurs codées en dur des cartes.
   const [qrConfig, setQrConfig] = useState<{
     qrTitle: string
     qrSubtitle: string
     aminataName: string
     mairieServices: Array<{ label: string; phone: string }>
+    servicePhones?: ServicePhones
   } | null>(null)
   useEffect(() => {
     fetch('/api/city/qr-config', { cache: 'no-store' })
@@ -1640,6 +1701,7 @@ export function CityScanView({
             qrSubtitle?: string
             aminataName?: string
             mairieServices?: Array<{ label: string; phone: string }>
+            servicePhones?: ServicePhones
           }
         }) => {
           if (d?.ok && d.data) {
@@ -1650,6 +1712,7 @@ export function CityScanView({
               mairieServices: Array.isArray(d.data.mairieServices)
                 ? d.data.mairieServices
                 : [],
+              servicePhones: d.data.servicePhones ?? {},
             })
           }
         },
@@ -2429,6 +2492,7 @@ export function CityScanView({
               gpsLoading={gpsLoading}
               submitting={submitting}
               onSubmit={handleSubmitIncident}
+              servicePhones={qrConfig?.servicePhones}
             />
           )}
           {activeModule === 'signalement' && (
@@ -2607,6 +2671,7 @@ function MainView({
     qrSubtitle: string
     aminataName: string
     mairieServices: Array<{ label: string; phone: string }>
+    servicePhones?: ServicePhones
   } | null
   /** Langue UI courante (FR / WO / EN). */
   lang: Lang
@@ -3159,6 +3224,7 @@ function UrgenceView({
   gpsLoading,
   submitting,
   onSubmit,
+  servicePhones,
 }: {
   plate: CityPlate
   citizenPhone: string | null
@@ -3174,8 +3240,21 @@ function UrgenceView({
     requireGps?: boolean
     confirmation: Confirmation
   }) => void
+  /** Téléphones d'urgence configurés par la mairie (Police / Pompiers / SAMU).
+   *  Propagés depuis CityScanView via /api/city/qr-config. Repli sur les
+   *  numéros nationaux (17 / 18 / 1515) si non configurés. */
+  servicePhones?: ServicePhones
 }) {
   const { toast } = useToast()
+
+  // Résolution des numéros d'urgence : priorité à la configuration mairie,
+  // repli sur les numéros nationaux (17 / 18 / 1515) si champ vide ou absent.
+  const policePhone =
+    servicePhones?.police?.phone?.trim() || DEFAULT_SERVICE_PHONES.police!.phone!
+  const pompiersPhone =
+    servicePhones?.pompiers?.phone?.trim() || DEFAULT_SERVICE_PHONES.pompiers!.phone!
+  const samuPhone =
+    servicePhones?.samu?.phone?.trim() || DEFAULT_SERVICE_PHONES.samu!.phone!
 
   // --- SOS silencieux : état local ---
   const longPressTimerRef = useRef<number | null>(null)
@@ -3516,11 +3595,11 @@ function UrgenceView({
                 Appel direct · gratuit · 24h/24
               </p>
               <a
-                href="tel:17"
+                href={`tel:${policePhone}`}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1A1A1A] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#333] active:scale-[0.98]"
               >
                 <Phone className="size-5" />
-                Appeler le 17
+                Appeler le {policePhone}
               </a>
             </div>
           )}
@@ -3538,11 +3617,11 @@ function UrgenceView({
                 Incendie & secours · 24h/24
               </p>
               <a
-                href="tel:18"
+                href={`tel:${pompiersPhone}`}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#DC2626] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#B91C1C] active:scale-[0.98]"
               >
                 <Phone className="size-5" />
-                Appeler le 18
+                Appeler le {pompiersPhone}
               </a>
             </div>
           )}
@@ -3560,11 +3639,11 @@ function UrgenceView({
                 Urgences médicales · 24h/24
               </p>
               <a
-                href="tel:1515"
+                href={`tel:${samuPhone}`}
                 className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 py-4 text-base font-bold text-white shadow-lg transition hover:bg-[#047857] active:scale-[0.98]"
               >
                 <Phone className="size-5" />
-                Appeler le 1515
+                Appeler le {samuPhone}
               </a>
             </div>
           )}
@@ -6908,6 +6987,7 @@ function MairieView({
     qrTitle: string
     qrSubtitle: string
     mairieServices: Array<{ label: string; phone: string }>
+    servicePhones?: ServicePhones
   } | null
 }) {
   const { toast } = useToast()
@@ -7063,11 +7143,27 @@ function MairieView({
 
   // Résout un numéro de téléphone municipal à partir du libellé du service
   // (configuration mairie prioritaire, sinon valeur codée MAIRIE_SERVICES,
-  // sinon standard principal). Utilisé par les cartes de service.
+  // sinon standard principal). Utilisé pour les replis ponctuels (ex: carte
+  // « chef de quartier » non configuré).
   const mairiePhone = (label: string): string =>
     qrConfig?.mairieServices?.find((s) => s.label.toLowerCase().includes(label))?.phone ??
     MAIRIE_SERVICES.find((s) => s.label.toLowerCase().includes(label))?.phone ??
     '+221338000000'
+
+  // servicePhones résolus : pour chaque service on prend la valeur configurée
+  // par la mairie (qrConfig.servicePhones) ou, à défaut / si vide, la valeur
+  // codée dans DEFAULT_SERVICE_PHONES. Les cartes MairieServiceCard consomment
+  // directement ces entrées (phone / hours / email / price) au lieu de valeurs
+  // en dur — la mairie pilote désormais l'intégralité du contenu affiché.
+  const sp = qrConfig?.servicePhones
+  const svc = {
+    etatCivil:    resolveServicePhone(sp?.etatCivil,    DEFAULT_SERVICE_PHONES.etatCivil!),
+    impots:       resolveServicePhone(sp?.impots,       DEFAULT_SERVICE_PHONES.impots!),
+    legalisation: resolveServicePhone(sp?.legalisation, DEFAULT_SERVICE_PHONES.legalisation!),
+    urbanisme:    resolveServicePhone(sp?.urbanisme,    DEFAULT_SERVICE_PHONES.urbanisme!),
+    secretariat:  resolveServicePhone(sp?.secretariat,  DEFAULT_SERVICE_PHONES.secretariat!),
+    rdvMaire:     resolveServicePhone(sp?.rdvMaire,     DEFAULT_SERVICE_PHONES.rdvMaire!),
+  }
 
   // Soumission du formulaire de RDV → POST /api/city/appointments
   // Référence renvoyée par l'API (ex: "RDV-1544DFF") affichée en confirmation.
@@ -7306,9 +7402,10 @@ function MairieView({
             'Acte de décès',
             'Livret de famille',
           ]}
-          hours="Lun-Ven 8h-12h30 / 15h-17h"
-          contactPhone={mairiePhone('état civil')}
+          hours={svc.etatCivil.hours}
+          contactPhone={svc.etatCivil.phone}
           contactLabel="Contacter le secrétariat"
+          email={svc.etatCivil.email}
         />
       )}
 
@@ -7325,8 +7422,8 @@ function MairieView({
             'Déclaration de revenus',
             'Certificat de versement',
           ]}
-          hours="Lun-Ven 8h30-12h / 14h30-16h30"
-          contactPhone={mairiePhone('impôt')}
+          hours={svc.impots.hours}
+          contactPhone={svc.impots.phone}
           contactLabel="Contacter le secrétariat"
         />
       )}
@@ -7341,9 +7438,9 @@ function MairieView({
             'Pièce d\'identité (CNI ou passeport)',
             'Document à légaliser',
           ]}
-          price="500 FCFA par document"
-          hours="Lun-Ven 9h-12h / 15h-16h30"
-          contactPhone={mairiePhone('légalisation')}
+          price={svc.legalisation.price}
+          hours={svc.legalisation.hours}
+          contactPhone={svc.legalisation.phone}
           contactLabel="Contacter le secrétariat"
         />
       )}
@@ -7361,8 +7458,8 @@ function MairieView({
             "Plan d'aménagement",
             'Conformité de travaux',
           ]}
-          hours="Lun-Ven 8h30-12h30 / 15h-17h"
-          contactPhone={mairiePhone('permis')}
+          hours={svc.urbanisme.hours}
+          contactPhone={svc.urbanisme.phone}
           contactLabel="Contacter le secrétariat"
         />
       )}
@@ -7373,10 +7470,10 @@ function MairieView({
           icon={Phone}
           title="Secrétariat"
           description="Courrier, réclamations, renseignements généraux."
-          hours="Lun-Ven 8h-16h"
-          contactPhone={mairiePhone('secrétariat')}
+          hours={svc.secretariat.hours}
+          contactPhone={svc.secretariat.phone}
           contactLabel="Appeler le secrétariat"
-          email="contact@mairie.sn"
+          email={svc.secretariat.email}
         />
       )}
 
@@ -7524,6 +7621,31 @@ function MairieView({
             </button>
           </form>
         )}
+
+        {/* --- Contact direct du secrétariat du Maire --- */}
+        {/* Numéro / email configurés par la mairie (servicePhones.rdvMaire).
+            Affichés sous le formulaire pour permettre un contact direct en
+            dehors d'une demande formelle de RDV. */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {svc.rdvMaire.phone && (
+            <a
+              href={`tel:${svc.rdvMaire.phone}`}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/15 py-2.5 text-sm font-bold text-white transition hover:bg-white/25"
+            >
+              <Phone className="size-4" />
+              Appeler le secrétariat
+            </a>
+          )}
+          {svc.rdvMaire.email && (
+            <a
+              href={`mailto:${svc.rdvMaire.email}`}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/30 py-2.5 text-sm font-bold text-white transition hover:bg-white/10"
+            >
+              <Mail className="size-4" />
+              Email
+            </a>
+          )}
+        </div>
       </section>
       )}
 
@@ -7599,7 +7721,7 @@ function MairieView({
                 Contactez le secrétariat de la mairie.
               </p>
               <a
-                href={`tel:${mairiePhone('secrétariat')}`}
+                href={`tel:${svc.secretariat.phone}`}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0026A3] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#001d7a]"
               >
                 <Phone className="size-4" />

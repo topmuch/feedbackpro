@@ -9815,12 +9815,100 @@ function TarifsView() {
 
 type QrMairieService = { label: string; phone: string }
 
+// servicePhones — téléphones / horaires / email / tarif configurables par
+// service municipal (état civil, impôts, légalisation…). Stockés côté API
+// dans la colonne JSON servicePhones de CityQrConfig et consommés par la
+// PWA citoyenne (cartes MairieView + UrgenceView). Chaque entrée est
+// facultative : la mairie ne remplit que les champs qu'elle souhaite rendre
+// publics (ex: police/pompiers/samu → numéro seul, légalisation → + tarif).
+type ServicePhoneEntry = {
+  phone?: string
+  hours?: string
+  email?: string
+  price?: string
+}
+
+type ServicePhones = {
+  etatCivil?: ServicePhoneEntry
+  impots?: ServicePhoneEntry
+  legalisation?: ServicePhoneEntry
+  urbanisme?: ServicePhoneEntry
+  secretariat?: ServicePhoneEntry
+  police?: ServicePhoneEntry
+  pompiers?: ServicePhoneEntry
+  samu?: ServicePhoneEntry
+  rdvMaire?: ServicePhoneEntry
+}
+
+// Valeurs initiales : numéros d'urgence nationaux (Sénégal) pré-remplis par
+// défaut tant que la mairie n'a pas configuré ses propres numéros.
+const DEFAULT_SERVICE_PHONES: ServicePhones = {
+  police: { phone: '17' },
+  pompiers: { phone: '18' },
+  samu: { phone: '1515' },
+}
+
+// Ligne d'un service dans la section « Téléphones & Services » : libellé du
+// service à gauche, champs (phone / hours / email / price) à droite dans une
+// grille responsive (1 colonne en mobile, autant de colonnes que de champs sur
+// sm+). Patron cohérent avec les cartes existantes (bordure fine, fond blanc).
+function ServicePhoneRow({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="rounded-xl border border-[#0026A3]/10 bg-white p-3 shadow-sm">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0026A3]">
+        {label}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </div>
+  )
+}
+
+// Champ élémentaire (label + Input) réutilisé pour chaque propriété d'un
+// service (phone / hours / email / price). Reprend le style des Input
+// présents dans QrCodeConfigView (bordure bleue fine, focus bleu).
+function ServicePhoneField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-medium text-[#1A1A1A]/70">
+        {label}
+      </label>
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+      />
+    </div>
+  )
+}
+
 function QrCodeConfigView() {
   const { toast } = useToast()
   const [qrTitle, setQrTitle] = useState('')
   const [qrSubtitle, setQrSubtitle] = useState('')
   const [aminataName, setAminataName] = useState('Aminata')
   const [mairieServices, setMairieServices] = useState<QrMairieService[]>([])
+  // servicePhones — éditable dans la section « Téléphones & Services ».
+  // Initialisé avec les numéros d'urgence par défaut (17 / 18 / 1515).
+  const [servicePhones, setServicePhones] = useState<ServicePhones>(
+    () => structuredClone(DEFAULT_SERVICE_PHONES),
+  )
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -9830,13 +9918,28 @@ function QrCodeConfigView() {
     setLoading(true)
     fetch('/api/city/qr-config', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: QrMairieService[] } }) => {
+      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: QrMairieService[]; servicePhones?: ServicePhones } }) => {
         if (cancelled) return
         if (res?.ok && res.data) {
           setQrTitle(res.data.qrTitle ?? '')
           setQrSubtitle(res.data.qrSubtitle ?? '')
           setAminataName(res.data.aminataName ?? 'Aminata')
           setMairieServices(Array.isArray(res.data.mairieServices) ? res.data.mairieServices : [])
+          // Fusion des servicePhones chargés avec les valeurs par défaut
+          // (numéros d'urgence nationaux) pour que les champs d'urgence
+          // restent pré-remplis même si la mairie ne les a jamais configurés.
+          const loaded = res.data.servicePhones ?? {}
+          setServicePhones({
+            etatCivil: loaded.etatCivil ?? {},
+            impots: loaded.impots ?? {},
+            legalisation: loaded.legalisation ?? {},
+            urbanisme: loaded.urbanisme ?? {},
+            secretariat: loaded.secretariat ?? {},
+            police: { phone: '17', ...loaded.police },
+            pompiers: { phone: '18', ...loaded.pompiers },
+            samu: { phone: '1515', ...loaded.samu },
+            rdvMaire: loaded.rdvMaire ?? {},
+          })
         }
       })
       .catch(() => {
@@ -9879,13 +9982,31 @@ function QrCodeConfigView() {
     setMairieServices((prev) => prev.filter((_, i) => i !== index))
   }, [])
 
+  // Met à jour un champ (phone / hours / email / price) d'un service de
+  // servicePhones. On préserve les autres champs de l'entrée (ex: modifier
+  // le phone conserve les hours/email déjà saisis) et on garantit que
+  // l'entrée existe avant d'écrire (sinon le spread de undefined lève).
+  const updateServicePhone = useCallback(
+    (
+      service: keyof ServicePhones,
+      field: keyof ServicePhoneEntry,
+      value: string,
+    ) => {
+      setServicePhones((prev) => ({
+        ...prev,
+        [service]: { ...prev[service], [field]: value },
+      }))
+    },
+    [],
+  )
+
   const handleSave = useCallback(async () => {
     setSaving(true)
     try {
       const res = await fetch('/api/city/qr-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices }),
+        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones }),
       })
       if (!res.ok) throw new Error('HTTP error')
       const json = await res.json()
@@ -9906,7 +10027,7 @@ function QrCodeConfigView() {
     } finally {
       setSaving(false)
     }
-  }, [qrTitle, qrSubtitle, aminataName, mairieServices, toast])
+  }, [qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, toast])
 
   if (loading) {
     return (
@@ -10106,6 +10227,173 @@ function QrCodeConfigView() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Carte : Téléphones & Services */}
+      {/* Téléphones / horaires / email / tarif configurables pour chaque
+          service municipal. Ces valeurs alimentent les cartes MairieView et
+          UrgenceView de la PWA citoyenne. Les services d'urgence (Police /
+          Pompiers / SAMU) n'ont qu'un numéro — pré-rempli avec les numéros
+          nationaux 17 / 18 / 1515. */}
+      <div className="rounded-2xl border border-[#0026A3]/15 bg-white p-5 shadow-sm">
+        <div className="mb-1">
+          <h3
+            className="text-base font-bold text-[#0026A3]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            Téléphones &amp; Services
+          </h3>
+          <p className="text-xs text-[#1A1A1A]/60">
+            Numéros, horaires et tarifs affichés sur la page QR du citoyen
+            (cartes Mairie &amp; Urgence). Laissez vide pour masquer un champ.
+          </p>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {/* État Civil */}
+          <ServicePhoneRow label="État Civil">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.etatCivil?.phone ?? ''}
+              onChange={(v) => updateServicePhone('etatCivil', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Horaires"
+              value={servicePhones.etatCivil?.hours ?? ''}
+              onChange={(v) => updateServicePhone('etatCivil', 'hours', v)}
+              placeholder="Lun-Ven 8h-12h30"
+            />
+            <ServicePhoneField
+              label="Email"
+              value={servicePhones.etatCivil?.email ?? ''}
+              onChange={(v) => updateServicePhone('etatCivil', 'email', v)}
+              placeholder="etatcivil@mairie.sn"
+            />
+          </ServicePhoneRow>
+
+          {/* Impôts et taxes */}
+          <ServicePhoneRow label="Impôts et taxes">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.impots?.phone ?? ''}
+              onChange={(v) => updateServicePhone('impots', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Horaires"
+              value={servicePhones.impots?.hours ?? ''}
+              onChange={(v) => updateServicePhone('impots', 'hours', v)}
+              placeholder="Lun-Ven 8h30-12h"
+            />
+          </ServicePhoneRow>
+
+          {/* Légalisation */}
+          <ServicePhoneRow label="Légalisation">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.legalisation?.phone ?? ''}
+              onChange={(v) => updateServicePhone('legalisation', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Horaires"
+              value={servicePhones.legalisation?.hours ?? ''}
+              onChange={(v) => updateServicePhone('legalisation', 'hours', v)}
+              placeholder="Lun-Ven 9h-12h"
+            />
+            <ServicePhoneField
+              label="Tarif"
+              value={servicePhones.legalisation?.price ?? ''}
+              onChange={(v) => updateServicePhone('legalisation', 'price', v)}
+              placeholder="500 FCFA par document"
+            />
+          </ServicePhoneRow>
+
+          {/* Urbanisme */}
+          <ServicePhoneRow label="Urbanisme">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.urbanisme?.phone ?? ''}
+              onChange={(v) => updateServicePhone('urbanisme', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Horaires"
+              value={servicePhones.urbanisme?.hours ?? ''}
+              onChange={(v) => updateServicePhone('urbanisme', 'hours', v)}
+              placeholder="Lun-Ven 8h30-12h30"
+            />
+          </ServicePhoneRow>
+
+          {/* Secrétariat */}
+          <ServicePhoneRow label="Secrétariat">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.secretariat?.phone ?? ''}
+              onChange={(v) => updateServicePhone('secretariat', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Horaires"
+              value={servicePhones.secretariat?.hours ?? ''}
+              onChange={(v) => updateServicePhone('secretariat', 'hours', v)}
+              placeholder="Lun-Ven 8h-16h"
+            />
+            <ServicePhoneField
+              label="Email"
+              value={servicePhones.secretariat?.email ?? ''}
+              onChange={(v) => updateServicePhone('secretariat', 'email', v)}
+              placeholder="contact@mairie.sn"
+            />
+          </ServicePhoneRow>
+
+          {/* Police */}
+          <ServicePhoneRow label="Police">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.police?.phone ?? ''}
+              onChange={(v) => updateServicePhone('police', 'phone', v)}
+              placeholder="17"
+            />
+          </ServicePhoneRow>
+
+          {/* Pompiers */}
+          <ServicePhoneRow label="Pompiers">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.pompiers?.phone ?? ''}
+              onChange={(v) => updateServicePhone('pompiers', 'phone', v)}
+              placeholder="18"
+            />
+          </ServicePhoneRow>
+
+          {/* SAMU */}
+          <ServicePhoneRow label="SAMU">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.samu?.phone ?? ''}
+              onChange={(v) => updateServicePhone('samu', 'phone', v)}
+              placeholder="1515"
+            />
+          </ServicePhoneRow>
+
+          {/* Rendez-vous Maire */}
+          <ServicePhoneRow label="Rendez-vous Maire">
+            <ServicePhoneField
+              label="Téléphone"
+              value={servicePhones.rdvMaire?.phone ?? ''}
+              onChange={(v) => updateServicePhone('rdvMaire', 'phone', v)}
+              placeholder="+221 33 800 00 00"
+            />
+            <ServicePhoneField
+              label="Email"
+              value={servicePhones.rdvMaire?.email ?? ''}
+              onChange={(v) => updateServicePhone('rdvMaire', 'email', v)}
+              placeholder="rdv.maire@mairie.sn"
+            />
+          </ServicePhoneRow>
+        </div>
       </div>
 
       {/* Bouton Enregistrer (en bas, pour la commodité) */}
