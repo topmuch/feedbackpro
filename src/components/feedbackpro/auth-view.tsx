@@ -29,7 +29,7 @@
 // la vue auth si refreshSession échoue.
 // ============================================================
 
-import { useEffect, useState } from "react"
+import { createElement, useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -49,6 +49,7 @@ import {
   Star,
   Store,
   Plane,
+  PlaneTakeoff,
   Wine,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -75,6 +76,15 @@ const AUTH_CSS = `
 @keyframes fbp-glow { 0%,100%{opacity:.55} 50%{opacity:.95} }
 .fbp-glow { animation: fbp-glow 5s ease-in-out infinite; }
 .fbp-serif { font-family:'Playfair Display', Georgia, serif; }
+.fbp-input { border-color:#E5E7EB; }
+.fbp-input:focus-visible {
+  border-color: var(--fbp-accent, #C9A961) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fbp-accent, #C9A961) 14%, transparent) !important;
+  outline: none !important;
+}
+.fbp-tab-underline {
+  transform-origin: left center;
+}
 @media (prefers-reduced-motion: reduce) {
   .fbp-aurora1, .fbp-aurora2, .fbp-aurora3, .fbp-shimmer, .fbp-glow { animation: none; }
 }
@@ -243,6 +253,29 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
 }
 
 // ============================================================
+// Helpers — icônes sectorisées & couleur accent (défaut or)
+// ============================================================
+
+type LucideIcon = typeof Plane
+
+const SECTOR_ICON_MAP: Record<string, LucideIcon> = {
+  airport: Plane,
+  city: Building2,
+  vip: Wine,
+  classic: Store,
+  airline: PlaneTakeoff,
+}
+
+function sectorIcon(id: string): LucideIcon {
+  return SECTOR_ICON_MAP[id] ?? Building2
+}
+
+/** Couleur accent par défaut (or) si pas de secteur fourni. */
+function accentOf(c?: SectorConfig): string {
+  return c?.accentColor ?? "#C9A961"
+}
+
+// ============================================================
 // SECTOR_SELECT — Page de choix du secteur (/secteurs)
 // ------------------------------------------------------------
 // Grille de cartes (Aéroport, Ville Connectée, VIP Lounge,
@@ -281,87 +314,101 @@ export function SectorSelectionView() {
   const secteurs = Object.values(SECTOR_CONFIG)
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#F8F9FA] text-[#1A1A1A]">
+    <div
+      className="relative min-h-screen overflow-hidden text-[#1A1A1A]"
+      style={{
+        background:
+          "radial-gradient(ellipse 80% 60% at 50% 0%, #FFFFFF 0%, #FAFAFA 70%)",
+      }}
+    >
       <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
-      {/* Halos décoratifs clairs */}
-      <div className="pointer-events-none absolute -top-40 -left-32 h-[36rem] w-[36rem] rounded-full bg-[#C9A961]/15 blur-[140px]" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-40 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#0026A3]/10 blur-[140px]" aria-hidden />
 
-      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-10 sm:px-6 lg:px-8">
+      <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         {/* Header */}
-        <header className="mb-10 flex flex-col items-center text-center">
+        <header className="mb-12 flex flex-col items-center text-center lg:mb-16">
           <button
             onClick={retourAccueil}
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#EAE5DC] bg-white px-4 py-2 text-xs font-medium text-[#1A1A1A]/70 shadow-sm transition hover:border-[#C9A961] hover:text-[#1A1A1A]"
+            className="mb-8 inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 transition hover:text-gray-700"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Retour à l&apos;accueil
           </button>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A961]">FeedVoice</p>
-          <h1 className="fbp-serif text-3xl font-bold text-[#1A1A1A] sm:text-4xl lg:text-5xl">Choisissez votre secteur</h1>
-          <p className="mt-4 max-w-2xl text-sm text-[#1A1A1A]/55 sm:text-base">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A961]">
+            FeedVoice
+          </p>
+          <h1 className="fbp-serif text-3xl font-bold text-[#1A1A1A] sm:text-4xl lg:text-5xl">
+            Choisissez votre plateforme
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-gray-500 sm:text-base">
             Sélectionnez la plateforme correspondant à votre activité. Chaque secteur dispose de son propre espace de connexion et de ses fonctionnalités dédiées.
           </p>
         </header>
 
-        {/* Grille de cartes secteur — version claire */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {secteurs.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => choisir(s.id)}
-              className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white text-left shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
-            >
-              {/* Bande colorée du secteur — version claire (tinte légère) */}
-              <div className="relative h-28 overflow-hidden" style={{ background: `linear-gradient(135deg, ${s.accentColor}18 0%, ${s.accentColor}08 100%)` }}>
+        {/* Grille de cartes secteur */}
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {secteurs.map((s) => {
+            const Icon = sectorIcon(s.id)
+            return (
+              <button
+                key={s.id}
+                onClick={() => choisir(s.id)}
+                className="group relative flex flex-col rounded-2xl border border-gray-100 bg-white p-7 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
+              >
+                {/* Liseré accentué animé (apparaît au survol) */}
                 <div
-                  className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl"
-                  style={{ background: `${s.accentColor}25` }}
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1 origin-top scale-y-0 opacity-0 transition-all duration-300 group-hover:scale-y-100 group-hover:opacity-100"
+                  style={{ background: s.accentColor }}
                   aria-hidden
                 />
-                <div className="absolute inset-0 flex items-center justify-between px-6">
-                  <span className="text-4xl drop-shadow-sm">{s.emoji}</span>
-                  <span
-                    className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
-                    style={{ background: `${s.accentColor}20`, color: s.accentColor }}
-                  >
-                    Se connecter
-                  </span>
-                </div>
-              </div>
 
-              {/* Corps */}
-              <div className="flex flex-1 flex-col p-6">
-                <h2 className="fbp-serif text-xl font-bold text-[#1A1A1A]">{s.name}</h2>
-                <p className="mt-1 text-xs font-medium uppercase tracking-wider" style={{ color: s.accentColor }}>
+                {/* Pastille icône colorée (32px) */}
+                <div
+                  className="mb-5 flex h-8 w-8 items-center justify-center rounded-full shadow-sm"
+                  style={{ background: s.accentColor }}
+                >
+                  <Icon className="h-4 w-4 text-white" strokeWidth={2.25} aria-hidden />
+                </div>
+
+                <h2 className="fbp-serif text-lg font-bold leading-tight text-[#1A1A1A]">
+                  {s.name}
+                </h2>
+                <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-400">
                   {s.tagline}
                 </p>
-                <p className="mt-3 text-sm leading-relaxed text-[#1A1A1A]/55">{s.description}</p>
+                <p className="mt-3 text-sm leading-relaxed text-gray-600">
+                  {s.description}
+                </p>
 
                 {/* Features */}
-                <ul className="mt-4 space-y-2">
+                <ul className="mt-5 space-y-2">
                   {s.features.slice(0, 3).map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-xs text-[#1A1A1A]/60">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: s.accentColor }} />
+                    <li
+                      key={f}
+                      className="flex items-start gap-2 text-xs leading-relaxed text-gray-600"
+                    >
+                      <Check
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        style={{ color: s.accentColor }}
+                        aria-hidden
+                      />
                       <span>{f}</span>
                     </li>
                   ))}
                 </ul>
 
-                {/* CTA bas */}
-                <div className="mt-5 flex items-center justify-between border-t border-[#EAE5DC] pt-4">
-                  <span className="text-xs text-[#1A1A1A]/40">Espace dédié</span>
+                {/* CTA bas : lien texte discret avec flèche */}
+                <div className="mt-6 border-t border-gray-100 pt-4">
                   <span
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold transition group-hover:gap-2.5"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium transition-all group-hover:gap-2.5"
                     style={{ color: s.accentColor }}
                   >
-                    Accéder <ArrowRight className="h-4 w-4" />
+                    Accéder <ArrowRight className="h-4 w-4" aria-hidden />
                   </span>
                 </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            )
+          })}
 
-          {/* Carte SuperAdmin (accès discret) — version claire */}
+          {/* Carte SuperAdmin — même design, accent gris discret */}
           <button
             onClick={() => {
               try {
@@ -371,25 +418,42 @@ export function SectorSelectionView() {
               }
               setView("auth-admin")
             }}
-            className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#EAE5DC] bg-gradient-to-br from-[#FAFAF7] to-[#F0EDE5] p-6 text-left shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+            className="group relative flex flex-col rounded-2xl border border-gray-100 bg-white p-7 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
           >
-            <div className="flex items-center justify-between">
-              <ShieldCheck className="h-8 w-8 text-[#C9A961]" />
-              <span className="rounded-full bg-[#C9A961]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#C9A961]">
-                Admin
-              </span>
+            <div
+              className="pointer-events-none absolute inset-y-0 left-0 w-1 origin-top scale-y-0 opacity-0 transition-all duration-300 group-hover:scale-y-100 group-hover:opacity-100"
+              style={{ background: "#9CA3AF" }}
+              aria-hidden
+            />
+            <div className="mb-5 flex h-8 w-8 items-center justify-center rounded-full bg-gray-400 shadow-sm">
+              <ShieldCheck className="h-4 w-4 text-white" strokeWidth={2.25} aria-hidden />
             </div>
-            <h2 className="fbp-serif mt-4 text-xl font-bold text-[#1A1A1A]">Espace SuperAdmin</h2>
-            <p className="mt-1 text-xs font-medium uppercase tracking-wider text-[#C9A961]">
+            <h2 className="fbp-serif text-lg font-bold leading-tight text-[#1A1A1A]">
+              Espace SuperAdmin
+            </h2>
+            <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-gray-400">
               Pilotage de la plateforme
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-[#1A1A1A]/55">
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
               Console d&apos;administration globale : utilisateurs, secteurs, notifications, revenus et opérations.
             </p>
-            <div className="mt-auto flex items-center justify-between border-t border-[#EAE5DC] pt-4">
-              <span className="text-xs text-[#1A1A1A]/40">Accès réservé</span>
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C9A961] transition group-hover:gap-2.5">
-                Accéder <ArrowRight className="h-4 w-4" />
+            <ul className="mt-5 space-y-2">
+              <li className="flex items-start gap-2 text-xs leading-relaxed text-gray-600">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
+                <span>Gestion des utilisateurs & secteurs</span>
+              </li>
+              <li className="flex items-start gap-2 text-xs leading-relaxed text-gray-600">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
+                <span>Supervision des opérations globales</span>
+              </li>
+              <li className="flex items-start gap-2 text-xs leading-relaxed text-gray-600">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden />
+                <span>Statistiques, notifications & revenus</span>
+              </li>
+            </ul>
+            <div className="mt-6 border-t border-gray-100 pt-4">
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition-all group-hover:gap-2.5">
+                Accéder <ArrowRight className="h-4 w-4" aria-hidden />
               </span>
             </div>
           </button>
@@ -412,69 +476,77 @@ export function AuthView({ sector }: { sector?: string | null } = {}) {
   // --- Page sectorisée : branding secteur à gauche, formulaire à droite ---
   if (config) {
     return (
-      <div className="relative grid min-h-screen grid-cols-1 bg-[#F8F9FA] lg:grid-cols-5">
+      <div className="relative grid min-h-screen grid-cols-1 bg-white lg:grid-cols-5">
         <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
 
-        {/* LEFT — branding secteur (desktop only, 60%) — VERSION CLAIRE */}
-        <div
-          className="relative hidden flex-col justify-between overflow-hidden p-12 lg:flex lg:col-span-3 xl:p-16"
-          style={{ background: `linear-gradient(135deg, #FFFFFF 0%, ${config.accentColor}10 60%, ${config.accentColor}18 100%)`, color: '#1A1A1A' }}
-        >
-          {/* Halos accentués subtils (version claire) */}
+        {/* LEFT — branding secteur (desktop only, 60%) — fond blanc, tint sectoriel très subtil */}
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-white p-12 lg:flex lg:col-span-3 lg:p-20">
+          {/* Dégradé sectoriel très subtil dans le coin bas-droit */}
           <div
-            className="pointer-events-none absolute -top-32 -left-24 h-[32rem] w-[32rem] rounded-full blur-[120px]"
-            style={{ background: `${config.accentColor}15` }}
-            aria-hidden
-          />
-          <div
-            className="pointer-events-none absolute -bottom-32 -right-24 h-[28rem] w-[28rem] rounded-full blur-[120px]"
-            style={{ background: `${config.accentColor}10` }}
-            aria-hidden
-          />
-          {/* Liseré accentué vertical */}
-          <div
-            className="pointer-events-none absolute inset-y-0 right-0 w-px"
+            className="pointer-events-none absolute inset-0"
             style={{
-              background: `linear-gradient(to bottom, transparent, ${config.accentColor}40, transparent)`,
+              background: `linear-gradient(135deg, transparent 60%, ${config.accentColor}0a 100%)`,
             }}
             aria-hidden
           />
 
-          {/* En-tête : emoji + nom + tagline */}
+          {/* Watermark — grande icône sectorielle en filigrane (bottom-right) */}
+          <div
+            className="pointer-events-none absolute bottom-6 right-6"
+            style={{ opacity: 0.04 }}
+            aria-hidden
+          >
+            {createElement(sectorIcon(config.id), {
+              className: "h-[300px] w-[300px]",
+              strokeWidth: 0.5,
+              style: { color: config.accentColor },
+            })}
+          </div>
+
+          {/* En-tête : pastille icône (40px) + nom sectoriel accentué */}
           <div className="relative flex items-center gap-3">
-            <span className="text-4xl" aria-hidden>
-              {config.emoji}
-            </span>
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-full shadow-sm"
+              style={{ background: config.accentColor }}
+            >
+              {createElement(sectorIcon(config.id), {
+                className: "h-5 w-5 text-white",
+                strokeWidth: 2,
+                "aria-hidden": true,
+              })}
+            </div>
             <div>
               <h1
-                className="text-2xl font-bold tracking-tight"
+                className="text-base font-semibold leading-tight"
                 style={{ color: config.accentColor }}
               >
                 {config.name}
               </h1>
-              <p className="text-sm text-[#1A1A1A]/60">{config.tagline}</p>
+              <p className="text-xs text-gray-400">{config.tagline}</p>
             </div>
           </div>
 
           {/* Centre : description + features */}
           <div className="relative space-y-8">
-            <p className="max-w-md text-lg leading-relaxed text-[#1A1A1A]/75">{config.description}</p>
-            <ul className="max-w-md space-y-3">
+            <h2 className="fbp-serif max-w-md text-3xl font-bold leading-[1.15] text-[#1A1A1A] lg:text-4xl">
+              {config.description}
+            </h2>
+            <ul className="max-w-md space-y-3.5">
               {config.features.map((f, i) => (
-                <li key={i} className="flex items-start gap-2">
+                <li key={i} className="flex items-start gap-3">
                   <Check
-                    className="mt-0.5 size-5 shrink-0"
+                    className="mt-0.5 h-5 w-5 shrink-0"
                     style={{ color: config.accentColor }}
                     aria-hidden
                   />
-                  <span className="text-sm leading-relaxed">{f}</span>
+                  <span className="text-sm leading-relaxed text-gray-700">{f}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Bas : copyright */}
-          <p className="relative text-xs text-[#1A1A1A]/40">© FeedVoice — Tous droits réservés</p>
+          {/* Bas : copyright minimal */}
+          <p className="relative text-xs text-gray-400">© FeedVoice</p>
         </div>
 
         {/* RIGHT — formulaire de connexion (40% desktop, plein sur mobile) */}
@@ -588,43 +660,36 @@ function PanneauVisuelEtab() {
 }
 
 // ============================================================
-// Panneau formulaire (droite, toujours visible) — fond crème.
-// Logo mobile en haut (lg:hidden), toggle pastille dorée
-// coulissante, puis AnimatePresence pour le slide-in du
-// formulaire actif.
+// Panneau formulaire (droite, toujours visible) — fond blanc.
+// Badge secteur pilule (mobile + desktop), tabs texte subtils
+// avec soulignement accentué, puis AnimatePresence pour le
+// slide-in du formulaire actif. Accent couleur sectorielle
+// (défaut or #C9A961) propagé aux formulaires enfants.
 // ============================================================
 
 function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
   const authMode = useAppStore((s) => s.authMode)
   const setAuthMode = useAppStore((s) => s.setAuthMode)
   const setView = useAppStore((s) => s.setView)
+  const accent = accentOf(sectorConfig)
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#ffffff] px-4 py-10 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-6">
-        {/* Badge secteur — contexte de la page de connexion sectorisée.
-            Visible sur mobile (panneau gauche caché) comme sur desktop. */}
+    <div
+      className="flex min-h-screen items-center justify-center bg-white px-6 py-12 sm:px-8 lg:px-10"
+      style={{ ["--fbp-accent" as string]: accent } as React.CSSProperties}
+    >
+      <div className="w-full max-w-md space-y-8">
+        {/* Badge secteur — pilule discrète avec emoji + nom (mobile + desktop) */}
         {sectorConfig && (
-          <div className="space-y-2">
-            <div
-              className="flex items-center gap-2 rounded-md border px-3 py-2"
-              style={{
-                borderColor: `${sectorConfig.accentColor}66`,
-                background: `${sectorConfig.accentColor}0f`,
-              }}
-            >
-              <span className="text-base" aria-hidden>
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3.5 py-1.5">
+              <span className="text-sm" aria-hidden>
                 {sectorConfig.emoji}
               </span>
-              <span
-                className="text-sm font-semibold"
-                style={{ color: sectorConfig.accentColor }}
-              >
+              <span className="text-xs font-medium text-gray-700">
                 {sectorConfig.name}
               </span>
-              <span className="text-xs text-stone-500">· {sectorConfig.tagline}</span>
             </div>
-            {/* Lien retour vers la grille de sélection des secteurs */}
             <button
               type="button"
               onClick={() => {
@@ -637,33 +702,36 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
                 }
                 setView("sector-select")
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 transition hover:text-stone-800"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 transition hover:text-gray-700"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Autres secteurs
             </button>
           </div>
         )}
-        {/* Logo mobile (panneau visuel caché sur petit écran) */}
-        <div className="flex items-center justify-between lg:hidden">
-          <button
-            type="button"
-            onClick={() => retourLanding(setView)}
-            className="flex items-center gap-2"
-            aria-label="Retour à l'accueil"
-          >
-            <BrandMark className="h-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => retourLanding(setView)}
-            className="text-xs font-medium text-stone-400 transition-colors hover:text-[#1A1A1A]"
-          >
-            Accueil
-          </button>
-        </div>
 
-        {/* ---------- Toggle Connexion / Inscription (pastille dorée coulissante) ---------- */}
-        <div className="relative flex rounded-full border border-[#000d10]/15 bg-[#f2f1ef] p-1">
+        {/* Logo mobile (panneau visuel caché sur petit écran) */}
+        {!sectorConfig && (
+          <div className="flex items-center justify-between lg:hidden">
+            <button
+              type="button"
+              onClick={() => retourLanding(setView)}
+              className="flex items-center gap-2"
+              aria-label="Retour à l'accueil"
+            >
+              <BrandMark className="h-6" />
+            </button>
+            <button
+              type="button"
+              onClick={() => retourLanding(setView)}
+              className="text-xs font-medium text-gray-400 transition-colors hover:text-[#1A1A1A]"
+            >
+              Accueil
+            </button>
+          </div>
+        )}
+
+        {/* ---------- Toggle Connexion / Inscription — tabs texte subtils ---------- */}
+        <div className="flex gap-6 border-b border-gray-100">
           {(["login", "signup"] as const).map((mode) => {
             const actif = authMode === mode
             const label = mode === "login" ? "Connexion" : "Inscription"
@@ -672,19 +740,22 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
                 key={mode}
                 type="button"
                 onClick={() => setAuthMode(mode)}
-                className={`relative z-10 flex-1 rounded-full px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  actif ? "text-white" : "text-[#8e8e95] hover:text-[#1A1A1A]"
-                }`}
+                className="relative pb-3 text-sm transition-colors"
+                style={{
+                  color: actif ? accent : "#9CA3AF",
+                  fontWeight: actif ? 600 : 400,
+                }}
                 aria-pressed={actif}
               >
+                {label}
                 {actif && (
                   <motion.div
-                    layoutId="auth-tab-pill"
-                    className="absolute inset-0 rounded-full bg-[#000d10]"
+                    layoutId="auth-tab-underline"
+                    className="fbp-tab-underline absolute -bottom-px left-0 right-0 h-0.5"
+                    style={{ background: accent }}
                     transition={{ type: "spring", stiffness: 380, damping: 32 }}
                   />
                 )}
-                <span className="relative z-10">{label}</span>
               </button>
             )
           })}
@@ -699,7 +770,11 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
             exit={{ opacity: 0, x: -24 }}
             transition={{ duration: 0.32, ease: "easeOut" }}
           >
-            {authMode === "login" ? <ConnexionForm /> : <InscriptionForm />}
+            {authMode === "login" ? (
+              <ConnexionForm accent={accent} />
+            ) : (
+              <InscriptionForm accent={accent} />
+            )}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -714,11 +789,12 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
 // + lien discret vers l'espace SuperAdmin (/admin-login).
 // ============================================================
 
-// Classe utilitaire des champs (crème premium)
+// Classe utilitaire des champs — enterprise net : bordure fine arrondie,
+// focus state accentué (couleur sectorielle via --fbp-accent).
 const CHAMP_ETAB =
-  "h-12 rounded-none border border-[#d5d3d4] bg-white pl-11 pr-11 text-[#1A1A1A] placeholder:text-stone-400 focus-visible:border-[#000d10] focus-visible:ring-2 focus-visible:ring-[#000d10]/15"
+  "fbp-input h-11 rounded-lg border bg-white pl-11 pr-11 text-sm text-[#1A1A1A] placeholder:text-gray-400"
 
-function ConnexionForm() {
+function ConnexionForm({ accent = "#C9A961" }: { accent?: string }) {
   const prefillLogin = useAppStore((s) => s.prefillLogin)
   const demoLogin = useAppStore((s) => s.demoLogin)
   const refreshSession = useAppStore((s) => s.refreshSession)
@@ -812,23 +888,23 @@ function ConnexionForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-5" noValidate>
+    <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-6" noValidate>
       {/* Titre + sous-titre */}
-      <div className="space-y-1">
-        <h2 className="text-3xl font-bold tracking-[-0.02em] text-[#1A1A1A]">
-          Bon retour <em className="italic text-[#C9A961]">!</em>
+      <div className="space-y-1.5">
+        <h2 className="fbp-serif text-2xl font-bold tracking-[-0.01em] text-[#1A1A1A]">
+          Bon retour <em className="italic" style={{ color: accent }}>!</em>
         </h2>
-        <p className="text-sm text-stone-500">Accédez à votre espace établissement</p>
+        <p className="text-sm text-gray-500">Accédez à votre espace établissement</p>
       </div>
 
       {/* Email */}
-      <div className="space-y-1.5">
-        <Label htmlFor="email-connexion" className="text-sm font-medium text-[#1A1A1A]">
+      <div className="space-y-2">
+        <Label htmlFor="email-connexion" className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Email
         </Label>
         <div className="relative">
           <Mail
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
           />
           <Input
@@ -846,13 +922,13 @@ function ConnexionForm() {
       </div>
 
       {/* Mot de passe (show/hide) */}
-      <div className="space-y-1.5">
-        <Label htmlFor="password-connexion" className="text-sm font-medium text-[#1A1A1A]">
+      <div className="space-y-2">
+        <Label htmlFor="password-connexion" className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Mot de passe
         </Label>
         <div className="relative">
           <Lock
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
           />
           <Input
@@ -867,7 +943,7 @@ function ConnexionForm() {
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-stone-100 hover:text-[#1A1A1A]"
+            className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-700"
             aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -878,88 +954,73 @@ function ConnexionForm() {
 
       {erreurApi && <ErreurApi message={erreurApi} />}
 
-      {/* Bouton « Se connecter » — anthracite avec reflet doré animé */}
+      {/* Bouton « Se connecter » — accent sectoriel, plein largeur, hover assombri */}
       <button
         type="submit"
         disabled={isSubmitting || !!demoLoading}
-        className="group relative flex w-full items-center justify-center overflow-hidden rounded-full bg-[#000d10] px-4 py-3.5 text-base font-bold text-white transition-colors hover:bg-[#1A1A1A] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:scale-100"
+        className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-sm transition-all hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
+        style={{ background: accent }}
       >
-        <span
-          className="fbp-shimmer pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#C9A961]/30 to-transparent"
-          aria-hidden
-        />
-        <span className="relative z-10 flex items-center gap-2">
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              Connexion en cours…
-            </>
-          ) : (
-            <>
-              Se connecter
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </>
-          )}
-        </span>
+        {isSubmitting ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            Connexion en cours…
+          </>
+        ) : (
+          <>
+            Se connecter
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </>
+        )}
       </button>
 
-      {/* Mot de passe oublié */}
-      <p className="text-center">
+      {/* Mot de passe oublié — lien texte discret aligné à droite */}
+      <div className="-mt-2 flex justify-end">
         <a
           href="mailto:support@feedvoice.fr?subject=Mot%20de%20passe%20oubli%C3%A9"
-          className="text-sm font-medium text-stone-500 transition-colors hover:text-[#C9A961] hover:underline"
+          className="text-xs text-gray-400 transition hover:text-gray-700"
         >
           Mot de passe oublié ?
         </a>
-      </p>
-
-      {/* Divider « ou » */}
-      <div className="relative py-1">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-[#d5d3d4]" />
-        </div>
-        <div className="relative flex justify-center">
-          <span className="bg-[#ffffff] px-3 text-xs font-medium uppercase tracking-wide text-stone-400">
-            ou
-          </span>
-        </div>
       </div>
 
-      {/* Compte démo (quick login Restaurant) */}
+      {/* Essayer la démo — ghost button (outline) */}
       <button
         type="button"
         onClick={() => demoRapide("pro")}
         disabled={!!demoLoading || isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#d5d3d4] bg-white px-3 py-2.5 text-sm font-semibold text-[#1A1A1A] transition-all hover:border-[#C9A961]/50 hover:bg-[#faf1ec] disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition-all hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {demoLoading === "pro" ? (
-          <Loader2 className="h-4 w-4 animate-spin text-[#C9A961]" aria-hidden />
+          <Loader2 className="h-4 w-4 animate-spin" style={{ color: accent }} aria-hidden />
         ) : (
-          <Building2 className="h-4 w-4 text-[#C9A961]" aria-hidden />
+          <Building2 className="h-4 w-4" style={{ color: accent }} aria-hidden />
         )}
-        Essayer la démo Restaurant
+        Essayer la démo
       </button>
 
-      {/* ---------- Accès SuperAdmin (page dédiée) ---------- */}
-      <a
-        href="/admin-login"
-        className="group flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9A961]/40 bg-[#f7efe9] px-3 py-2.5 text-sm font-medium text-[#6f3f30] transition-all hover:border-[#C9A961] hover:bg-[#E5D4A8]"
-      >
-        <ShieldCheck className="h-4 w-4 text-[#C9A961]" aria-hidden />
-        Vous êtes SuperAdmin ? Espace dédié
-        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
-      </a>
-
-      {/* Lien bascule vers l'inscription */}
-      <p className="text-center text-sm text-stone-500">
+      {/* ---------- Lien bascule vers l'inscription ---------- */}
+      <p className="text-center text-sm text-gray-500">
         Pas encore de compte ?{" "}
         <button
           type="button"
           onClick={() => setAuthMode("signup")}
-          className="font-semibold text-[#a05f45] transition-colors hover:text-[#C9A961] hover:underline"
+          className="font-medium transition hover:underline"
+          style={{ color: accent }}
         >
           S&apos;inscrire
         </button>
+      </p>
+
+      {/* ---------- Accès SuperAdmin — lien discret en bas ---------- */}
+      <p className="text-center text-xs text-gray-400">
+        Vous êtes SuperAdmin ?{" "}
+        <a
+          href="/admin-login"
+          className="font-medium text-gray-500 transition hover:text-gray-700 hover:underline"
+        >
+          Espace dédié
+        </a>
       </p>
     </form>
   )
@@ -974,7 +1035,7 @@ function ConnexionForm() {
 // Promesse : « 5 minutes de setup. Pas de carte bancaire. »
 // ============================================================
 
-function InscriptionForm() {
+function InscriptionForm({ accent = "#C9A961" }: { accent?: string }) {
   const refreshSession = useAppStore((s) => s.refreshSession)
   const setAuthMode = useAppStore((s) => s.setAuthMode)
   const setJustRegistered = useAppStore((s) => s.setJustRegistered)
@@ -1049,53 +1110,63 @@ function InscriptionForm() {
     }
   }
 
-  // 4 cartes tenant — remplace le select secteur
+  // 4 cartes tenant — remplace le select secteur (style enterprise cohérent)
   const TENANT_CARDS = [
-    { value: "airport", emoji: "✈️", titre: "Aéroport", desc: "Infrastructure & ops — wallboard, supervision", color: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]" },
-    { value: "airline", emoji: "🛫", titre: "Compagnie Aérienne", desc: "Escale & passager — check-in, litiges bagages", color: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]" },
-    { value: "vip_lounge", emoji: "🥂", titre: "Salon VIP", desc: "Luxe & discrétion — buffet, douches, conciergerie", color: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]" },
-    { value: "city", emoji: "🏙️", titre: "Ville Connectée", desc: "Établissements publics — plaques QR citoyennes, Aminata", color: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]" },
-    { value: "classic", emoji: "🏪", titre: "Commerce classique", desc: "Restaurant, hôtel, boutique — dashboard standard", color: "hover:border-stone-400 hover:bg-[#f7efe9]" },
+    { value: "airport", emoji: "✈️", titre: "Aéroport", desc: "Infrastructure & ops — wallboard, supervision" },
+    { value: "airline", emoji: "🛫", titre: "Compagnie Aérienne", desc: "Escale & passager — check-in, litiges bagages" },
+    { value: "vip_lounge", emoji: "🥂", titre: "Salon VIP", desc: "Luxe & discrétion — buffet, douches, conciergerie" },
+    { value: "city", emoji: "🏙️", titre: "Ville Connectée", desc: "Établissements publics — plaques QR citoyennes, Aminata" },
+    { value: "classic", emoji: "🏪", titre: "Commerce classique", desc: "Restaurant, hôtel, boutique — dashboard standard" },
   ]
 
   return (
-    <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-5" noValidate>
+    <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-6" noValidate>
       {/* Titre + sous-titre */}
-      <div className="space-y-1">
-        <h2 className="text-3xl font-bold tracking-[-0.02em] text-[#1A1A1A]">
-          Créer votre <em className="italic text-[#C9A961]">compte</em>
+      <div className="space-y-1.5">
+        <h2 className="fbp-serif text-2xl font-bold tracking-[-0.01em] text-[#1A1A1A]">
+          Créer votre <em className="italic" style={{ color: accent }}>compte</em>
         </h2>
-        <p className="text-sm text-stone-500">5 minutes de setup. Pas de carte bancaire.</p>
+        <p className="text-sm text-gray-500">5 minutes de setup. Pas de carte bancaire.</p>
       </div>
 
-      {/* CHOIX DU TENANT — 4 cartes au début du formulaire */}
+      {/* CHOIX DU TENANT — cartes épurées */}
       <div className="space-y-3">
-        <Label className="text-sm font-medium text-[#1A1A1A]">
+        <Label className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Quel type d&apos;établissement gérez-vous ?
         </Label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {TENANT_CARDS.map((card) => (
-            <button
-              key={card.value}
-              type="button"
-              onClick={() => setTenantChoice(card.value)}
-              aria-pressed={tenantChoice === card.value}
-              className={`group relative flex flex-col items-start gap-2 rounded-2xl border-2 p-4 text-left transition-all hover:scale-[1.02] ${card.color} ${
-                tenantChoice === card.value
-                  ? "border-[#C9A961] bg-white ring-2 ring-[#C9A961]/20"
-                  : "border-[#d5d3d4] bg-white"
-              }`}
-            >
-              <span className="text-2xl" aria-hidden>{card.emoji}</span>
-              <div className="space-y-0.5">
-                <h3 className="text-sm font-bold text-[#1A1A1A]">{card.titre}</h3>
-                <p className="text-xs leading-snug text-stone-500">{card.desc}</p>
-              </div>
-              {tenantChoice === card.value && (
-                <span className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full bg-[#C9A961] text-white text-xs font-bold">✓</span>
-              )}
-            </button>
-          ))}
+          {TENANT_CARDS.map((card) => {
+            const actif = tenantChoice === card.value
+            return (
+              <button
+                key={card.value}
+                type="button"
+                onClick={() => setTenantChoice(card.value)}
+                aria-pressed={actif}
+                className="group relative flex flex-col items-start gap-2 rounded-lg border bg-white p-4 text-left transition-all hover:border-gray-300 hover:shadow-sm"
+                style={
+                  actif
+                    ? { borderColor: accent, boxShadow: `0 0 0 3px color-mix(in srgb, ${accent} 15%, transparent)` }
+                    : { borderColor: "#E5E7EB" }
+                }
+              >
+                <span className="text-2xl" aria-hidden>{card.emoji}</span>
+                <div className="space-y-0.5">
+                  <h3 className="text-sm font-bold text-[#1A1A1A]">{card.titre}</h3>
+                  <p className="text-xs leading-snug text-gray-500">{card.desc}</p>
+                </div>
+                {actif && (
+                  <span
+                    className="absolute right-3 top-3 flex size-5 items-center justify-center rounded-full text-white"
+                    style={{ background: accent }}
+                    aria-hidden
+                  >
+                    <Check className="h-3 w-3" strokeWidth={3} />
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
         {erreurApi && !tenantChoice && (
           <p className="text-xs font-medium text-rose-500">{erreurApi}</p>
@@ -1103,13 +1174,13 @@ function InscriptionForm() {
       </div>
 
       {/* Nom de l'établissement */}
-      <div className="space-y-1.5">
-        <Label htmlFor="nom-etablissement" className="text-sm font-medium text-[#1A1A1A]">
+      <div className="space-y-2">
+        <Label htmlFor="nom-etablissement" className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Nom de l&apos;établissement
         </Label>
         <div className="relative">
           <Building2
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
           />
           <Input
@@ -1125,13 +1196,13 @@ function InscriptionForm() {
       </div>
 
       {/* Email */}
-      <div className="space-y-1.5">
-        <Label htmlFor="email-inscription" className="text-sm font-medium text-[#1A1A1A]">
+      <div className="space-y-2">
+        <Label htmlFor="email-inscription" className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Email
         </Label>
         <div className="relative">
           <Mail
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
           />
           <Input
@@ -1149,13 +1220,13 @@ function InscriptionForm() {
       </div>
 
       {/* Mot de passe (show/hide) */}
-      <div className="space-y-1.5">
-        <Label htmlFor="password-inscription" className="text-sm font-medium text-[#1A1A1A]">
+      <div className="space-y-2">
+        <Label htmlFor="password-inscription" className="text-xs font-medium uppercase tracking-wide text-gray-500">
           Mot de passe
         </Label>
         <div className="relative">
           <Lock
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             aria-hidden
           />
           <Input
@@ -1170,7 +1241,7 @@ function InscriptionForm() {
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-stone-400 transition-colors hover:bg-stone-100 hover:text-[#1A1A1A]"
+            className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-gray-50 hover:text-gray-700"
             aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1181,11 +1252,12 @@ function InscriptionForm() {
 
       {erreurApi && <ErreurApi message={erreurApi} />}
 
-      {/* Bouton « Créer mon compte » — gradient doré + glow */}
+      {/* Bouton « Créer mon compte » — accent sectoriel, plein largeur */}
       <button
         type="submit"
         disabled={isSubmitting}
-        className="fbp-shimmer flex w-full items-center justify-center gap-2 rounded-full bg-[#C9A961] px-4 py-3.5 text-base font-bold text-white transition-colors hover:bg-[#a05f45] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:scale-100"
+        className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-medium text-white shadow-sm transition-all hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-60"
+        style={{ background: accent }}
       >
         {isSubmitting ? (
           <>
@@ -1201,12 +1273,13 @@ function InscriptionForm() {
       </button>
 
       {/* Lien bascule vers la connexion */}
-      <p className="text-center text-sm text-stone-500">
+      <p className="text-center text-sm text-gray-500">
         Déjà un compte ?{" "}
         <button
           type="button"
           onClick={() => setAuthMode("login")}
-          className="font-semibold text-[#a05f45] transition-colors hover:text-[#C9A961] hover:underline"
+          className="font-medium transition hover:underline"
+          style={{ color: accent }}
         >
           Se connecter
         </button>
