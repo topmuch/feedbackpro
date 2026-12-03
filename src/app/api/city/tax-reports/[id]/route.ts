@@ -130,9 +130,9 @@ export async function PATCH(
   const status = b.status as 'verified' | 'tax_collected' | 'rewarded'
 
   // Récupération du signalement courant — scoping par mairieId.
-  // Si le signalement n'appartient pas à cette mairie → 404.
+  // Inclut aussi les signalements legacy (mairieId null) pour la transition.
   const current = await db.cityTaxReport.findFirst({
-    where: { id, mairieId: ctx.mairieId },
+    where: { id, OR: [{ mairieId: ctx.mairieId }, { mairieId: null }] },
     include: {
       plate: {
         select: {

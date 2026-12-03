@@ -1075,9 +1075,9 @@ export default function CityDashboard() {
           </button>
         </div>
 
-        {/* Navigation scrollable */}
+        {/* Navigation scrollable — overflow-y-auto pour voir tous les onglets */}
         <nav
-          className="flex-1 px-3 py-2"
+          className="flex-1 min-h-0 overflow-y-auto px-3 py-2 fbp-scrollbar"
           aria-label="Navigation principale"
         >
           {NAV_SECTIONS.map((section) => (
