@@ -14,11 +14,11 @@ WORKDIR /app
 # Avec RUN curl + ARG CACHEBUST référencé dans la commande, le cache key
 # change à chaque valeur de CACHEBUST → re-téléchargement forcé du
 # tarball = toujours le dernier commit de main.
-ARG CACHEBUST=83
+ARG CACHEBUST=84
 RUN echo "cachebust=$CACHEBUST" && \
     curl -fsSL "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
     tar -xzf /tmp/code.tar.gz -C /app --strip-components=1 && rm /tmp/code.tar.gz && \
-    echo "build-v83-chef-plaque-sante-service-phones" && git log --oneline -1 2>/dev/null || echo "no git log"
+    echo "build-v84-light-login-design" && git log --oneline -1 2>/dev/null || echo "no git log"
 
 RUN bun install
 RUN npx prisma generate

@@ -281,49 +281,48 @@ export function SectorSelectionView() {
   const secteurs = Object.values(SECTOR_CONFIG)
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0b0f14] text-white">
+    <div className="relative min-h-screen overflow-hidden bg-[#F8F9FA] text-[#1A1A1A]">
       <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
-      {/* Halos décoratifs */}
-      <div className="pointer-events-none absolute -top-40 -left-32 h-[36rem] w-[36rem] rounded-full bg-[#C9A961]/10 blur-[140px]" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-40 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#0026A3]/20 blur-[140px]" aria-hidden />
+      {/* Halos décoratifs clairs */}
+      <div className="pointer-events-none absolute -top-40 -left-32 h-[36rem] w-[36rem] rounded-full bg-[#C9A961]/15 blur-[140px]" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-40 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#0026A3]/10 blur-[140px]" aria-hidden />
 
       <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-10 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="mb-10 flex flex-col items-center text-center">
           <button
             onClick={retourAccueil}
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-white/70 backdrop-blur transition hover:border-white/30 hover:text-white"
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#EAE5DC] bg-white px-4 py-2 text-xs font-medium text-[#1A1A1A]/70 shadow-sm transition hover:border-[#C9A961] hover:text-[#1A1A1A]"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Retour à l&apos;accueil
           </button>
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A961]">FeedVoice</p>
-          <h1 className="fbp-serif text-3xl font-bold sm:text-4xl lg:text-5xl">Choisissez votre secteur</h1>
-          <p className="mt-4 max-w-2xl text-sm text-white/60 sm:text-base">
+          <h1 className="fbp-serif text-3xl font-bold text-[#1A1A1A] sm:text-4xl lg:text-5xl">Choisissez votre secteur</h1>
+          <p className="mt-4 max-w-2xl text-sm text-[#1A1A1A]/55 sm:text-base">
             Sélectionnez la plateforme correspondant à votre activité. Chaque secteur dispose de son propre espace de connexion et de ses fonctionnalités dédiées.
           </p>
         </header>
 
-        {/* Grille de cartes secteur */}
+        {/* Grille de cartes secteur — version claire */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {secteurs.map((s) => (
             <button
               key={s.id}
               onClick={() => choisir(s.id)}
-              className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-left transition-all duration-300 hover:-translate-y-1 hover:border-white/25"
-              style={{ boxShadow: "0 10px 40px -20px rgba(0,0,0,0.6)" }}
+              className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white text-left shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
             >
-              {/* Bande colorée du secteur */}
-              <div className="relative h-28 overflow-hidden" style={{ background: s.bgColor }}>
+              {/* Bande colorée du secteur — version claire (tinte légère) */}
+              <div className="relative h-28 overflow-hidden" style={{ background: `linear-gradient(135deg, ${s.accentColor}18 0%, ${s.accentColor}08 100%)` }}>
                 <div
                   className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl"
-                  style={{ background: `${s.accentColor}33` }}
+                  style={{ background: `${s.accentColor}25` }}
                   aria-hidden
                 />
                 <div className="absolute inset-0 flex items-center justify-between px-6">
-                  <span className="text-4xl drop-shadow-lg">{s.emoji}</span>
+                  <span className="text-4xl drop-shadow-sm">{s.emoji}</span>
                   <span
                     className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider"
-                    style={{ background: `${s.accentColor}22`, color: s.accentColor }}
+                    style={{ background: `${s.accentColor}20`, color: s.accentColor }}
                   >
                     Se connecter
                   </span>
@@ -332,16 +331,16 @@ export function SectorSelectionView() {
 
               {/* Corps */}
               <div className="flex flex-1 flex-col p-6">
-                <h2 className="fbp-serif text-xl font-bold text-white">{s.name}</h2>
+                <h2 className="fbp-serif text-xl font-bold text-[#1A1A1A]">{s.name}</h2>
                 <p className="mt-1 text-xs font-medium uppercase tracking-wider" style={{ color: s.accentColor }}>
                   {s.tagline}
                 </p>
-                <p className="mt-3 text-sm leading-relaxed text-white/55">{s.description}</p>
+                <p className="mt-3 text-sm leading-relaxed text-[#1A1A1A]/55">{s.description}</p>
 
                 {/* Features */}
                 <ul className="mt-4 space-y-2">
                   {s.features.slice(0, 3).map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-xs text-white/50">
+                    <li key={f} className="flex items-start gap-2 text-xs text-[#1A1A1A]/60">
                       <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: s.accentColor }} />
                       <span>{f}</span>
                     </li>
@@ -349,8 +348,8 @@ export function SectorSelectionView() {
                 </ul>
 
                 {/* CTA bas */}
-                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
-                  <span className="text-xs text-white/40">Espace dédié</span>
+                <div className="mt-5 flex items-center justify-between border-t border-[#EAE5DC] pt-4">
+                  <span className="text-xs text-[#1A1A1A]/40">Espace dédié</span>
                   <span
                     className="inline-flex items-center gap-1.5 text-sm font-semibold transition group-hover:gap-2.5"
                     style={{ color: s.accentColor }}
@@ -362,7 +361,7 @@ export function SectorSelectionView() {
             </button>
           ))}
 
-          {/* Carte SuperAdmin (accès discret) */}
+          {/* Carte SuperAdmin (accès discret) — version claire */}
           <button
             onClick={() => {
               try {
@@ -372,7 +371,7 @@ export function SectorSelectionView() {
               }
               setView("auth-admin")
             }}
-            className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#C9A961]/20 bg-gradient-to-br from-[#1A1A1A] to-[#0b0b0b] p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C9A961]/40"
+            className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#EAE5DC] bg-gradient-to-br from-[#FAFAF7] to-[#F0EDE5] p-6 text-left shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
           >
             <div className="flex items-center justify-between">
               <ShieldCheck className="h-8 w-8 text-[#C9A961]" />
@@ -380,15 +379,15 @@ export function SectorSelectionView() {
                 Admin
               </span>
             </div>
-            <h2 className="fbp-serif mt-4 text-xl font-bold text-white">Espace SuperAdmin</h2>
-            <p className="mt-1 text-xs font-medium uppercase tracking-wider text-[#C9A961]/80">
+            <h2 className="fbp-serif mt-4 text-xl font-bold text-[#1A1A1A]">Espace SuperAdmin</h2>
+            <p className="mt-1 text-xs font-medium uppercase tracking-wider text-[#C9A961]">
               Pilotage de la plateforme
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-white/50">
+            <p className="mt-3 text-sm leading-relaxed text-[#1A1A1A]/55">
               Console d&apos;administration globale : utilisateurs, secteurs, notifications, revenus et opérations.
             </p>
-            <div className="mt-auto flex items-center justify-between border-t border-white/10 pt-4">
-              <span className="text-xs text-white/40">Accès réservé</span>
+            <div className="mt-auto flex items-center justify-between border-t border-[#EAE5DC] pt-4">
+              <span className="text-xs text-[#1A1A1A]/40">Accès réservé</span>
               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C9A961] transition group-hover:gap-2.5">
                 Accéder <ArrowRight className="h-4 w-4" />
               </span>
@@ -413,30 +412,30 @@ export function AuthView({ sector }: { sector?: string | null } = {}) {
   // --- Page sectorisée : branding secteur à gauche, formulaire à droite ---
   if (config) {
     return (
-      <div className="relative grid min-h-screen grid-cols-1 bg-[#ffffff] lg:grid-cols-5">
+      <div className="relative grid min-h-screen grid-cols-1 bg-[#F8F9FA] lg:grid-cols-5">
         <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
 
-        {/* LEFT — branding secteur (desktop only, 60%) */}
+        {/* LEFT — branding secteur (desktop only, 60%) — VERSION CLAIRE */}
         <div
           className="relative hidden flex-col justify-between overflow-hidden p-12 lg:flex lg:col-span-3 xl:p-16"
-          style={{ background: config.bgColor, color: config.textColor }}
+          style={{ background: `linear-gradient(135deg, #FFFFFF 0%, ${config.accentColor}10 60%, ${config.accentColor}18 100%)`, color: '#1A1A1A' }}
         >
-          {/* Halos accentués subtils */}
+          {/* Halos accentués subtils (version claire) */}
           <div
             className="pointer-events-none absolute -top-32 -left-24 h-[32rem] w-[32rem] rounded-full blur-[120px]"
-            style={{ background: `${config.accentColor}22` }}
+            style={{ background: `${config.accentColor}15` }}
             aria-hidden
           />
           <div
             className="pointer-events-none absolute -bottom-32 -right-24 h-[28rem] w-[28rem] rounded-full blur-[120px]"
-            style={{ background: `${config.accentColor}18` }}
+            style={{ background: `${config.accentColor}10` }}
             aria-hidden
           />
           {/* Liseré accentué vertical */}
           <div
             className="pointer-events-none absolute inset-y-0 right-0 w-px"
             style={{
-              background: `linear-gradient(to bottom, transparent, ${config.accentColor}55, transparent)`,
+              background: `linear-gradient(to bottom, transparent, ${config.accentColor}40, transparent)`,
             }}
             aria-hidden
           />
@@ -453,13 +452,13 @@ export function AuthView({ sector }: { sector?: string | null } = {}) {
               >
                 {config.name}
               </h1>
-              <p className="text-sm opacity-70">{config.tagline}</p>
+              <p className="text-sm text-[#1A1A1A]/60">{config.tagline}</p>
             </div>
           </div>
 
           {/* Centre : description + features */}
           <div className="relative space-y-8">
-            <p className="max-w-md text-lg leading-relaxed">{config.description}</p>
+            <p className="max-w-md text-lg leading-relaxed text-[#1A1A1A]/75">{config.description}</p>
             <ul className="max-w-md space-y-3">
               {config.features.map((f, i) => (
                 <li key={i} className="flex items-start gap-2">
@@ -475,7 +474,7 @@ export function AuthView({ sector }: { sector?: string | null } = {}) {
           </div>
 
           {/* Bas : copyright */}
-          <p className="relative text-xs opacity-50">© FeedVoice — Tous droits réservés</p>
+          <p className="relative text-xs text-[#1A1A1A]/40">© FeedVoice — Tous droits réservés</p>
         </div>
 
         {/* RIGHT — formulaire de connexion (40% desktop, plein sur mobile) */}
