@@ -9,10 +9,23 @@ import { requireCityMairie, unauthorized } from '@/lib/guards'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+// Auto-crée la table si elle n'existe pas (même logique que route.ts)
+async function ensureTableExists() {
+  try {
+    await db.cityHealthProvider.count()
+  } catch {
+    try {
+      await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "CityHealthProvider" ("id" TEXT NOT NULL PRIMARY KEY, "mairieId" TEXT, "name" TEXT NOT NULL, "type" TEXT NOT NULL, "specialty" TEXT, "phone" TEXT, "whatsapp" TEXT, "address" TEXT, "district" TEXT, "lat" REAL, "lng" REAL, "hours" TEXT, "isOnDuty" BOOLEAN NOT NULL DEFAULT false, "isPremium" BOOLEAN NOT NULL DEFAULT false, "description" TEXT, "status" TEXT NOT NULL DEFAULT 'active', "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" DATETIME NOT NULL)`)
+      console.log('[city-health-providers] Table créée automatiquement (depuis [id] route)')
+    } catch {}
+  }
+}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  await ensureTableExists()
   const ctx = await requireCityMairie(req)
   if (!ctx) return unauthorized()
 
@@ -49,6 +62,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  await ensureTableExists()
   const ctx = await requireCityMairie(req)
   if (!ctx) return unauthorized()
 

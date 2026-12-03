@@ -235,6 +235,19 @@ function serialize(p: {
 // plus légères que les incidents/RDV → défaut 50/page.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
+  // Auto-crée les colonnes chef si elles n'existent pas (SQLite ALTER TABLE)
+  try {
+    await db.$executeRawUnsafe(`SELECT chefName FROM CityPlate LIMIT 1`)
+  } catch {
+    try {
+      await db.$executeRawUnsafe(`ALTER TABLE CityPlate ADD COLUMN chefName TEXT`)
+      await db.$executeRawUnsafe(`ALTER TABLE CityPlate ADD COLUMN chefPhone TEXT`)
+      await db.$executeRawUnsafe(`ALTER TABLE CityPlate ADD COLUMN chefWhatsapp TEXT`)
+      await db.$executeRawUnsafe(`ALTER TABLE CityPlate ADD COLUMN chefAddress TEXT`)
+      console.log('[city-plates] Colonnes chef ajoutées automatiquement')
+    } catch {}
+  }
+
   // Auto-seed (idempotent) — exécuté avant la lecture.
   try {
     await autoSeedIfEmpty()
