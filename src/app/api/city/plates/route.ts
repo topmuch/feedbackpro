@@ -198,6 +198,10 @@ function serialize(p: {
   scanCount: number
   createdAt: Date
   updatedAt: Date
+  chefName?: string | null
+  chefPhone?: string | null
+  chefWhatsapp?: string | null
+  chefAddress?: string | null
 }) {
   return {
     id: p.id,
@@ -209,9 +213,13 @@ function serialize(p: {
     lat: p.lat,
     lng: p.lng,
     status: p.status,
+    scanCount: p.scanCount,
+    chefName: p.chefName ?? null,
+    chefPhone: p.chefPhone ?? null,
+    chefWhatsapp: p.chefWhatsapp ?? null,
+    chefAddress: p.chefAddress ?? null,
     installedAt: p.installedAt.toISOString(),
     lastScanAt: p.lastScanAt ? p.lastScanAt.toISOString() : null,
-    scanCount: p.scanCount,
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
   }

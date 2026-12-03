@@ -137,6 +137,11 @@ type CityPlate = {
   lng: number | null
   status: string
   plateType: string // standard | ecole | gare | mairie
+  // Task 11B : chef de quartier lu directement depuis la plaque
+  chefName?: string | null
+  chefPhone?: string | null
+  chefWhatsapp?: string | null
+  chefAddress?: string | null
 }
 
 type CityIncident = {
@@ -7061,85 +7066,12 @@ function MairieView({
     }
   }, [activeMairieTab, annoncesLoaded, plate.district])
 
-  // --- Onglet « Contacter le chef de quartier » : fetch public ---
-  // Route publique : GET /api/city/chefs-quartier/:commune (commune = slug
-  // du district, ex: "Plateau" → "plateau"). Si la route échoue ou renvoie
-  // data=null (aucun chef configuré), on affiche le message de fallback.
-  type ChefQuartierApi = {
-    chefName: string
-    phone: string
-    whatsapp?: string | null
-    hours?: string | null
-    address?: string | null
-  }
-  const [chefApi, setChefApi] = useState<ChefQuartierApi | null>(null)
-  const [chefLoading, setChefLoading] = useState(false)
-  const [chefLoaded, setChefLoaded] = useState(false)
-  useEffect(() => {
-    if (activeMairieTab !== 'chef-quartier') return
-    if (chefLoaded) return
-    // Sans district, on ne peut pas déterminer le chef → fallback.
-    if (!plate.district) {
-      setChefApi(null)
-      setChefLoaded(true)
-      return
-    }
-    // On capture le district dans une const locale pour que TypeScript
-    // conserve le raffinement (non-null) à l'intérieur de la closure async.
-    const districtSlug = plate.district
-    let cancelled = false
-    setChefLoading(true)
-    ;(async () => {
-      try {
-        const slug = districtSlug
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/\s+/g, '-')
-        const res = await fetch(
-          `/api/city/chefs-quartier/${encodeURIComponent(slug)}`,
-          { cache: 'no-store' },
-        )
-        const json = (await res.json().catch(() => null)) as
-          | {
-              ok: true
-              data:
-                | {
-                    chefName?: string
-                    phone?: string
-                    whatsapp?: string | null
-                    hours?: string | null
-                    address?: string | null
-                  }
-                | null
-            }
-          | { ok: false; error?: string }
-          | null
-        if (cancelled) return
-        if (json?.ok && json.data && json.data.chefName) {
-          setChefApi({
-            chefName: json.data.chefName,
-            phone: json.data.phone ?? '',
-            whatsapp: json.data.whatsapp ?? null,
-            hours: json.data.hours ?? null,
-            address: json.data.address ?? null,
-          })
-        } else {
-          setChefApi(null)
-        }
-      } catch {
-        if (!cancelled) setChefApi(null)
-      } finally {
-        if (!cancelled) {
-          setChefLoading(false)
-          setChefLoaded(true)
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [activeMairieTab, chefLoaded, plate.district])
+  // --- Onglet « Contacter le chef de quartier » : lecture depuis la plaque ---
+  // Task 11B : on ne fait plus d'appel réseau. Les coordonnées du chef de
+  // quartier (chefName / chefPhone / chefWhatsapp / chefAddress) sont désormais
+  // stockées directement sur la plaque — elles ont été saisies côté mairie et
+  // renvoyées par /api/city/plates. Si chefName est vide/null, on affiche le
+  // message de fallback (contacter le secrétariat).
 
   // Résout un numéro de téléphone municipal à partir du libellé du service
   // (configuration mairie prioritaire, sinon valeur codée MAIRIE_SERVICES,
@@ -7659,17 +7591,10 @@ function MairieView({
             </h2>
           </div>
 
-          {chefLoading ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-8">
-              <Loader2 className="size-6 animate-spin text-[#0026A3]" />
-              <p className="text-sm text-[#1A1A1A]/55">
-                Recherche du chef de quartier…
-              </p>
-            </div>
-          ) : chefApi ? (
+          {plate.chefName && plate.chefName.trim().length > 0 ? (
             <div className="space-y-3">
               <div className="rounded-xl border-2 border-[#0026A3]/15 bg-[#0026A3]/5 p-3">
-                <p className="text-sm font-bold text-[#1A1A1A]">{chefApi.chefName}</p>
+                <p className="text-sm font-bold text-[#1A1A1A]">{plate.chefName}</p>
                 <p className="text-xs text-[#0026A3]">Chef de Quartier</p>
                 {plate.district && (
                   <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
@@ -7677,30 +7602,26 @@ function MairieView({
                     Zone : {plate.district}
                   </p>
                 )}
-                {chefApi.hours && (
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
-                    <Clock className="size-3" />
-                    {chefApi.hours}
-                  </p>
-                )}
-                {chefApi.address && (
+                {plate.chefAddress && plate.chefAddress.trim().length > 0 && (
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/50">
                     <MapPin className="size-3" />
-                    {chefApi.address}
+                    {plate.chefAddress}
                   </p>
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={`tel:${chefApi.phone}`}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0026A3] py-2.5 text-sm font-bold text-white transition hover:bg-[#001d7a]"
-                >
-                  <Phone className="size-4" />
-                  Appeler
-                </a>
-                {chefApi.whatsapp && (
+                {plate.chefPhone && plate.chefPhone.trim().length > 0 && (
                   <a
-                    href={`https://wa.me/${chefApi.whatsapp.replace(/[^\d]/g, '')}`}
+                    href={`tel:${plate.chefPhone}`}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0026A3] py-2.5 text-sm font-bold text-white transition hover:bg-[#001d7a]"
+                  >
+                    <Phone className="size-4" />
+                    Appeler
+                  </a>
+                )}
+                {plate.chefWhatsapp && plate.chefWhatsapp.trim().length > 0 && (
+                  <a
+                    href={`https://wa.me/${plate.chefWhatsapp.replace(/[^\d]/g, '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] py-2.5 text-sm font-bold text-white transition hover:bg-[#1da851]"
@@ -8742,166 +8663,36 @@ function AnnoncesView({ plate }: { plate: CityPlate }) {
 //    & cliniques + médecins de la ville
 // ============================================================
 
-type Pharmacy = {
+// Fournisseur de santé — Task 11B : données dynamiques depuis
+// /api/city/health-providers (public, no auth). Chaque provider possède un
+// `type` qui détermine à quel sous-onglet il appartient :
+//   • 'pharmacie'     → onglet « Pharmacie de garde » (isOnDuty si de garde)
+//   • 'medecin'       → onglet « Médecins » (specialty affichée si dispo)
+//   • 'clinique'      → onglet « Cliniques »
+//   • 'centre_sante'  → onglet « Centre de santé »
+type HealthProvider = {
   id: string
+  type: 'pharmacie' | 'medecin' | 'clinique' | 'centre_sante'
   name: string
-  address: string
-  phone: string
-  hours: string
-  lat: number
-  lng: number
+  phone?: string | null
+  whatsapp?: string | null
+  address?: string | null
+  hours?: string | null
+  specialty?: string | null
+  isOnDuty?: boolean | null
+  isOpenNow?: boolean | null
+  lat?: number | null
+  lng?: number | null
 }
-
-/** Médecin — mock data (spécialité + coordonnées + GPS). */
-type Doctor = {
-  id: string
-  name: string
-  specialty: string
-  phone: string
-  hours: string
-  address: string
-  lat: number
-  lng: number
-}
-
-const PHARMACIE_GARDE_SANTE: Pharmacy = {
-  id: 'garde',
-  name: 'Pharmacie de Garde Plateau',
-  address: 'Rue Mohamed V, Dakar',
-  phone: '+221338210000',
-  hours: 'Ouverte 24h/24 — 7j/7',
-  lat: 14.6710,
-  lng: -17.4395,
-}
-
-const PHARMACIES_VILLE: ReadonlyArray<Pharmacy> = [
-  {
-    id: 'p1',
-    name: 'Pharmacie de la Médina',
-    address: 'Avenue Léopold S. Senghor, Médina',
-    phone: '+221338211111',
-    hours: 'Lun–Sam · 8h–22h',
-    lat: 14.6690,
-    lng: -17.4450,
-  },
-  {
-    id: 'p2',
-    name: 'Pharmacie du Sandaga',
-    address: 'Marché Sandaga, Dakar',
-    phone: '+221338212222',
-    hours: 'Lun–Sam · 8h–21h',
-    lat: 14.6655,
-    lng: -17.4366,
-  },
-  {
-    id: 'p3',
-    name: 'Pharmacie Independence',
-    address: 'Place de l\'Indépendance, Dakar',
-    phone: '+221338213333',
-    hours: 'Lun–Dim · 8h–23h',
-    lat: 14.6680,
-    lng: -17.4390,
-  },
-  {
-    id: 'p4',
-    name: 'Pharmacie Grand Dakar',
-    address: 'Boulevard du Général de Gaulle',
-    phone: '+221338214444',
-    hours: 'Lun–Sam · 8h–22h',
-    lat: 14.7100,
-    lng: -17.4600,
-  },
-]
-
-// Centres de santé & Cliniques — mock data (3-4 entrées).
-const CENTRES_SANTE: ReadonlyArray<Pharmacy> = [
-  {
-    id: 'c1',
-    name: 'Centre de Santé Médina',
-    address: 'Avenue Léopold S. Senghor, Médina',
-    phone: '+221338601111',
-    hours: 'Lun–Dim · 8h–20h (urgences 24h/24)',
-    lat: 14.6695,
-    lng: -17.4455,
-  },
-  {
-    id: 'c2',
-    name: 'Clinique du Plateau',
-    address: 'Rue Mohamed V, Plateau',
-    phone: '+221338602222',
-    hours: 'Lun–Sam · 7h–22h · Urgences 24h/24',
-    lat: 14.6720,
-    lng: -17.4400,
-  },
-  {
-    id: 'c3',
-    name: 'Polyclinique Grand Yoff',
-    address: 'Route de l\'Aéroport, Grand Yoff',
-    phone: '+221338603333',
-    hours: 'Lun–Dim · 24h/24',
-    lat: 14.7180,
-    lng: -17.4650,
-  },
-  {
-    id: 'c4',
-    name: 'Centre Médical Parcelles',
-    address: 'Route de la Corniche, Parcelles Assainies',
-    phone: '+221338604444',
-    hours: 'Lun–Sam · 8h–19h',
-    lat: 14.7400,
-    lng: -17.4300,
-  },
-]
-
-// Médecins — mock data (4 médecins avec spécialité).
-const MEDECINS: ReadonlyArray<Doctor> = [
-  {
-    id: 'm1',
-    name: 'Dr. Aminata Diop',
-    specialty: 'Médecin généraliste',
-    phone: '+221771010101',
-    hours: 'Lun–Ven · 9h–17h (RDV)',
-    address: 'Cabinet Médical Plateau, Rue Mohamed V',
-    lat: 14.6715,
-    lng: -17.4398,
-  },
-  {
-    id: 'm2',
-    name: 'Dr. Mamadou Sow',
-    specialty: 'Pédiatre',
-    phone: '+221772020202',
-    hours: 'Lun–Sam · 8h30–18h (RDV)',
-    address: 'Cabinet Pédiatrie Médina, Av. L. S. Senghor',
-    lat: 14.6692,
-    lng: -17.4452,
-  },
-  {
-    id: 'm3',
-    name: 'Dr. Fatou Ndiaye',
-    specialty: 'Gynécologue-Obstétricienne',
-    phone: '+221773030303',
-    hours: 'Mar–Sam · 10h–16h (RDV)',
-    address: 'Clinique du Plateau, Rue Mohamed V',
-    lat: 14.6722,
-    lng: -17.4402,
-  },
-  {
-    id: 'm4',
-    name: 'Dr. Cheikh Fall',
-    specialty: 'Cardiologue',
-    phone: '+221774040404',
-    hours: 'Lun–Ven · 14h–18h (RDV)',
-    address: 'Polyclinique Grand Yoff, Route de l\'Aéroport',
-    lat: 14.7182,
-    lng: -17.4652,
-  },
-]
 
 // Sous-onglets du module Santé — liste verticale (patron SubTabList).
-// Chaque onglet filtre les données existantes (mock) : pharmacies (de garde
-// + ville), médecins, cliniques (CENTRES_SANTE dont le nom contient
-// « Clinique » / « Polyclinique »), centres de santé (le reste de
-// CENTRES_SANTE). Onglet par défaut : « Pharmacie de garde ».
+// Chaque onglet filtre côté client les providers renvoyés par
+// /api/city/health-providers (par champ `type`) :
+//   • pharmacie    → type === 'pharmacie'    (badge « De garde » si isOnDuty)
+//   • medecins     → type === 'medecin'      (specialty affichée si dispo)
+//   • cliniques    → type === 'clinique'
+//   • centre-sante → type === 'centre_sante'
+// Onglet par défaut : « Pharmacie de garde ».
 type SanteTabId = 'pharmacie' | 'medecins' | 'cliniques' | 'centre-sante'
 
 const SANTE_TABS: ReadonlyArray<{
@@ -8922,8 +8713,15 @@ const SANTE_TABS: ReadonlyArray<{
 
 function SanteView({ plate }: { plate: CityPlate }) {
   // Helper générique — accepte tout objet ayant lat/lng (pharmacie,
-  // centre de santé, médecin).
-  const buildDirectionsUrl = (place: { lat: number; lng: number }): string => {
+  // centre de santé, médecin). Si lat/lng manquant, on renvoie l'accueil
+  // Google Maps (pas de destination sans coordonnées).
+  const buildDirectionsUrl = (place: {
+    lat?: number | null
+    lng?: number | null
+  }): string => {
+    if (place.lat == null || place.lng == null) {
+      return 'https://www.google.com/maps'
+    }
     const params = new URLSearchParams({
       api: '1',
       destination: `${place.lat},${place.lng}`,
@@ -8947,26 +8745,239 @@ function SanteView({ plate }: { plate: CityPlate }) {
   // --- Sous-onglets Santé (cartes pleine largeur style page d'accueil) ---
   // null = liste des cartes catégories (style page d'accueil).
   // non-null = page d'infos de la catégorie sélectionnée + bouton retour.
-  // On filtre côté client les données mock existantes selon l'onglet actif :
-  //   • pharmacie    → PHARMACIE_GARDE_SANTE + PHARMACIES_VILLE
-  //   • medecins     → MEDECINS
-  //   • cliniques    → CENTRES_SANTE filtré (nom contient « Clinique » /
-  //                    « Polyclinique »)
-  //   • centre-sante → CENTRES_SANTE filtré (le reste — centres médicaux
-  //                    et centres de santé non cliniques)
+  // On filtre côté client les providers renvoyés par /api/city/health-providers
+  // selon l'onglet actif (champ `type`).
   const [activeSanteTab, setActiveSanteTab] = useState<SanteTabId | null>(null)
 
-  // Sépare CENTRES_SANTE en cliniques vs centres de santé, une seule fois
-  // (données mock statiques — useMemo pour éviter le recalcul à chaque render).
-  const isClinique = (name: string): boolean =>
-    /clinique|polyclinique/i.test(name)
-  const cliniquesList = useMemo(
-    () => CENTRES_SANTE.filter((c) => isClinique(c.name)),
-    [],
+  // --- Fetch des fournisseurs de santé depuis /api/city/health-providers ---
+  // Route publique (citoyen), pas d'auth. Si la plaque a un district, on le
+  // passe en query param pour filtrer côté serveur. Chargement au mount,
+  // non paginé, sans rechargement au changement d'onglet (cache local).
+  const [providers, setProviders] = useState<HealthProvider[]>([])
+  const [loadingProviders, setLoadingProviders] = useState(true)
+  const [providerError, setProviderError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoadingProviders(true)
+    setProviderError(null)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/health-providers?district=${encodeURIComponent(plate.district)}`
+          : '/api/city/health-providers'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { providers?: HealthProvider[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.providers)) {
+          setProviders(json.data.providers)
+        } else {
+          setProviders([])
+          if (json && !json.ok) {
+            setProviderError(json.error ?? 'Service indisponible')
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setProviders([])
+          setProviderError('Connexion impossible. Vérifiez votre réseau.')
+        }
+      } finally {
+        if (!cancelled) setLoadingProviders(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [plate.district])
+
+  // Filtres par type — useMemo pour éviter le recalcul à chaque render.
+  const pharmacieList = useMemo(
+    () => providers.filter((p) => p.type === 'pharmacie'),
+    [providers],
   )
-  const centresList = useMemo(
-    () => CENTRES_SANTE.filter((c) => !isClinique(c.name)),
-    [],
+  const medecinList = useMemo(
+    () => providers.filter((p) => p.type === 'medecin'),
+    [providers],
+  )
+  const cliniqueList = useMemo(
+    () => providers.filter((p) => p.type === 'clinique'),
+    [providers],
+  )
+  const centreSanteList = useMemo(
+    () => providers.filter((p) => p.type === 'centre_sante'),
+    [providers],
+  )
+
+  // État vide partagé — affiché quand un sous-onglet ne contient aucun
+  // provider. Le message explique que la mairie n'a pas encore saisi les
+  // données et propose un repli vers le secrétariat municipal.
+  const renderEmpty = () => (
+    <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+      <HeartPulse className="mx-auto size-8 text-[#FF6B00]/50" />
+      <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+        Aucun établissement de santé enregistré pour le moment.
+      </p>
+      <p className="mt-1 text-xs text-[#1A1A1A]/60">
+        La mairie n'a pas encore saisi ces données.
+      </p>
+      <p className="mt-2 text-xs text-[#1A1A1A]/55">
+        Contactez le secrétariat de la mairie pour plus d'informations.
+      </p>
+    </div>
+  )
+
+  // État de chargement partagé — spinner + message discret.
+  const renderLoading = () => (
+    <div className="flex flex-col items-center justify-center gap-3 py-8">
+      <Loader2 className="size-6 animate-spin text-[#00A651]" />
+      <p className="text-sm text-[#1A1A1A]/55">Chargement des établissements…</p>
+    </div>
+  )
+
+  // État d'erreur réseau partagé — message + repli.
+  const renderError = () => (
+    <div className="rounded-2xl bg-[#FF6B00]/5 p-6 text-center">
+      <p className="text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+        Impossible de charger les établissements de santé.
+      </p>
+      <p className="mt-1 text-xs text-[#1A1A1A]/60">
+        {providerError ?? 'Vérifiez votre connexion et réessayez.'}
+      </p>
+    </div>
+  )
+
+  // Carte générique d'un fournisseur de santé — réutilise la mise en page
+  // existante (carte blanche + bordure gauche dégradée + boutons Appeler /
+  // Y aller + WhatsApp optionnel + badges Ouvert maintenant / De garde).
+  // `accentColor` / `gradient` varient selon le type (vert pharmacie, bleu
+  // clinique/centre, violet médecin).
+  const renderProviderCard = (
+    p: HealthProvider,
+    idx: number,
+    accentColor: string,
+    gradient: string,
+    voiceConfirm: string,
+  ) => (
+    <li
+      key={p.id}
+      className="aminata-card-enter relative overflow-hidden rounded-2xl bg-white p-3.5 transition-all duration-300 hover:-translate-y-0.5"
+      style={{
+        borderLeft: `4px solid`,
+        borderImageSlice: 1,
+        borderImageSource: gradient,
+        boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
+        animationDelay: `${Math.min(idx * 0.07, 0.4)}s`,
+      }}
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-0 w-1"
+        style={{ background: gradient }}
+      />
+      <div className="flex items-start justify-between gap-2">
+        <p
+          className="truncate text-[14px] font-bold"
+          style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
+        >
+          {p.name}
+        </p>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {p.isOpenNow && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
+              style={{ backgroundColor: AMINATA_TOKENS.vert }}
+            >
+              <span className="aminata-pulse inline-block size-1.5 rounded-full bg-white" aria-hidden />
+              Ouvert maintenant
+            </span>
+          )}
+          {p.type === 'pharmacie' && p.isOnDuty && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-sm"
+              style={{ color: AMINATA_TOKENS.vert }}
+            >
+              🌙 De garde
+            </span>
+          )}
+        </div>
+      </div>
+      {p.type === 'medecin' && p.specialty && p.specialty.trim().length > 0 && (
+        <p className="mt-0.5 text-[11px] font-bold" style={{ color: AMINATA_TOKENS.violet }}>
+          {p.specialty}
+        </p>
+      )}
+      {p.address && p.address.trim().length > 0 && (
+        <p className="mt-0.5 truncate text-[11px]" style={{ color: AMINATA_TOKENS.gris }}>
+          {p.address}
+        </p>
+      )}
+      {p.hours && p.hours.trim().length > 0 && (
+        <p className="mt-0.5 text-[11px] font-bold" style={{ color: accentColor }}>
+          {p.hours}
+        </p>
+      )}
+      <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+        {p.phone && p.phone.trim().length > 0 ? (
+          <a
+            href={`tel:${p.phone}`}
+            onClick={() => {
+              // VOIX — Aminata confirme l'appel (geste iOS).
+              try {
+                parler(voiceConfirm)
+              } catch {
+                /* ignore — synthèse vocale indisponible */
+              }
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5"
+            style={{
+              backgroundColor: accentColor,
+              boxShadow: `0 3px 8px ${accentColor}38`,
+            }}
+          >
+            <Phone className="size-3.5" />
+            Appeler
+          </a>
+        ) : (
+          <span
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-[#1A1A1A]/5 py-2 text-[12px] font-bold text-[#1A1A1A]/40"
+            aria-disabled
+          >
+            <Phone className="size-3.5" />
+            N° indispo.
+          </span>
+        )}
+        {p.whatsapp && p.whatsapp.trim().length > 0 ? (
+          <a
+            href={`https://wa.me/${p.whatsapp.replace(/[^\d]/g, '')}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-[#25D366] py-2 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5"
+            style={{ boxShadow: '0 3px 8px rgba(37,211,102,0.22)' }}
+          >
+            <MessageCircle className="size-3.5" />
+            WhatsApp
+          </a>
+        ) : (
+          <a
+            href={buildDirectionsUrl(p)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-[12px] font-bold transition-all hover:-translate-y-0.5"
+            style={{
+              color: accentColor,
+              border: `2px solid ${accentColor}`,
+            }}
+          >
+            <Navigation className="size-3.5" />
+            Y aller
+          </a>
+        )}
+      </div>
+    </li>
   )
 
   return (
@@ -9003,10 +9014,12 @@ function SanteView({ plate }: { plate: CityPlate }) {
         <div className="space-y-3">
           <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveSanteTab(null)} />
 
-      {/* === Onglet « Pharmacie de garde » : Section 1 + Section 2 === */}
-      {activeSanteTab === 'pharmacie' && (
-      <>
-      {/* ============ Section 1 : Pharmacie de garde ============ */}
+      {/* === État loading / erreur — commun à tous les sous-onglets === */}
+      {loadingProviders && renderLoading()}
+      {!loadingProviders && providerError && renderError()}
+
+      {/* === Onglet « Pharmacie de garde » === */}
+      {!loadingProviders && !providerError && activeSanteTab === 'pharmacie' && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
           <Pill className="size-5" style={{ color: AMINATA_TOKENS.vert }} />
@@ -9014,173 +9027,30 @@ function SanteView({ plate }: { plate: CityPlate }) {
             className="text-base font-bold"
             style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
           >
-            Pharmacie de garde
+            Pharmacies
           </h3>
         </div>
-
-        {/* Carte « pharmacie de garde » — fond radial vert, badge lune + dot pulsant */}
-        <div
-          className="relative overflow-hidden rounded-2xl p-4"
-          style={{
-            background:
-              'radial-gradient(circle at top right, rgba(16,185,129,0.18) 0%, rgba(5,150,105,0.06) 60%, transparent 100%), #FFFFFF',
-            border: `2px solid ${AMINATA_TOKENS.vertClair}`,
-            boxShadow: '0 8px 20px rgba(16,185,129,0.15)',
-          }}
-        >
-          {/* Badge lune 🌙 flottant en haut à droite */}
-          <div
-            aria-hidden
-            className="absolute right-3 top-2 flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-sm shadow-sm"
-            style={{ color: AMINATA_TOKENS.vert }}
-          >
-            <span>🌙</span>
-            <span className="text-[10px] font-bold uppercase tracking-wide">Garde</span>
-          </div>
-
-          <p
-            className="text-base font-bold"
-            style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.vert }}
-          >
-            {PHARMACIE_GARDE_SANTE.name}
-          </p>
-          <p className="mt-1 text-[12px]" style={{ color: AMINATA_TOKENS.gris }}>
-            {PHARMACIE_GARDE_SANTE.address}
-          </p>
-          <p
-            className="mt-1 flex items-center gap-1.5 text-[11px] font-bold"
-            style={{ color: AMINATA_TOKENS.vert }}
-          >
-            {/* Point vert pulsant */}
-            <span
-              className="aminata-pulse inline-block size-2 rounded-full"
-              style={{ backgroundColor: AMINATA_TOKENS.vert }}
-              aria-hidden
-            />
-            {PHARMACIE_GARDE_SANTE.hours}
-          </p>
-
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <a
-              href={`tel:${PHARMACIE_GARDE_SANTE.phone}`}
-              onClick={() => {
-                // VOIX — Aminata confirme l'appel pharmacie (geste iOS).
-                try {
-                  parler('Appel de la pharmacie.')
-                } catch {
-                  /* ignore — synthèse vocale indisponible */
-                }
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold text-white transition-all hover:-translate-y-0.5"
-              style={{
-                backgroundColor: AMINATA_TOKENS.vert,
-                boxShadow: '0 4px 10px rgba(5,150,105,0.25)',
-              }}
-            >
-              <Phone className="size-4" />
-              Appeler
-            </a>
-            <a
-              href={buildDirectionsUrl(PHARMACIE_GARDE_SANTE)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-2.5 text-sm font-bold transition-all hover:-translate-y-0.5"
-              style={{
-                color: AMINATA_TOKENS.vert,
-                border: `2px solid ${AMINATA_TOKENS.vert}`,
-              }}
-            >
-              <Navigation className="size-4" />
-              Y aller
-            </a>
-          </div>
-        </div>
+        {pharmacieList.length === 0 ? (
+          renderEmpty()
+        ) : (
+          <ul className="space-y-2.5">
+            {pharmacieList.map((p, idx) =>
+              renderProviderCard(
+                p,
+                idx,
+                AMINATA_TOKENS.vert,
+                gradientVert,
+                'Appel de la pharmacie.',
+              ),
+            )}
+          </ul>
+        )}
       </section>
-
-      {/* ============ Section 2 : Pharmacies de la ville ============ */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-0.5">
-          <span className="text-base" aria-hidden>💊</span>
-          <h3
-            className="text-base font-bold"
-            style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
-          >
-            Pharmacies de la ville
-          </h3>
-        </div>
-        <ul className="space-y-2.5">
-          {PHARMACIES_VILLE.map((p, idx) => (
-            <li
-              key={p.id}
-              className="aminata-card-enter relative overflow-hidden rounded-2xl bg-white p-3.5 transition-all duration-300 hover:-translate-y-0.5"
-              style={{
-                borderLeft: `4px solid`,
-                borderImageSlice: 1,
-                borderImageSource: gradientVert,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-                animationDelay: `${Math.min(idx * 0.07, 0.4)}s`,
-              }}
-            >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-y-0 left-0 w-1"
-                style={{ background: gradientVert }}
-              />
-              <p
-                className="truncate text-[14px] font-bold"
-                style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
-              >
-                {p.name}
-              </p>
-              <p className="mt-0.5 truncate text-[11px]" style={{ color: AMINATA_TOKENS.gris }}>
-                {p.address}
-              </p>
-              <p className="mt-0.5 text-[11px] font-bold" style={{ color: AMINATA_TOKENS.vert }}>
-                {p.hours}
-              </p>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                <a
-                  href={`tel:${p.phone}`}
-                  onClick={() => {
-                    // VOIX — Aminata confirme l'appel pharmacie (geste iOS).
-                    try {
-                      parler('Appel de la pharmacie.')
-                    } catch {
-                      /* ignore — synthèse vocale indisponible */
-                    }
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5"
-                  style={{
-                    backgroundColor: AMINATA_TOKENS.vert,
-                    boxShadow: '0 3px 8px rgba(5,150,105,0.22)',
-                  }}
-                >
-                  <Phone className="size-3.5" />
-                  Appeler
-                </a>
-                <a
-                  href={buildDirectionsUrl(p)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-[12px] font-bold transition-all hover:-translate-y-0.5"
-                  style={{
-                    color: AMINATA_TOKENS.vert,
-                    border: `2px solid ${AMINATA_TOKENS.vert}`,
-                  }}
-                >
-                  <Navigation className="size-3.5" />
-                  Y aller
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-      </>
       )}
 
       {/* === Onglet « Cliniques » / « Centre de santé » === */}
-      {(activeSanteTab === 'cliniques' || activeSanteTab === 'centre-sante') && (
+      {!loadingProviders && !providerError &&
+        (activeSanteTab === 'cliniques' || activeSanteTab === 'centre-sante') && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
           <span className="text-base" aria-hidden>🏥</span>
@@ -9191,80 +9061,26 @@ function SanteView({ plate }: { plate: CityPlate }) {
             {activeSanteTab === 'cliniques' ? 'Cliniques' : 'Centres de santé'}
           </h3>
         </div>
-        <ul className="space-y-2.5">
-          {(activeSanteTab === 'cliniques' ? cliniquesList : centresList).map((c, idx) => (
-            <li
-              key={c.id}
-              className="aminata-card-enter relative overflow-hidden rounded-2xl bg-white p-3.5 transition-all duration-300 hover:-translate-y-0.5"
-              style={{
-                borderLeft: `4px solid`,
-                borderImageSlice: 1,
-                borderImageSource: gradientBleu,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-                animationDelay: `${Math.min(idx * 0.07, 0.4)}s`,
-              }}
-            >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-y-0 left-0 w-1"
-                style={{ background: gradientBleu }}
-              />
-              <p
-                className="truncate text-[14px] font-bold"
-                style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
-              >
-                {c.name}
-              </p>
-              <p className="mt-0.5 truncate text-[11px]" style={{ color: AMINATA_TOKENS.gris }}>
-                {c.address}
-              </p>
-              <p className="mt-0.5 text-[11px] font-bold" style={{ color: AMINATA_TOKENS.bleu }}>
-                {c.hours}
-              </p>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                <a
-                  href={`tel:${c.phone}`}
-                  onClick={() => {
-                    // VOIX — Aminata confirme l'appel du centre de santé (geste iOS).
-                    try {
-                      parler('Appel en cours.')
-                    } catch {
-                      /* ignore — synthèse vocale indisponible */
-                    }
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5"
-                  style={{
-                    backgroundColor: AMINATA_TOKENS.bleuClair,
-                    boxShadow: '0 3px 8px rgba(59,130,246,0.22)',
-                  }}
-                >
-                  <Phone className="size-3.5" />
-                  Appeler
-                </a>
-                <a
-                  href={buildDirectionsUrl(c)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-[12px] font-bold transition-all hover:-translate-y-0.5"
-                  style={{
-                    color: AMINATA_TOKENS.bleuClair,
-                    border: `2px solid ${AMINATA_TOKENS.bleuClair}`,
-                  }}
-                >
-                  <Navigation className="size-3.5" />
-                  Y aller
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {(activeSanteTab === 'cliniques' ? cliniqueList : centreSanteList).length === 0 ? (
+          renderEmpty()
+        ) : (
+          <ul className="space-y-2.5">
+            {(activeSanteTab === 'cliniques' ? cliniqueList : centreSanteList).map((p, idx) =>
+              renderProviderCard(
+                p,
+                idx,
+                AMINATA_TOKENS.bleuClair,
+                gradientBleu,
+                'Appel en cours.',
+              ),
+            )}
+          </ul>
+        )}
       </section>
       )}
 
       {/* === Onglet « Médecins » === */}
-      {activeSanteTab === 'medecins' && (
-      <>
-      {/* ============ Section 4 : Médecins ============ */}
+      {!loadingProviders && !providerError && activeSanteTab === 'medecins' && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
           <span className="text-base" aria-hidden>👨‍⚕️</span>
@@ -9275,70 +9091,22 @@ function SanteView({ plate }: { plate: CityPlate }) {
             Médecins
           </h3>
         </div>
-        <ul className="space-y-2.5">
-          {MEDECINS.map((m, idx) => (
-            <li
-              key={m.id}
-              className="aminata-card-enter relative overflow-hidden rounded-2xl bg-white p-3.5 transition-all duration-300 hover:-translate-y-0.5"
-              style={{
-                borderLeft: `4px solid`,
-                borderImageSlice: 1,
-                borderImageSource: gradientViolet,
-                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
-                animationDelay: `${Math.min(idx * 0.07, 0.4)}s`,
-              }}
-            >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-y-0 left-0 w-1"
-                style={{ background: gradientViolet }}
-              />
-              <p
-                className="truncate text-[14px] font-bold"
-                style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
-              >
-                {m.name}
-              </p>
-              <p className="mt-0.5 text-[11px] font-bold" style={{ color: AMINATA_TOKENS.violet }}>
-                {m.specialty}
-              </p>
-              <p className="mt-0.5 truncate text-[11px]" style={{ color: AMINATA_TOKENS.gris }}>
-                {m.address}
-              </p>
-              <p className="mt-0.5 text-[11px] font-bold" style={{ color: AMINATA_TOKENS.violet }}>
-                {m.hours}
-              </p>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                <a
-                  href={`tel:${m.phone}`}
-                  className="flex items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold text-white transition-all hover:-translate-y-0.5"
-                  style={{
-                    backgroundColor: AMINATA_TOKENS.violet,
-                    boxShadow: '0 3px 8px rgba(107,76,154,0.25)',
-                  }}
-                >
-                  <Phone className="size-3.5" />
-                  Appeler
-                </a>
-                <a
-                  href={buildDirectionsUrl(m)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-[12px] font-bold transition-all hover:-translate-y-0.5"
-                  style={{
-                    color: AMINATA_TOKENS.violet,
-                    border: `2px solid ${AMINATA_TOKENS.violet}`,
-                  }}
-                >
-                  <Navigation className="size-3.5" />
-                  Y aller
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {medecinList.length === 0 ? (
+          renderEmpty()
+        ) : (
+          <ul className="space-y-2.5">
+            {medecinList.map((p, idx) =>
+              renderProviderCard(
+                p,
+                idx,
+                AMINATA_TOKENS.violet,
+                gradientViolet,
+                'Appel en cours.',
+              ),
+            )}
+          </ul>
+        )}
       </section>
-      </>
       )}
         </div>
       )}

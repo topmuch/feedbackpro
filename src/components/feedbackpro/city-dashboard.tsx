@@ -73,6 +73,7 @@ import {
   Mail,
   Pencil,
   ArrowLeft,
+  HeartPulse,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -120,6 +121,11 @@ type CityPlate = {
   installedAt: string
   lastScanAt: string | null
   scanCount: number
+  // Chef de quartier lié à la plaque (optionnel — éditable dans le dialog)
+  chefName?: string | null
+  chefPhone?: string | null
+  chefWhatsapp?: string | null
+  chefAddress?: string | null
 }
 
 type CityIncident = {
@@ -422,6 +428,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'transports', label: 'Transports', icon: Bus },
       { id: 'mairie-dynamic', label: 'Mairie dynamique', icon: Landmark },
       { id: 'chefs-quartier', label: 'Chefs de Quartier', icon: UserCheck },
+      { id: 'sante', label: 'Santé', icon: HeartPulse },
     ],
   },
   {
@@ -1512,6 +1519,9 @@ export default function CityDashboard() {
           {/* ====== VUE CHEFS DE QUARTIER ====== */}
           {activeNav === 'chefs-quartier' && <ChefsQuartierView />}
 
+          {/* ====== VUE SANTÉ (pharmacies, médecins, cliniques, centres) ====== */}
+          {activeNav === 'sante' && <HealthProvidersView />}
+
           {/* ====== VUE ÉQUIPES TERRAIN ====== */}
           {activeNav === 'teams' && <TeamsView />}
 
@@ -2420,6 +2430,11 @@ function PlatesManagementView({
   const [editAddress, setEditAddress] = useState('')
   const [editLat, setEditLat] = useState<string>('')
   const [editLng, setEditLng] = useState<string>('')
+  // Chef de quartier lié à la plaque (champs contact éditables)
+  const [editChefName, setEditChefName] = useState('')
+  const [editChefPhone, setEditChefPhone] = useState('')
+  const [editChefWhatsapp, setEditChefWhatsapp] = useState('')
+  const [editChefAddress, setEditChefAddress] = useState('')
   const [savingPlate, setSavingPlate] = useState(false)
   const [locating, setLocating] = useState(false)
   const [showSeeder, setShowSeeder] = useState(false)
@@ -2513,6 +2528,11 @@ function PlatesManagementView({
     setEditAddress(plate.address ?? '')
     setEditLat(plate.lat != null ? String(plate.lat) : '')
     setEditLng(plate.lng != null ? String(plate.lng) : '')
+    // Chef de quartier — champs contact
+    setEditChefName(plate.chefName ?? '')
+    setEditChefPhone(plate.chefPhone ?? '')
+    setEditChefWhatsapp(plate.chefWhatsapp ?? '')
+    setEditChefAddress(plate.chefAddress ?? '')
   }
 
   // GPS live
@@ -2547,6 +2567,11 @@ function PlatesManagementView({
         label: editLabel.trim() || 'Plaque non assignée',
         district: editDistrict.trim() || null,
         address: editAddress.trim() || null,
+        // Chef de quartier — toujours envoyés (même vides → null côté API)
+        chefName: editChefName.trim(),
+        chefPhone: editChefPhone.trim(),
+        chefWhatsapp: editChefWhatsapp.trim(),
+        chefAddress: editChefAddress.trim(),
       }
       if (editLat && editLng) {
         body.lat = parseFloat(editLat)
@@ -2888,6 +2913,63 @@ function PlatesManagementView({
                 <p className="mt-1 text-xs text-[#1A1A1A]/50">
                   La géolocalisation active automatiquement la plaque (statut → "active").
                 </p>
+              </div>
+
+              {/* ====== Chef de Quartier (contact lié à la plaque) ====== */}
+              <div className="rounded-xl border border-[#EAE5DC] bg-[#FAFAF7]/60 p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <UserCheck className="h-4 w-4 text-[#0026A3]" />
+                  <h4 className="text-sm font-bold uppercase tracking-wide text-[#0026A3]">
+                    Chef de Quartier
+                  </h4>
+                </div>
+                <div className="space-y-3">
+                  {/* Nom du chef */}
+                  <div>
+                    <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">Nom du chef</label>
+                    <input
+                      type="text"
+                      value={editChefName}
+                      onChange={(e) => setEditChefName(e.target.value)}
+                      placeholder="ex : Mamadou Diop"
+                      className="w-full rounded-xl border border-[#EAE5DC] bg-white px-4 py-2.5 text-sm focus:border-[#FFD700] focus:outline-none"
+                    />
+                  </div>
+                  {/* Téléphone + WhatsApp */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">Téléphone</label>
+                      <input
+                        type="tel"
+                        value={editChefPhone}
+                        onChange={(e) => setEditChefPhone(e.target.value)}
+                        placeholder="77 123 45 67"
+                        className="w-full rounded-xl border border-[#EAE5DC] bg-white px-4 py-2.5 text-sm focus:border-[#FFD700] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">WhatsApp</label>
+                      <input
+                        type="tel"
+                        value={editChefWhatsapp}
+                        onChange={(e) => setEditChefWhatsapp(e.target.value)}
+                        placeholder="+221 77 123 45 67"
+                        className="w-full rounded-xl border border-[#EAE5DC] bg-white px-4 py-2.5 text-sm focus:border-[#FFD700] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  {/* Adresse du chef */}
+                  <div>
+                    <label className="block text-sm font-medium text-[#1A1A1A]/70 mb-1.5">Adresse (bureau de quartier)</label>
+                    <input
+                      type="text"
+                      value={editChefAddress}
+                      onChange={(e) => setEditChefAddress(e.target.value)}
+                      placeholder="ex : Place du Marché, Médina"
+                      className="w-full rounded-xl border border-[#EAE5DC] bg-white px-4 py-2.5 text-sm focus:border-[#FFD700] focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -11858,6 +11940,694 @@ function ChefsQuartierView() {
                 <Save className="size-4" />
               )}
               {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// HealthProvidersView — Annuaire santé (pharmacies, médecins, cliniques, centres)
+// ------------------------------------------------------------
+// Fetch /api/city/health-providers au mount (mairie connectée via cookie).
+// CRUD complet :
+//   POST   /api/city/health-providers
+//   PATCH  /api/city/health-providers/[id]
+//   DELETE /api/city/health-providers/[id]
+// Filtre par type (Tous, Pharmacies, Médecins, Cliniques, Centres).
+// ============================================================
+
+type HealthProvider = {
+  id: string
+  name: string
+  type: string // pharmacie | medecin | clinique | centre_sante
+  specialty?: string | null
+  phone?: string | null
+  whatsapp?: string | null
+  address?: string | null
+  district?: string | null
+  lat?: number | null
+  lng?: number | null
+  hours?: string | null
+  isOnDuty: boolean
+  isPremium?: boolean
+  description?: string | null
+  status?: string
+}
+
+type HealthFormState = {
+  name: string
+  type: string
+  specialty: string
+  phone: string
+  whatsapp: string
+  address: string
+  district: string
+  hours: string
+  isOnDuty: boolean
+  description: string
+}
+
+const EMPTY_HEALTH_FORM: HealthFormState = {
+  name: '',
+  type: 'pharmacie',
+  specialty: '',
+  phone: '',
+  whatsapp: '',
+  address: '',
+  district: '',
+  hours: '',
+  isOnDuty: false,
+  description: '',
+}
+
+const HEALTH_TYPE_LABELS: Record<string, string> = {
+  pharmacie: 'Pharmacie',
+  medecin: 'Médecin',
+  clinique: 'Clinique',
+  centre_sante: 'Centre de santé',
+}
+
+const HEALTH_TYPE_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'all', label: 'Tous' },
+  { value: 'pharmacie', label: 'Pharmacies' },
+  { value: 'medecin', label: 'Médecins' },
+  { value: 'clinique', label: 'Cliniques' },
+  { value: 'centre_sante', label: 'Centres' },
+]
+
+function HealthProvidersView() {
+  const { toast } = useToast()
+  const [providers, setProviders] = useState<HealthProvider[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [typeFilter, setTypeFilter] = useState<string>('all')
+  const [search, setSearch] = useState('')
+
+  // Modal add/edit
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<HealthFormState>(EMPTY_HEALTH_FORM)
+  const [saving, setSaving] = useState(false)
+
+  // Modal delete confirmation
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingName, setDeletingName] = useState<string>('')
+  const [deleting, setDeleting] = useState(false)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/city/health-providers', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) {
+        setProviders(json.data.providers ?? [])
+      } else {
+        setError(json?.error || 'Impossible de charger les établissements de santé.')
+      }
+    } catch {
+      setError('Erreur réseau lors du chargement.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  // Liste filtrée par type + recherche texte
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return providers.filter((p) => {
+      if (typeFilter !== 'all' && p.type !== typeFilter) return false
+      if (q) {
+        const hay = `${p.name} ${p.specialty ?? ''} ${p.district ?? ''} ${p.address ?? ''} ${p.phone ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [providers, typeFilter, search])
+
+  // Stats par type pour les badges
+  const stats = useMemo(() => ({
+    total: providers.length,
+    pharmacie: providers.filter((p) => p.type === 'pharmacie').length,
+    medecin: providers.filter((p) => p.type === 'medecin').length,
+    clinique: providers.filter((p) => p.type === 'clinique').length,
+    centre_sante: providers.filter((p) => p.type === 'centre_sante').length,
+    onDuty: providers.filter((p) => p.isOnDuty).length,
+  }), [providers])
+
+  const openAdd = () => {
+    setEditingId(null)
+    setForm(EMPTY_HEALTH_FORM)
+    setModalOpen(true)
+  }
+
+  const openEdit = (p: HealthProvider) => {
+    setEditingId(p.id)
+    setForm({
+      name: p.name,
+      type: p.type,
+      specialty: p.specialty ?? '',
+      phone: p.phone ?? '',
+      whatsapp: p.whatsapp ?? '',
+      address: p.address ?? '',
+      district: p.district ?? '',
+      hours: p.hours ?? '',
+      isOnDuty: !!p.isOnDuty,
+      description: p.description ?? '',
+    })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Champ requis', description: 'Le nom est requis (min. 2 caractères).' })
+      return
+    }
+    if (!HEALTH_TYPE_LABELS[form.type]) {
+      toast({ title: 'Type invalide', description: 'Sélectionnez un type valide.' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name.trim(),
+        type: form.type,
+        specialty: form.specialty.trim() || null,
+        phone: form.phone.trim() || null,
+        whatsapp: form.whatsapp.trim() || null,
+        address: form.address.trim() || null,
+        district: form.district.trim() || null,
+        hours: form.hours.trim() || null,
+        isOnDuty: form.isOnDuty,
+        description: form.description.trim() || null,
+      }
+      const url = editingId
+        ? `/api/city/health-providers/${editingId}`
+        : '/api/city/health-providers'
+      const method = editingId ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: editingId ? 'Établissement mis à jour' : 'Établissement créé',
+          description: `${form.name.trim()} — ${HEALTH_TYPE_LABELS[form.type]}`,
+        })
+        setModalOpen(false)
+        setEditingId(null)
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Enregistrement impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/city/health-providers/${deletingId}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Établissement supprimé', description: deletingName })
+        setDeletingId(null)
+        setDeletingName('')
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Suppression impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  // --- Loading skeleton ---
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0026A3]/5" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+      </div>
+    )
+  }
+
+  // --- Error state ---
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* ---------- Header ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2
+            className="text-xl font-bold text-[#0026A3]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            Santé
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Pharmacies, médecins, cliniques et centres de santé · {stats.total} établissement{stats.total > 1 ? 's' : ''}
+          </p>
+        </div>
+        <Button
+          onClick={openAdd}
+          className="gap-1.5 rounded-xl bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+        >
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </div>
+
+      {/* ---------- Stats par type ---------- */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <HeartPulse className="size-4 text-[#0026A3]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Total</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#0026A3]">{stats.total}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Pharmacies</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#059669]">{stats.pharmacie}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Médecins</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#6B4C9A]">{stats.medecin}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Cliniques</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#F97316]">{stats.clinique}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Centres</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#0026A3]">{stats.centre_sante}</p>
+        </div>
+      </div>
+
+      {/* ---------- Filtres par type (tabs) + recherche ---------- */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-[#0026A3]/5 p-1">
+          {HEALTH_TYPE_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setTypeFilter(f.value)}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                typeFilter === f.value
+                  ? 'bg-[#0026A3] text-white shadow-sm'
+                  : 'text-[#1A1A1A]/70 hover:bg-white',
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#1A1A1A]/40" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher par nom, quartier, téléphone…"
+            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0026A3]"
+          />
+        </div>
+      </div>
+
+      {/* ---------- Tableau ---------- */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+          <HeartPulse className="mx-auto size-10 text-[#1A1A1A]/20" />
+          <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+            {providers.length === 0
+              ? 'Aucun établissement de santé enregistré. Cliquez sur "Ajouter" pour commencer.'
+              : 'Aucun établissement ne correspond à votre recherche.'}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+              <tr>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Nom</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Type</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Téléphone</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Quartier</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Garde</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
+                <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((p) => {
+                const telUrl = telHref(p.phone ?? null)
+                const waUrl = waMeUrl(p.whatsapp ?? p.phone ?? null)
+                return (
+                  <tr key={p.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                    <td className="px-4 py-3">
+                      <p className="font-bold text-[#1A1A1A]">{p.name}</p>
+                      {p.specialty && (
+                        <p className="text-xs text-[#1A1A1A]/55">{p.specialty}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        className={cn(
+                          'text-[10px]',
+                          p.type === 'pharmacie' && 'bg-[#059669]/12 text-[#059669]',
+                          p.type === 'medecin' && 'bg-[#6B4C9A]/12 text-[#6B4C9A]',
+                          p.type === 'clinique' && 'bg-[#F97316]/12 text-[#F97316]',
+                          p.type === 'centre_sante' && 'bg-[#0026A3]/12 text-[#0026A3]',
+                        )}
+                      >
+                        {HEALTH_TYPE_LABELS[p.type] ?? p.type}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.phone && telUrl ? (
+                        <a href={telUrl} className="flex items-center gap-1.5 text-xs text-[#0026A3] hover:underline">
+                          <Phone className="size-3" />
+                          {p.phone}
+                        </a>
+                      ) : (
+                        <span className="text-xs text-[#1A1A1A]/40">—</span>
+                      )}
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-0.5 flex items-center gap-1.5 text-xs text-[#059669] hover:underline"
+                        >
+                          <MessageCircle className="size-3" />
+                          WhatsApp
+                        </a>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-[#1A1A1A]/70">
+                      {p.district ?? <span className="text-[#1A1A1A]/40">—</span>}
+                      {p.address && (
+                        <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{p.address}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.isOnDuty ? (
+                        <Badge className="bg-[#FFD700]/20 text-[#B8964F] text-[10px]">🌙 Garde</Badge>
+                      ) : (
+                        <span className="text-xs text-[#1A1A1A]/40">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.status === 'inactive' ? (
+                        <Badge className="bg-[#DC2626]/12 text-[#DC2626] text-[10px]">Inactif</Badge>
+                      ) : (
+                        <Badge className="bg-[#059669]/12 text-[#059669] text-[10px]">Actif</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEdit(p)}
+                          className="h-8 gap-1 px-2 text-[#0026A3] hover:bg-[#0026A3]/5"
+                        >
+                          <Pencil className="size-3.5" /> Éditer
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDeletingId(p.id)
+                            setDeletingName(p.name)
+                          }}
+                          className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                        >
+                          <Trash2 className="size-3.5" /> Supprimer
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ---------- Dialog Ajouter / Éditer ---------- */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#0026A3]">
+              {editingId ? 'Éditer l\u2019établissement' : 'Ajouter un établissement de santé'}
+            </DialogTitle>
+            <DialogDescription>
+              {editingId
+                ? 'Modifiez les coordonnées de l\u2019établissement.'
+                : 'Renseignez les informations de l\u2019établissement (visible par les citoyens via le QR code).'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-3 py-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="hp-name" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Nom <span className="text-[#E30613]">*</span>
+              </Label>
+              <Input
+                id="hp-name"
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="ex : Pharmacie Dieuppeul"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-type" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Type <span className="text-[#E30613]">*</span>
+                </Label>
+                <Select
+                  value={form.type}
+                  onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                >
+                  <SelectTrigger id="hp-type" className="border-[#d5d3d4] focus:ring-[#0026A3]/30">
+                    <SelectValue placeholder="Sélectionner…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pharmacie">Pharmacie</SelectItem>
+                    <SelectItem value="medecin">Médecin</SelectItem>
+                    <SelectItem value="clinique">Clinique</SelectItem>
+                    <SelectItem value="centre_sante">Centre de santé</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-specialty" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Spécialité
+                </Label>
+                <Input
+                  id="hp-specialty"
+                  value={form.specialty}
+                  onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))}
+                  placeholder="ex : Généraliste, Cardiologue"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-phone" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Téléphone
+                </Label>
+                <Input
+                  id="hp-phone"
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="77 123 45 67"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-whatsapp" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  WhatsApp
+                </Label>
+                <Input
+                  id="hp-whatsapp"
+                  type="tel"
+                  value={form.whatsapp}
+                  onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))}
+                  placeholder="+221 77 123 45 67"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-district" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Quartier
+                </Label>
+                <Input
+                  id="hp-district"
+                  value={form.district}
+                  onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
+                  placeholder="ex : Plateau, Médina…"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="hp-hours" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Horaires
+                </Label>
+                <Input
+                  id="hp-hours"
+                  value={form.hours}
+                  onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))}
+                  placeholder="ex : Lun-Sam 8h-22h"
+                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="hp-address" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Adresse
+              </Label>
+              <Input
+                id="hp-address"
+                value={form.address}
+                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                placeholder="ex : Avenue Léopold Sédar Senghor"
+                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="hp-description" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Description (max 300 caractères)
+              </Label>
+              <textarea
+                id="hp-description"
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value.slice(0, 300) }))}
+                placeholder="Services proposés, gardes 24h/24, spécialités…"
+                rows={2}
+                className="w-full rounded-md border border-[#d5d3d4] bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-[#0026A3] focus-visible:ring-[3px] focus-visible:ring-[#0026A3]/20"
+              />
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-lg border border-[#d5d3d4] bg-[#FAFAF7] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={form.isOnDuty}
+                onChange={(e) => setForm((f) => ({ ...f, isOnDuty: e.target.checked }))}
+                className="size-4 rounded border-[#d5d3d4] accent-[#FFD700]"
+              />
+              <span className="text-xs font-semibold text-[#1A1A1A]">
+                🌙 Établissement de garde (visible en priorité aux citoyens)
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="gap-1.5 bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              {saving ? 'Enregistrement…' : editingId ? 'Mettre à jour' : 'Créer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ---------- Dialog confirmation suppression ---------- */}
+      <Dialog open={!!deletingId} onOpenChange={(o) => { if (!o && !deleting) { setDeletingId(null); setDeletingName('') } }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#E30613]">Supprimer l’établissement ?</DialogTitle>
+            <DialogDescription>
+              Êtes-vous sûr de vouloir supprimer <strong className="text-[#1A1A1A]">{deletingName}</strong> ? Cette action est irréversible.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => { setDeletingId(null); setDeletingName('') }}
+              disabled={deleting}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="gap-1.5 bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              {deleting ? 'Suppression…' : 'Supprimer'}
             </Button>
           </DialogFooter>
         </DialogContent>
