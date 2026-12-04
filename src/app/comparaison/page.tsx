@@ -24,7 +24,7 @@ export default function ComparaisonPage() {
   return (
     <MarketingLayout activePath="/comparaison">
       {/* ---------- Hero ---------- */}
-      <section className="bg-gradient-to-b from-[#1A1A1A]/5 to-white py-14 sm:py-20">
+      <section className="bg-gradient-to-b from-[#0D4FA5]/5 to-white py-14 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
           <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#1A1A1A] shadow-sm">
             Comparatif
@@ -34,7 +34,7 @@ export default function ComparaisonPage() {
             style={{ letterSpacing: "-0.03em" }}
           >
             Traditionnel <span className="text-gray-400">vs</span>{" "}
-            <span className="bg-gradient-to-br from-[#1A1A1A] to-[#1A1A1A] bg-clip-text text-transparent">FeedVoice</span>
+            <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] bg-clip-text text-transparent">FeedVoice</span>
           </h1>
           <p className="mt-4 text-lg text-gray-600">
             Même objectif (mesurer votre qualité), mais 10× moins cher, 30× plus rapide et 100×
@@ -54,12 +54,12 @@ export default function ComparaisonPage() {
             <div className="px-4 py-5 text-sm font-semibold text-gray-700 sm:px-6">
               Client Mystère <span className="hidden sm:inline">traditionnel</span>
             </div>
-            <div className="relative border-l border-[#1A1A1A]/30 bg-[#1A1A1A]/10 px-4 py-5 text-sm font-semibold text-gray-900 sm:px-6">
+            <div className="relative border-l border-[#0D4FA5]/30 bg-[#0D4FA5]/10 px-4 py-5 text-sm font-semibold text-gray-900 sm:px-6">
               <span className="flex flex-wrap items-center gap-2">
-                <span className="bg-gradient-to-br from-[#1A1A1A] to-[#1A1A1A] bg-clip-text text-transparent">
+                <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] bg-clip-text text-transparent">
                   FeedVoice
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#f3ddd2] px-2 py-0.5 text-xs font-medium text-[#8a4f3b]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#A8C5E8]/40 px-2 py-0.5 text-xs font-medium text-[#0A3D82]">
                   ✅ 10× moins cher
                 </span>
               </span>
@@ -79,8 +79,8 @@ export default function ComparaisonPage() {
                 <X className="h-4 w-4 shrink-0 text-rose-500" aria-hidden />
                 <span>{row.traditionnel}</span>
               </div>
-              <div className="flex items-center gap-2 border-l border-[#1A1A1A]/30 bg-[#1A1A1A]/5 px-4 py-4 text-sm font-medium sm:px-6">
-                <Check className="h-4 w-4 shrink-0 text-[#C9A961]" aria-hidden />
+              <div className="flex items-center gap-2 border-l border-[#0D4FA5]/30 bg-[#0D4FA5]/5 px-4 py-4 text-sm font-medium sm:px-6">
+                <Check className="h-4 w-4 shrink-0 text-[#0D4FA5]" aria-hidden />
                 <span className="text-gray-900">{row.feedvoice}</span>
               </div>
             </div>

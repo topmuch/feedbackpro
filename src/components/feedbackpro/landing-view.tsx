@@ -13,8 +13,8 @@
 //   citation Nathalie, témoignage, CTA -> setPage('contact').
 //
 // Sections light #ffffff + sections dark dramatiques #1A1A1A pour
-//   les parties Tech/Nathalie. Palette bleu aéroport #A8893F -> jaune
-//   IATA #C9A961, accent cyan #C9A961. Effets : aurora blobs CSS,
+//   les parties Tech/Nathalie. Palette bleu aéroport #0A3D82 -> jaune
+//   IATA #0D4FA5, accent cyan #0D4FA5. Effets : aurora blobs CSS,
 //   sound wave Nathalie (20 bars animées), mockups dashboard /
 //   terminal / QR / phone / housekeeping / info-voyageurs /
 //   patient-flow / maintenance (HTML/CSS pur), count-up stats,
@@ -205,7 +205,7 @@ const FBP_CSS = `
 .fbp-grid-dark { background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px); background-size: 48px 48px; }
 .fbp-grid-light { background-image: linear-gradient(rgba(15,23,42,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(15,23,42,.04) 1px, transparent 1px); background-size: 48px 48px; animation: fbp-grid-move 40s linear infinite; }
 .fbp-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.fbp-scrollbar::-webkit-scrollbar-thumb { background: rgba(201,169,97,.45); border-radius: 3px; }
+.fbp-scrollbar::-webkit-scrollbar-thumb { background: rgba(13,79,165,.45); border-radius: 3px; }
 .fbp-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .fbp-ring-pulse { animation: fbp-ring 2.4s ease-out infinite; }
 `
@@ -253,7 +253,7 @@ function SoundWave({
       {Array.from({ length: bars }, (_, i) => (
         <div
           key={i}
-          className={`fbp-bar w-[3px] rounded-full bg-gradient-to-t from-[#A8893F] to-[#C9A961] ${barClassName}`}
+          className={`fbp-bar w-[3px] rounded-full bg-gradient-to-t from-[#0A3D82] to-[#0D4FA5] ${barClassName}`}
           style={{
             animationDelay: `${(i % 6) * 0.13}s`,
             height: "20%",
@@ -293,7 +293,7 @@ function FakeQR({ size = 21, className = "" }: { size?: number; className?: stri
         <div
           key={i}
           style={{ aspectRatio: "1 / 1" }}
-          className={c ? "bg-[#1A1A1A]" : "bg-white"}
+          className={c ? "bg-[#0D4FA5]" : "bg-white"}
         />
       ))}
     </div>
@@ -308,17 +308,17 @@ function Aurora({ dark = false }: { dark?: boolean }) {
     >
       <div
         className={`fbp-aurora1 absolute -top-32 -left-24 h-[42rem] w-[42rem] rounded-full ${
-          dark ? "bg-[#A8893F]/30" : "bg-[#A8893F]/20"
+          dark ? "bg-[#0A3D82]/30" : "bg-[#0A3D82]/20"
         } blur-[140px]`}
       />
       <div
         className={`fbp-aurora2 absolute top-1/4 -right-32 h-[38rem] w-[38rem] rounded-full ${
-          dark ? "bg-[#C9A961]/25" : "bg-[#C9A961]/15"
+          dark ? "bg-[#0D4FA5]/25" : "bg-[#0D4FA5]/15"
         } blur-[140px]`}
       />
       <div
         className={`fbp-aurora3 absolute -bottom-24 left-1/3 h-[34rem] w-[34rem] rounded-full ${
-          dark ? "bg-[#C9A961]/18" : "bg-[#C9A961]/10"
+          dark ? "bg-[#0D4FA5]/18" : "bg-[#0D4FA5]/10"
         } blur-[140px]`}
       />
     </div>
@@ -349,15 +349,15 @@ function CtaSignup({
 }) {
   const styles: Record<string, string> = {
     primary:
-      "bg-[#C9A961] text-[#1A1A1A] shadow-lg shadow-[#C9A961]/30 hover:bg-[#A8893F] hover:shadow-xl hover:shadow-[#C9A961]/40",
+      "bg-[#0D4FA5] text-white shadow-lg shadow-[#0D4FA5]/30 hover:bg-[#0A3D82] hover:shadow-xl hover:shadow-[#0D4FA5]/40",
     white:
       "bg-white text-[#1A1A1A] shadow-lg shadow-black/10 hover:shadow-xl hover:shadow-black/20",
     tech:
-      "bg-[#C9A961] text-[#1A1A1A] shadow-lg shadow-[#C9A961]/30 hover:bg-[#A8893F] hover:shadow-xl hover:shadow-[#C9A961]/40",
+      "bg-[#0D4FA5] text-white shadow-lg shadow-[#0D4FA5]/30 hover:bg-[#0A3D82] hover:shadow-xl hover:shadow-[#0D4FA5]/40",
     warm:
-      "bg-[#C9A961] text-[#1A1A1A] shadow-lg shadow-[#C9A961]/30 hover:bg-[#A8893F] hover:shadow-xl hover:shadow-[#C9A961]/40",
+      "bg-[#0D4FA5] text-white shadow-lg shadow-[#0D4FA5]/30 hover:bg-[#0A3D82] hover:shadow-xl hover:shadow-[#0D4FA5]/40",
     ghost:
-      "border border-[#C9A961]/40 text-[#1A1A1A] bg-white/60 backdrop-blur hover:bg-[#ffffff] hover:border-[#C9A961]",
+      "border border-[#0D4FA5]/40 text-[#1A1A1A] bg-white/60 backdrop-blur hover:bg-[#ffffff] hover:border-[#0D4FA5]",
   }
   return (
     <Button
@@ -402,7 +402,7 @@ function Header({
 }) {
   const isSector = SECTOR_NAV.some((s) => s.key === page)
   return (
-    <header className="sticky top-0 z-50 h-16 border-b border-[#C9A961]/20 bg-[#ffffff]/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 h-16 border-b border-[#0D4FA5]/20 bg-[#ffffff]/90 backdrop-blur-xl">
       <div className="mx-auto flex h-full max-w-screen-2xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <button
@@ -423,7 +423,7 @@ function Header({
             onClick={() => navigate("accueil")}
             className={`relative px-4 py-2 text-sm font-medium transition-colors ${
               page === "accueil"
-                ? "text-[#A8893F]"
+                ? "text-[#0D4FA5]"
                 : "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
             }`}
           >
@@ -431,7 +431,7 @@ function Header({
             {page === "accueil" && (
               <motion.span
                 layoutId="nav-underline"
-                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#A8893F] to-[#C9A961]"
+                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5]"
               />
             )}
           </button>
@@ -441,7 +441,7 @@ function Header({
             <button
               className={`relative flex items-center gap-1 px-4 py-2 text-sm font-medium transition-colors ${
                 isSector
-                  ? "text-[#A8893F]"
+                  ? "text-[#0D4FA5]"
                   : "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
               }`}
               aria-haspopup="true"
@@ -452,13 +452,13 @@ function Header({
               {isSector && (
                 <motion.span
                   layoutId="nav-underline"
-                  className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#A8893F] to-[#C9A961]"
+                  className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5]"
                 />
               )}
             </button>
             {/* Dropdown panel */}
             <div className="invisible absolute left-1/2 top-full z-50 w-[28rem] -translate-x-1/2 pt-2 opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
-              <div className="overflow-hidden rounded-2xl border border-[#C9A961]/25 bg-[#ffffff] p-3 shadow-2xl shadow-[#A8893F]/10">
+              <div className="overflow-hidden rounded-2xl border border-[#0D4FA5]/25 bg-[#ffffff] p-3 shadow-2xl shadow-[#0A3D82]/10">
                 <div className="grid grid-cols-2 gap-1.5">
                   {SECTOR_NAV.map((s) => {
                     const active = page === s.key
@@ -468,13 +468,13 @@ function Header({
                         onClick={() => navigate(s.key)}
                         className={`flex flex-col gap-0.5 rounded-xl px-3 py-2.5 text-left transition-colors ${
                           active
-                            ? "bg-[#A8893F]/8"
+                            ? "bg-[#0A3D82]/8"
                             : "hover:bg-[#ffffff]"
                         }`}
                       >
                         <span
                           className={`text-sm font-semibold ${
-                            active ? "text-[#A8893F]" : "text-[#1A1A1A]"
+                            active ? "text-[#0D4FA5]" : "text-[#1A1A1A]"
                           }`}
                         >
                           {s.label}
@@ -495,7 +495,7 @@ function Header({
             onClick={() => navigate("apropos")}
             className={`relative px-4 py-2 text-sm font-medium transition-colors ${
               page === "apropos"
-                ? "text-[#A8893F]"
+                ? "text-[#0D4FA5]"
                 : "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
             }`}
           >
@@ -503,7 +503,7 @@ function Header({
             {page === "apropos" && (
               <motion.span
                 layoutId="nav-underline"
-                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#A8893F] to-[#C9A961]"
+                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5]"
               />
             )}
           </button>
@@ -513,7 +513,7 @@ function Header({
             onClick={() => navigate("contact")}
             className={`relative px-4 py-2 text-sm font-medium transition-colors ${
               page === "contact"
-                ? "text-[#A8893F]"
+                ? "text-[#0D4FA5]"
                 : "text-[#1A1A1A]/70 hover:text-[#1A1A1A]"
             }`}
           >
@@ -521,7 +521,7 @@ function Header({
             {page === "contact" && (
               <motion.span
                 layoutId="nav-underline"
-                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#A8893F] to-[#C9A961]"
+                className="absolute -bottom-0.5 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5]"
               />
             )}
           </button>
@@ -554,7 +554,7 @@ function Header({
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
           side="right"
-          className="w-[85vw] max-w-sm border-l border-[#C9A961]/25 bg-[#ffffff] p-0"
+          className="w-[85vw] max-w-sm border-l border-[#0D4FA5]/25 bg-[#ffffff] p-0"
         >
           <SheetTitle className="sr-only">Menu de navigation FeedVoice</SheetTitle>
           <div className="flex h-full flex-col">
@@ -613,7 +613,7 @@ function MobileLink({
       onClick={onClick}
       className={`flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium transition-colors ${
         active
-          ? "bg-[#A8893F]/8 text-[#A8893F]"
+          ? "bg-[#0A3D82]/8 text-[#0D4FA5]"
           : "text-[#1A1A1A]/80 hover:bg-[#ffffff]"
       }`}
     >
@@ -664,7 +664,7 @@ function KpiCard({
       <div className="mt-1 text-lg font-bold text-[#1A1A1A]">{value}</div>
       <div
         className={`mt-0.5 text-[10px] font-semibold ${
-          positive ? "text-[#a05f45]" : "text-[#a05f45]"
+          positive ? "text-[#0D4FA5]" : "text-[#0D4FA5]"
         }`}
       >
         {trend}
@@ -676,12 +676,12 @@ function KpiCard({
 function PhoneMockup({
   notifications = [
     { delay: "0s", tag: "Critique", title: "Erreur plat", sub: "Table 14 · Plat froid servi", color: "bg-red-500" },
-    { delay: "1.4s", tag: "Important", title: "Service lent", sub: "Table 7 · 25 min d'attente", color: "bg-[#C9A961]" },
-    { delay: "2.8s", tag: "Positif", title: "Ambiance top", sub: "Table 3 · Coup de cœur client", color: "bg-[#C9A961]" },
-    { delay: "4.2s", tag: "Info", title: "Demande addition", sub: "Table 9 · Client pressé", color: "bg-[#A8893F]" },
+    { delay: "1.4s", tag: "Important", title: "Service lent", sub: "Table 7 · 25 min d'attente", color: "bg-[#0D4FA5]" },
+    { delay: "2.8s", tag: "Positif", title: "Ambiance top", sub: "Table 3 · Coup de cœur client", color: "bg-[#0D4FA5]" },
+    { delay: "4.2s", tag: "Info", title: "Demande addition", sub: "Table 9 · Client pressé", color: "bg-[#0A3D82]" },
   ],
   badgeLabel = "Service en salle",
-  accent = "#A8893F",
+  accent = "#0A3D82",
 }: {
   notifications?: { delay: string; tag: string; title: string; sub: string; color: string }[]
   badgeLabel?: string
@@ -689,9 +689,9 @@ function PhoneMockup({
 }) {
   return (
     <div className="fbp-float relative mx-auto w-[260px]">
-      <div className="relative rounded-[2.5rem] border-[10px] border-[#1A1A1A] bg-[#1A1A1A] shadow-2xl shadow-[#A8893F]/20">
-        <div className="absolute left-1/2 top-2 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-[#1A1A1A]" />
-        <div className="relative h-[480px] overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#ffffff] to-[#F0EDE5]">
+      <div className="relative rounded-[2.5rem] border-[10px] border-[#0D4FA5] bg-[#0D4FA5] shadow-2xl shadow-[#0A3D82]/20">
+        <div className="absolute left-1/2 top-2 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-[#0D4FA5]" />
+        <div className="relative h-[480px] overflow-hidden rounded-[1.8rem] bg-gradient-to-br from-[#ffffff] to-[#EAF2FB]">
           {/* status bar */}
           <div className="flex items-center justify-between px-4 pb-2 pt-9 text-[10px] font-semibold text-[#1A1A1A]/60">
             <span>14:32</span>
@@ -721,9 +721,9 @@ function PhoneMockup({
             ))}
           </div>
           {/* mic bar bottom */}
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#1A1A1A] px-3 py-1.5">
-            <Mic className="h-3 w-3 text-[#C9A961]" />
-            <SoundWave bars={14} barClassName="from-[#A8893F] to-[#C9A961] h-3 w-[2px]" />
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#0D4FA5] px-3 py-1.5">
+            <Mic className="h-3 w-3 text-[#A8C5E8]" />
+            <SoundWave bars={14} barClassName="from-[#0A3D82] to-[#0D4FA5] h-3 w-[2px]" />
           </div>
         </div>
       </div>
@@ -766,25 +766,25 @@ function TerminalMapMockup() {
   // Coordonnees (en pourcentage) des incidents
   const incidents = [
     { x: 18, y: 32, type: "Sanitaires", color: "bg-red-500", delay: "0s" },
-    { x: 42, y: 58, type: "Porte B12", color: "bg-[#C9A961]", delay: "0.6s" },
+    { x: 42, y: 58, type: "Porte B12", color: "bg-[#0D4FA5]", delay: "0.6s" },
     { x: 68, y: 28, type: "Zone Fumeurs", color: "bg-red-500", delay: "1.1s" },
-    { x: 80, y: 70, type: "Tapis bagages", color: "bg-[#C9A961]", delay: "1.6s" },
-    { x: 30, y: 75, type: "Sortie T2", color: "bg-[#C9A961]", delay: "2.1s" },
+    { x: 80, y: 70, type: "Tapis bagages", color: "bg-[#0D4FA5]", delay: "1.6s" },
+    { x: 30, y: 75, type: "Sortie T2", color: "bg-[#0D4FA5]", delay: "2.1s" },
   ]
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#1A1A1A] p-4 shadow-2xl">
+    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0D4FA5] p-4 shadow-2xl">
       <div className="absolute inset-0 fbp-grid-dark opacity-50" aria-hidden />
       <div className="relative mb-3 flex items-center justify-between">
-        <div className="text-[10px] font-semibold uppercase tracking-widest text-[#C9A961]">
+        <div className="text-[10px] font-semibold uppercase tracking-widest text-[#A8C5E8]">
           Terminal 2 · Live
         </div>
         <div className="flex items-center gap-2 text-[10px] text-white/60">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           5 incidents actifs
         </div>
       </div>
 
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#2C2C2C] to-[#1A1A1A]">
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#0A3D82] to-[#0D4FA5]">
         {/* Terminals shapes */}
         <div className="absolute left-[8%] top-[12%] h-[60%] w-[35%] rounded-md border border-white/10 bg-white/5" />
         <div className="absolute right-[8%] top-[18%] h-[55%] w-[28%] rounded-md border border-white/10 bg-white/5" />
@@ -793,7 +793,7 @@ function TerminalMapMockup() {
         <div className="absolute left-[10%] top-[14%] text-[8px] font-semibold text-white/40">A1-A8</div>
         <div className="absolute right-[10%] top-[20%] text-[8px] font-semibold text-white/40">B11-B20</div>
         {/* connecting path */}
-        <div className="absolute left-[43%] top-[35%] h-[2px] w-[20%] bg-[#C9A961]/30" />
+        <div className="absolute left-[43%] top-[35%] h-[2px] w-[20%] bg-[#0D4FA5]/30" />
 
         {/* incidents */}
         {incidents.map((inc, i) => (
@@ -821,10 +821,10 @@ function TerminalMapMockup() {
           <span className="h-2 w-2 rounded-full bg-red-500" /> Critique
         </div>
         <div className="flex items-center gap-1.5 text-white/60">
-          <span className="h-2 w-2 rounded-full bg-[#C9A961]" /> Important
+          <span className="h-2 w-2 rounded-full bg-[#0D4FA5]" /> Important
         </div>
         <div className="flex items-center gap-1.5 text-white/60">
-          <span className="h-2 w-2 rounded-full bg-[#C9A961]" /> Info
+          <span className="h-2 w-2 rounded-full bg-[#0D4FA5]" /> Info
         </div>
       </div>
     </div>
@@ -833,16 +833,16 @@ function TerminalMapMockup() {
 
 function CentralDashboardMockup() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#A8893F]/10">
+    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#0A3D82]/10">
       <div className="flex items-center gap-2 border-b border-black/5 bg-[#ffffff] px-4 py-3">
         <div className="h-3 w-3 rounded-full bg-red-400" />
-        <div className="h-3 w-3 rounded-full bg-[#c98b72]" />
-        <div className="h-3 w-3 rounded-full bg-[#c98b72]" />
+        <div className="h-3 w-3 rounded-full bg-[#0A3D82]" />
+        <div className="h-3 w-3 rounded-full bg-[#0A3D82]" />
         <div className="ml-3 hidden font-mono text-[11px] text-muted-foreground sm:block">
           aeroport.feedbackpro.io/central
         </div>
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#C9A961]">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#0D4FA5]">
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           Live
         </div>
       </div>
@@ -850,7 +850,7 @@ function CentralDashboardMockup() {
         {/* Incidents list */}
         <div className="md:col-span-2 rounded-xl border border-black/5 bg-[#ffffff] p-4">
           <div className="mb-3 flex items-center justify-between">
-            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#A8893F]">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#0D4FA5]">
               Incidents actifs
             </div>
             <div className="text-[10px] text-muted-foreground">12 aujourd&apos;hui</div>
@@ -872,8 +872,8 @@ function CentralDashboardMockup() {
                     inc.p === "Critique"
                       ? "bg-red-500"
                       : inc.p === "Haute"
-                        ? "bg-[#C9A961]"
-                        : "bg-[#C9A961]"
+                        ? "bg-[#0D4FA5]"
+                        : "bg-[#0D4FA5]"
                   }`}
                 />
                 <div className="min-w-0 flex-1">
@@ -884,7 +884,7 @@ function CentralDashboardMockup() {
                     {inc.by} · {inc.time}
                   </div>
                 </div>
-                <div className="shrink-0 rounded-full bg-[#A8893F]/8 px-2 py-0.5 text-[9px] font-semibold text-[#A8893F]">
+                <div className="shrink-0 rounded-full bg-[#0A3D82]/8 px-2 py-0.5 text-[9px] font-semibold text-[#0D4FA5]">
                   {inc.st}
                 </div>
               </div>
@@ -899,9 +899,9 @@ function CentralDashboardMockup() {
             </div>
             <div className="mt-2 space-y-1.5">
               {[
-                { n: "Nettoyage T2", s: 92, c: "bg-[#C9A961]" },
-                { n: "Sécurité", s: 88, c: "bg-[#A8893F]" },
-                { n: "Maintenance", s: 76, c: "bg-[#C9A961]" },
+                { n: "Nettoyage T2", s: 92, c: "bg-[#0D4FA5]" },
+                { n: "Sécurité", s: 88, c: "bg-[#0A3D82]" },
+                { n: "Maintenance", s: 76, c: "bg-[#0D4FA5]" },
               ].map((t, i) => (
                 <div key={i}>
                   <div className="flex items-center justify-between text-[10px]">
@@ -918,8 +918,8 @@ function CentralDashboardMockup() {
               ))}
             </div>
           </div>
-          <div className="rounded-xl border border-black/5 bg-gradient-to-br from-[#1A1A1A] to-[#2C2C2C] p-3 text-white">
-            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#C9A961]">
+          <div className="rounded-xl border border-black/5 bg-gradient-to-br from-[#0D4FA5] to-[#0A3D82] p-3 text-white">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-[#A8C5E8]">
               SLA temps réel
             </div>
             <div className="mt-1 text-2xl font-bold">3m 42s</div>
@@ -929,7 +929,7 @@ function CentralDashboardMockup() {
             <div className="mt-2 flex h-10 items-end gap-1">
               <SoundWave
                 bars={22}
-                barClassName="from-[#A8893F] to-[#C9A961] w-[2px]"
+                barClassName="from-[#0A3D82] to-[#0D4FA5] w-[2px]"
               />
             </div>
           </div>
@@ -945,16 +945,16 @@ function DeniseLiveCard({ dark = false }: { dark?: boolean }) {
       className={`relative overflow-hidden rounded-2xl border p-6 ${
         dark
           ? "border-white/10 bg-white/5 backdrop-blur-xl"
-          : "border-black/5 bg-white shadow-2xl shadow-[#A8893F]/10"
+          : "border-black/5 bg-white shadow-2xl shadow-[#0A3D82]/10"
       }`}
     >
       <div className="flex items-center justify-between">
         <div
           className={`flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest ${
-            dark ? "text-[#C9A961]" : "text-[#A8893F]"
+            dark ? "text-[#A8C5E8]" : "text-[#0D4FA5]"
           }`}
         >
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           Nathalie · centre de commandement
         </div>
         <Volume2
@@ -970,17 +970,17 @@ function DeniseLiveCard({ dark = false }: { dark?: boolean }) {
       >
         <SoundWave
           bars={28}
-          barClassName="from-[#A8893F] to-[#C9A961] w-1"
+          barClassName="from-[#0A3D82] to-[#0D4FA5] w-1"
         />
       </div>
 
       {/* transcript */}
       <div
         className={`mt-5 rounded-xl p-4 ${
-          dark ? "bg-white/5 text-white" : "bg-[#1A1A1A] text-white"
+          dark ? "bg-white/5 text-white" : "bg-[#0D4FA5] text-white"
         }`}
       >
-        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-[#C9A961]">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-[#A8C5E8]">
           <Mic className="h-3 w-3" /> Transcript live
         </div>
         <p className="mt-2 text-sm leading-relaxed text-white/90">
@@ -1005,8 +1005,8 @@ function DeniseLiveCard({ dark = false }: { dark?: boolean }) {
             Vibration
           </div>
           <div className="mt-1 flex items-center justify-center gap-1">
-            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
-            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#A8893F]" style={{ animationDelay: "0.3s" }} />
+            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
+            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0A3D82]" style={{ animationDelay: "0.3s" }} />
           </div>
         </div>
         <div
@@ -1021,7 +1021,7 @@ function DeniseLiveCard({ dark = false }: { dark?: boolean }) {
           >
             Zone
           </div>
-          <div className="mt-1 flex items-center justify-center gap-1 text-xs font-bold text-[#A8893F]">
+          <div className="mt-1 flex items-center justify-center gap-1 text-xs font-bold text-[#0D4FA5]">
             <MapPin className="h-3 w-3" /> T2 · F
           </div>
         </div>
@@ -1096,23 +1096,23 @@ function SectorQrCard({
 function HousekeepingBoard() {
   const rooms = [
     { n: "301", st: "Urgent", sub: "Draps à changer", c: "bg-red-500", t: "12:14" },
-    { n: "205", st: "En cours", sub: "Femme de chambre #4", c: "bg-[#C9A961]", t: "12:08" },
-    { n: "118", st: "À faire", sub: "Check-out 11h00", c: "bg-[#C9A961]", t: "11:58" },
-    { n: "422", st: "Terminé", sub: "Vérifié par superviseur", c: "bg-[#C9A961]", t: "11:32" },
-    { n: "310", st: "À faire", sub: "Clim HS signalée", c: "bg-[#C9A961]", t: "11:25" },
+    { n: "205", st: "En cours", sub: "Femme de chambre #4", c: "bg-[#0D4FA5]", t: "12:08" },
+    { n: "118", st: "À faire", sub: "Check-out 11h00", c: "bg-[#0D4FA5]", t: "11:58" },
+    { n: "422", st: "Terminé", sub: "Vérifié par superviseur", c: "bg-[#0D4FA5]", t: "11:32" },
+    { n: "310", st: "À faire", sub: "Clim HS signalée", c: "bg-[#0D4FA5]", t: "11:25" },
     { n: "008", st: "Urgent", sub: "Wi-Fi coupé · client mécontent", c: "bg-red-500", t: "11:12" },
   ]
   return (
-    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#C9A961]/10">
+    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#0D4FA5]/10">
       <div className="flex items-center gap-2 border-b border-black/5 bg-[#FDF2F8] px-4 py-3">
         <div className="h-3 w-3 rounded-full bg-red-400" />
-        <div className="h-3 w-3 rounded-full bg-[#c98b72]" />
-        <div className="h-3 w-3 rounded-full bg-[#c98b72]" />
+        <div className="h-3 w-3 rounded-full bg-[#0A3D82]" />
+        <div className="h-3 w-3 rounded-full bg-[#0A3D82]" />
         <div className="ml-3 hidden font-mono text-[11px] text-muted-foreground sm:block">
           hotel.feedbackpro.io/housekeeping
         </div>
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#C9A961]">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#0D4FA5]">
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           6 chambres actives
         </div>
       </div>
@@ -1143,22 +1143,22 @@ function HousekeepingBoard() {
 // Tableau info voyageurs (gare)
 function InfoVoyageursBoard() {
   const deps = [
-    { dest: "Dakar", voie: "Voie 3", heure: "14:45", st: "À l'heure", c: "text-[#C9A961]", bgc: "bg-[#C9A961]/10" },
-    { dest: "Thiès", voie: "Voie 1", heure: "14:52", st: "Retardé 20min", c: "text-[#C9A961]", bgc: "bg-[#C9A961]/10" },
-    { dest: "Saint-Louis", voie: "Voie 5", heure: "15:10", st: "Retardé 45min", c: "text-[#C9A961]", bgc: "bg-[#C9A961]/10" },
+    { dest: "Dakar", voie: "Voie 3", heure: "14:45", st: "À l'heure", c: "text-[#0D4FA5]", bgc: "bg-[#0D4FA5]/10" },
+    { dest: "Thiès", voie: "Voie 1", heure: "14:52", st: "Retardé 20min", c: "text-[#0D4FA5]", bgc: "bg-[#0D4FA5]/10" },
+    { dest: "Saint-Louis", voie: "Voie 5", heure: "15:10", st: "Retardé 45min", c: "text-[#0D4FA5]", bgc: "bg-[#0D4FA5]/10" },
     { dest: "Touba", voie: "Voie 2", heure: "15:25", st: "Quai saturé", c: "text-red-500", bgc: "bg-red-500/10" },
-    { dest: "Kaolack", voie: "Voie 4", heure: "15:40", st: "À l'heure", c: "text-[#C9A961]", bgc: "bg-[#C9A961]/10" },
-    { dest: "Ziguinchor", voie: "—", heure: "16:00", st: "Info manquante", c: "text-[#C9A961]", bgc: "bg-[#C9A961]/10" },
+    { dest: "Kaolack", voie: "Voie 4", heure: "15:40", st: "À l'heure", c: "text-[#0D4FA5]", bgc: "bg-[#0D4FA5]/10" },
+    { dest: "Ziguinchor", voie: "—", heure: "16:00", st: "Info manquante", c: "text-[#0D4FA5]", bgc: "bg-[#0D4FA5]/10" },
   ]
   return (
-    <div className="overflow-hidden rounded-2xl border border-black/5 bg-[#1A1A1A] text-white shadow-2xl">
+    <div className="overflow-hidden rounded-2xl border border-black/5 bg-[#0D4FA5] text-white shadow-2xl">
       <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
-        <Megaphone className="h-3.5 w-3.5 text-[#C9A961]" />
+        <Megaphone className="h-3.5 w-3.5 text-[#A8C5E8]" />
         <div className="font-mono text-[11px] uppercase tracking-widest text-white/70">
           Info voyageurs · Quai central
         </div>
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#C9A961]">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#A8C5E8]">
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           Live
         </div>
       </div>
@@ -1189,7 +1189,7 @@ function InfoVoyageursBoard() {
       </div>
       {/* Nathalie announce */}
       <div className="border-t border-white/10 bg-white/5 px-4 py-3">
-        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-[#C9A961]">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-[#A8C5E8]">
           <Mic className="h-3 w-3" /> Annonce Nathalie
         </div>
         <p className="mt-1 text-xs text-white/85">
@@ -1204,21 +1204,21 @@ function InfoVoyageursBoard() {
 function PatientFlowBoard() {
   const zones = [
     { z: "Urgences · Salle d'attente", n: 28, capa: 30, st: "Saturé", c: "bg-red-500", wait: "1h 12min" },
-    { z: "Consultations externes", n: 12, capa: 25, st: "Correct", c: "bg-[#C9A961]", wait: "32min" },
-    { z: "Radiologie", n: 6, capa: 10, st: "Ok", c: "bg-[#C9A961]", wait: "18min" },
-    { z: "Accueil principal", n: 4, capa: 15, st: "Ok", c: "bg-[#C9A961]", wait: "5min" },
-    { z: "Laboratoire", n: 9, capa: 12, st: "Correct", c: "bg-[#C9A961]", wait: "24min" },
-    { z: "Pharmacie", n: 2, capa: 8, st: "Ok", c: "bg-[#C9A961]", wait: "3min" },
+    { z: "Consultations externes", n: 12, capa: 25, st: "Correct", c: "bg-[#0D4FA5]", wait: "32min" },
+    { z: "Radiologie", n: 6, capa: 10, st: "Ok", c: "bg-[#0D4FA5]", wait: "18min" },
+    { z: "Accueil principal", n: 4, capa: 15, st: "Ok", c: "bg-[#0D4FA5]", wait: "5min" },
+    { z: "Laboratoire", n: 9, capa: 12, st: "Correct", c: "bg-[#0D4FA5]", wait: "24min" },
+    { z: "Pharmacie", n: 2, capa: 8, st: "Ok", c: "bg-[#0D4FA5]", wait: "3min" },
   ]
   return (
-    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#C9A961]/10">
+    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#0D4FA5]/10">
       <div className="flex items-center gap-2 border-b border-black/5 bg-[#FEF2F2] px-4 py-3">
-        <HeartPulse className="h-3.5 w-3.5 text-[#C9A961]" />
+        <HeartPulse className="h-3.5 w-3.5 text-[#0D4FA5]" />
         <div className="hidden font-mono text-[11px] text-muted-foreground sm:block">
           hopital.feedbackpro.io/flux-patients
         </div>
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#C9A961]">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#0D4FA5]">
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           Live
         </div>
       </div>
@@ -1243,9 +1243,9 @@ function PatientFlowBoard() {
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
                     z.c === "bg-red-500"
                       ? "bg-red-500/10 text-red-600"
-                      : z.c === "bg-[#C9A961]"
-                        ? "bg-[#C9A961]/10 text-[#a05f45]"
-                        : "bg-[#C9A961]/10 text-[#a05f45]"
+                      : z.c === "bg-[#0D4FA5]"
+                        ? "bg-[#0D4FA5]/10 text-[#0D4FA5]"
+                        : "bg-[#0D4FA5]/10 text-[#0D4FA5]"
                   }`}
                 >
                   {z.st}
@@ -1269,21 +1269,21 @@ function PatientFlowBoard() {
 function MaintenanceBoard() {
   const tickets = [
     { eq: "Borne interactive · Hall principal", p: "Critique", st: "HS", time: "Signalé 11:42", by: "Agent #M204", c: "bg-red-500" },
-    { eq: "Guichet 3 · Distributeur tickets", p: "Haute", st: "En cours", time: "Signalé 10:55", by: "Techn. #T011", c: "bg-[#C9A961]" },
-    { eq: "Ascenseur · Aile B", p: "Haute", st: "Assigné", time: "Signalé 09:18", by: "Techn. #T008", c: "bg-[#C9A961]" },
-    { eq: "Écran info · Accueil", p: "Moyenne", st: "Résolu", time: "Signalé 08:30", by: "Techn. #T005", c: "bg-[#C9A961]" },
-    { eq: "Borne paiement · Guichet 1", p: "Moyenne", st: "Planifié", time: "Signalé 08:12", by: "Techn. #T002", c: "bg-[#C9A961]" },
-    { eq: "Porte automatique · Entrée E", p: "Basse", st: "Résolu", time: "Signalé 07:45", by: "Techn. #T001", c: "bg-[#C9A961]" },
+    { eq: "Guichet 3 · Distributeur tickets", p: "Haute", st: "En cours", time: "Signalé 10:55", by: "Techn. #T011", c: "bg-[#0D4FA5]" },
+    { eq: "Ascenseur · Aile B", p: "Haute", st: "Assigné", time: "Signalé 09:18", by: "Techn. #T008", c: "bg-[#0D4FA5]" },
+    { eq: "Écran info · Accueil", p: "Moyenne", st: "Résolu", time: "Signalé 08:30", by: "Techn. #T005", c: "bg-[#0D4FA5]" },
+    { eq: "Borne paiement · Guichet 1", p: "Moyenne", st: "Planifié", time: "Signalé 08:12", by: "Techn. #T002", c: "bg-[#0D4FA5]" },
+    { eq: "Porte automatique · Entrée E", p: "Basse", st: "Résolu", time: "Signalé 07:45", by: "Techn. #T001", c: "bg-[#0D4FA5]" },
   ]
   return (
-    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#C9A961]/10">
-      <div className="flex items-center gap-2 border-b border-black/5 bg-[#faf1ec] px-4 py-3">
-        <Wrench className="h-3.5 w-3.5 text-[#C9A961]" />
+    <div className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-2xl shadow-[#0D4FA5]/10">
+      <div className="flex items-center gap-2 border-b border-black/5 bg-[#EAF2FB] px-4 py-3">
+        <Wrench className="h-3.5 w-3.5 text-[#0D4FA5]" />
         <div className="hidden font-mono text-[11px] text-muted-foreground sm:block">
           erp.feedbackpro.io/maintenance
         </div>
-        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#C9A961]">
-          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+        <div className="ml-auto flex items-center gap-1 text-[10px] text-[#0D4FA5]">
+          <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
           Live
         </div>
       </div>
@@ -1311,10 +1311,10 @@ function MaintenanceBoard() {
                   t.st === "HS"
                     ? "text-red-600"
                     : t.st === "Résolu"
-                      ? "text-[#a05f45]"
+                      ? "text-[#0D4FA5]"
                       : t.st === "En cours"
-                        ? "text-[#a05f45]"
-                        : "text-[#C9A961]"
+                        ? "text-[#0D4FA5]"
+                        : "text-[#0D4FA5]"
                 }`}
               >
                 {t.st}
@@ -1367,12 +1367,12 @@ function TagsGrid({
             className={`mt-12 mx-auto max-w-2xl rounded-2xl border p-6 shadow-lg ${
               dark
                 ? "border-white/10 bg-white/5 backdrop-blur-xl"
-                : "border-[#A8893F]/10 bg-white shadow-[#A8893F]/5"
+                : "border-[#0A3D82]/10 bg-white shadow-[#0A3D82]/5"
             }`}
           >
             <div
               className={`flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest ${
-                dark ? "text-[#C9A961]" : "text-[#A8893F]"
+                dark ? "text-[#A8C5E8]" : "text-[#0D4FA5]"
               }`}
             >
               <Activity className="h-3 w-3" /> Vue patterns · 30 derniers jours
@@ -1425,21 +1425,21 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Restauration",
     tagline: "Service fluide, avis maîtrisés",
     icon: Utensils,
-    accentFrom: "#C9A961",
-    accentTo: "#A8893F",
-    iconGradient: "from-[#C9A961] to-[#A8893F]",
+    accentFrom: "#0D4FA5",
+    accentTo: "#0A3D82",
+    iconGradient: "from-[#0D4FA5] to-[#0A3D82]",
     cardClasses:
-      "border-black/5 bg-gradient-to-br from-[#faf1ec] via-[#f3ddd2] to-[#dba28a]/30 hover:shadow-[#C9A961]/20",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-black/5 bg-gradient-to-br from-[#EAF2FB] via-[#A8C5E8] to-[#A8C5E8]/30 hover:shadow-[#0D4FA5]/20",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-[#1A1A1A]",
     cardBodyColor: "text-[#1A1A1A]/70",
-    cardLinkColor: "text-[#A8893F]",
+    cardLinkColor: "text-[#0D4FA5]",
     dark: false,
     ctaVariant: "warm",
     heroTitle: (
       <>
         Ne laissez plus un mauvais avis{" "}
-        <span className="bg-gradient-to-r from-[#C9A961] to-[#A8893F] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0D4FA5] to-[#0A3D82] bg-clip-text text-transparent">
           gâcher votre service.
         </span>
       </>
@@ -1475,19 +1475,19 @@ const SECTORS: SectorConfig[] = [
           "Chaque retour est catégorisé instantanément. Vous voyez les patterns, pas juste des commentaires.",
         layout: "centered-tags",
         tags: [
-          { label: "Service lent", icon: Clock, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Plat froid", icon: Timer, color: "from-[#C9A961] to-[#4b4d5e]" },
+          { label: "Service lent", icon: Clock, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Plat froid", icon: Timer, color: "from-[#0D4FA5] to-[#0A3D82]" },
           { label: "Addition erronée", icon: AlertCircle, color: "from-red-500 to-rose-500" },
           { label: "Personnel distrait", icon: Users, color: "from-rose-500 to-pink-500" },
-          { label: "Ambiance top", icon: Sparkles, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Ambiance top", icon: Sparkles, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Erreur de commande", icon: AlertCircle, color: "from-red-500 to-rose-500" },
-          { label: "Qualité produit", icon: Trophy, color: "from-[#C9A961] to-yellow-500" },
-          { label: "Propreté", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Qualité produit", icon: Trophy, color: "from-[#0D4FA5] to-yellow-500" },
+          { label: "Propreté", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
         ],
         patterns: [
-          { l: "Service lent", v: "32%", c: "bg-[#C9A961]" },
-          { l: "Plat froid", v: "18%", c: "bg-[#C9A961]" },
-          { l: "Ambiance top", v: "47%", c: "bg-[#C9A961]" },
+          { l: "Service lent", v: "32%", c: "bg-[#0D4FA5]" },
+          { l: "Plat froid", v: "18%", c: "bg-[#0D4FA5]" },
+          { l: "Ambiance top", v: "47%", c: "bg-[#0D4FA5]" },
           { l: "Erreur commande", v: "9%", c: "bg-red-500" },
         ],
         bg: "light",
@@ -1501,9 +1501,9 @@ const SECTORS: SectorConfig[] = [
         layout: "split-right",
         steps: [
           { n: "1", t: "Client signale", d: "« Erreur plat · Table 14 » via QR", icon: AlertCircle, color: "text-red-500" },
-          { n: "2", t: "Serveur reçoit l'alerte", d: "Sur sa montre ou son téléphone, en moins de 2s", icon: Phone, color: "text-[#A8893F]" },
-          { n: "3", t: "Intervention immédiate", d: "Le serveur intervient pendant que le client est encore à table", icon: Zap, color: "text-[#C9A961]" },
-          { n: "4", t: "Client transformé", d: "Un mécontent devient un ambassadeur", icon: Trophy, color: "text-[#C9A961]" },
+          { n: "2", t: "Serveur reçoit l'alerte", d: "Sur sa montre ou son téléphone, en moins de 2s", icon: Phone, color: "text-[#0D4FA5]" },
+          { n: "3", t: "Intervention immédiate", d: "Le serveur intervient pendant que le client est encore à table", icon: Zap, color: "text-[#0D4FA5]" },
+          { n: "4", t: "Client transformé", d: "Un mécontent devient un ambassadeur", icon: Trophy, color: "text-[#0D4FA5]" },
         ],
         mockup: "phone",
         bg: "white",
@@ -1527,20 +1527,20 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Aéroports",
     tagline: "Sécurité, flux, réactivité ops",
     icon: Plane,
-    accentFrom: "#A8893F",
-    accentTo: "#C9A961",
-    iconGradient: "from-[#A8893F] to-[#C9A961]",
+    accentFrom: "#0A3D82",
+    accentTo: "#0D4FA5",
+    iconGradient: "from-[#0A3D82] to-[#0D4FA5]",
     cardClasses:
-      "border-white/10 bg-gradient-to-br from-[#1A1A1A] via-[#2C2C2C] to-[#A8893F]/20 hover:shadow-[#A8893F]/30",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-white/10 bg-gradient-to-br from-[#0D4FA5] via-[#0A3D82] to-[#0A3D82]/20 hover:shadow-[#0A3D82]/30",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-white",
     cardBodyColor: "text-white/70",
-    cardLinkColor: "text-[#C9A961]",
+    cardLinkColor: "text-[#A8C5E8]",
     dark: true,
     ctaVariant: "tech",
     heroTitle: (
       <>
-        <span className="bg-gradient-to-r from-[#A8893F] via-[#C9A961] to-[#E5D4A8] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0A3D82] via-[#0D4FA5] to-[#A8C5E8] bg-clip-text text-transparent">
           Maîtrisez chaque mètre carré
         </span>
         <br />
@@ -1584,19 +1584,19 @@ const SECTORS: SectorConfig[] = [
         layout: "centered-tags",
         tags: [
           { label: "Tapis HS", icon: Wrench, color: "from-red-500 to-rose-500" },
-          { label: "Attente >30min", icon: Clock, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Attente >30min", icon: Clock, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Sécurité", icon: ShieldAlert, color: "from-red-500 to-rose-500" },
-          { label: "Propreté", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Sanitaires", icon: AlertCircle, color: "from-[#C9A961] to-[#4b4d5e]" },
+          { label: "Propreté", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Sanitaires", icon: AlertCircle, color: "from-[#0D4FA5] to-[#0A3D82]" },
           { label: "Objet suspect", icon: Eye, color: "from-red-500 to-rose-500" },
-          { label: "Zone glissante", icon: AlertCircle, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Info manquante", icon: Info, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Zone glissante", icon: AlertCircle, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Info manquante", icon: Info, color: "from-[#0D4FA5] to-[#0D4FA5]" },
         ],
         patterns: [
           { l: "Tapis HS", v: "8%", c: "bg-red-500" },
           { l: "Sécurité", v: "4%", c: "bg-red-500" },
-          { l: "Sanitaires", v: "21%", c: "bg-[#C9A961]" },
-          { l: "Propreté", v: "17%", c: "bg-[#C9A961]" },
+          { l: "Sanitaires", v: "21%", c: "bg-[#0D4FA5]" },
+          { l: "Propreté", v: "17%", c: "bg-[#0D4FA5]" },
         ],
         bg: "dark",
       },
@@ -1635,21 +1635,21 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Hôtellerie",
     tagline: "Expérience guest, housekeeping",
     icon: Hotel,
-    accentFrom: "#C9A961",
-    accentTo: "#A8893F",
-    iconGradient: "from-[#C9A961] to-[#A8893F]",
+    accentFrom: "#0D4FA5",
+    accentTo: "#0A3D82",
+    iconGradient: "from-[#0D4FA5] to-[#0A3D82]",
     cardClasses:
-      "border-black/5 bg-gradient-to-br from-[#FDF2F8] via-[#FCE7F3] to-[#F9A8D4]/30 hover:shadow-[#C9A961]/20",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-black/5 bg-gradient-to-br from-[#FDF2F8] via-[#FCE7F3] to-[#F9A8D4]/30 hover:shadow-[#0D4FA5]/20",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-[#1A1A1A]",
     cardBodyColor: "text-[#1A1A1A]/70",
-    cardLinkColor: "text-[#C9A961]",
+    cardLinkColor: "text-[#0D4FA5]",
     dark: false,
     ctaVariant: "primary",
     heroTitle: (
       <>
         L&apos;expérience guest, du{" "}
-        <span className="bg-gradient-to-r from-[#C9A961] to-[#A8893F] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0D4FA5] to-[#0A3D82] bg-clip-text text-transparent">
           lobby à la chambre.
         </span>
       </>
@@ -1685,20 +1685,20 @@ const SECTORS: SectorConfig[] = [
           "Clim HS, Wi-Fi, literie, propreté. Chaque retour est catégorisé et routé vers la bonne équipe instantanément.",
         layout: "centered-tags",
         tags: [
-          { label: "Clim HS", icon: AirVent, color: "from-[#C9A961] to-[#4b4d5e]" },
-          { label: "Literie", icon: BedDouble, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Wi-Fi", icon: Wifi, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Propreté", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Clim HS", icon: AirVent, color: "from-[#0D4FA5] to-[#0A3D82]" },
+          { label: "Literie", icon: BedDouble, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Wi-Fi", icon: Wifi, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Propreté", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Bruit", icon: BellRing, color: "from-rose-500 to-pink-500" },
-          { label: "Room service lent", icon: Clock, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Conciergerie", icon: ConciergeBell, color: "from-[#A8893F] to-[#C9A961]" },
-          { label: "Vue agréable", icon: Sparkles, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Room service lent", icon: Clock, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Conciergerie", icon: ConciergeBell, color: "from-[#0A3D82] to-[#0D4FA5]" },
+          { label: "Vue agréable", icon: Sparkles, color: "from-[#0D4FA5] to-[#0D4FA5]" },
         ],
         patterns: [
-          { l: "Wi-Fi", v: "23%", c: "bg-[#C9A961]" },
-          { l: "Clim HS", v: "11%", c: "bg-[#C9A961]" },
-          { l: "Propreté", v: "8%", c: "bg-[#C9A961]" },
-          { l: "Literie", v: "5%", c: "bg-[#C9A961]" },
+          { l: "Wi-Fi", v: "23%", c: "bg-[#0D4FA5]" },
+          { l: "Clim HS", v: "11%", c: "bg-[#0D4FA5]" },
+          { l: "Propreté", v: "8%", c: "bg-[#0D4FA5]" },
+          { l: "Literie", v: "5%", c: "bg-[#0D4FA5]" },
         ],
         bg: "light",
       },
@@ -1710,10 +1710,10 @@ const SECTORS: SectorConfig[] = [
           "Chaque chambre a un statut live : à faire, en cours, terminé, urgent. Les femmes de chambre n'attendent plus la feuille de route paper.",
         layout: "split-right",
         steps: [
-          { n: "1", t: "Guest signale", d: "« Chambre 301, draps à changer » via QR", icon: BellRing, color: "text-[#C9A961]" },
-          { n: "2", t: "Nathalie priorise", d: "Urgent vs à-faire, attribution automatique à l'étage", icon: Sparkles, color: "text-[#A8893F]" },
-          { n: "3", t: "Femme de chambre notifiée", d: "Sur son téléphone, avec le n° de chambre et le besoin", icon: Phone, color: "text-[#A8893F]" },
-          { n: "4", t: "Statut synchronisé", d: "Réception et superviseur voient la chambre en temps réel", icon: CheckCircle2, color: "text-[#C9A961]" },
+          { n: "1", t: "Guest signale", d: "« Chambre 301, draps à changer » via QR", icon: BellRing, color: "text-[#0D4FA5]" },
+          { n: "2", t: "Nathalie priorise", d: "Urgent vs à-faire, attribution automatique à l'étage", icon: Sparkles, color: "text-[#0D4FA5]" },
+          { n: "3", t: "Femme de chambre notifiée", d: "Sur son téléphone, avec le n° de chambre et le besoin", icon: Phone, color: "text-[#0D4FA5]" },
+          { n: "4", t: "Statut synchronisé", d: "Réception et superviseur voient la chambre en temps réel", icon: CheckCircle2, color: "text-[#0D4FA5]" },
         ],
         mockup: "housekeeping",
         bg: "white",
@@ -1737,20 +1737,20 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Gares",
     tagline: "Embarquement, information voyageur",
     icon: Bus,
-    accentFrom: "#C9A961",
-    accentTo: "#E5D4A8",
-    iconGradient: "from-[#C9A961] to-[#A8893F]",
+    accentFrom: "#0D4FA5",
+    accentTo: "#A8C5E8",
+    iconGradient: "from-[#0D4FA5] to-[#0A3D82]",
     cardClasses:
-      "border-white/10 bg-gradient-to-br from-[#042F2E] via-[#064E3B] to-[#C9A961]/20 hover:shadow-[#C9A961]/30",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-white/10 bg-gradient-to-br from-[#042F2E] via-[#064E3B] to-[#0D4FA5]/20 hover:shadow-[#0D4FA5]/30",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-white",
     cardBodyColor: "text-white/70",
-    cardLinkColor: "text-[#C9A961]",
+    cardLinkColor: "text-[#0D4FA5]",
     dark: false,
     ctaVariant: "tech",
     heroTitle: (
       <>
-        <span className="bg-gradient-to-r from-[#C9A961] via-[#E5D4A8] to-[#A8893F] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0D4FA5] via-[#A8C5E8] to-[#0A3D82] bg-clip-text text-transparent">
           Fluidifiez l&apos;embarquement,
         </span>
         <br />
@@ -1788,20 +1788,20 @@ const SECTORS: SectorConfig[] = [
           "Bus retardé, quai saturé, info manquante. Chaque retour est trié, priorisé et affiché sur le tableau info voyageurs.",
         layout: "centered-tags",
         tags: [
-          { label: "Bus retardé", icon: Clock, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Bus retardé", icon: Clock, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Quai saturé", icon: Users, color: "from-red-500 to-rose-500" },
-          { label: "Info manquante", icon: Info, color: "from-[#C9A961] to-[#A8893F]" },
-          { label: "Propreté", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Info manquante", icon: Info, color: "from-[#0D4FA5] to-[#0A3D82]" },
+          { label: "Propreté", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Sécurité", icon: ShieldAlert, color: "from-red-500 to-rose-500" },
-          { label: "Affichage HS", icon: AlertCircle, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Billet contrôlé", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Affichage HS", icon: AlertCircle, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Billet contrôlé", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Correspondance ratée", icon: AlertCircle, color: "from-red-500 to-rose-500" },
         ],
         patterns: [
-          { l: "Bus retardé", v: "29%", c: "bg-[#C9A961]" },
+          { l: "Bus retardé", v: "29%", c: "bg-[#0D4FA5]" },
           { l: "Quai saturé", v: "14%", c: "bg-red-500" },
-          { l: "Info manquante", v: "19%", c: "bg-[#C9A961]" },
-          { l: "Propreté", v: "7%", c: "bg-[#C9A961]" },
+          { l: "Info manquante", v: "19%", c: "bg-[#0D4FA5]" },
+          { l: "Propreté", v: "7%", c: "bg-[#0D4FA5]" },
         ],
         bg: "light",
       },
@@ -1813,10 +1813,10 @@ const SECTORS: SectorConfig[] = [
           "Le tableau info voyageurs se met à jour automatiquement. Nathalie annonce les retards par voie vocale sur les quais. Fini le silence anxiogène.",
         layout: "split-right",
         steps: [
-          { n: "1", t: "Voyageur signale", d: "« Bus Dakar retardé » via QR quai 3", icon: Signpost, color: "text-[#C9A961]" },
-          { n: "2", t: "IA confirme", d: "Croisement avec données planning et GPS bus", icon: Activity, color: "text-[#C9A961]" },
-          { n: "3", t: "Affichage MAJ", d: "Tableau info voyageurs mis à jour en <5s", icon: Megaphone, color: "text-[#A8893F]" },
-          { n: "4", t: "Nathalie annonce", d: "Vocale sur le quai : « Retard 20min, voie 3. »", icon: Volume2, color: "text-[#C9A961]" },
+          { n: "1", t: "Voyageur signale", d: "« Bus Dakar retardé » via QR quai 3", icon: Signpost, color: "text-[#0D4FA5]" },
+          { n: "2", t: "IA confirme", d: "Croisement avec données planning et GPS bus", icon: Activity, color: "text-[#0D4FA5]" },
+          { n: "3", t: "Affichage MAJ", d: "Tableau info voyageurs mis à jour en <5s", icon: Megaphone, color: "text-[#0D4FA5]" },
+          { n: "4", t: "Nathalie annonce", d: "Vocale sur le quai : « Retard 20min, voie 3. »", icon: Volume2, color: "text-[#0D4FA5]" },
         ],
         mockup: "infovoyageurs",
         bg: "white",
@@ -1840,20 +1840,20 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Santé",
     tagline: "Hygiène, flux patients, équipements",
     icon: Stethoscope,
-    accentFrom: "#C9A961",
-    accentTo: "#A8893F",
-    iconGradient: "from-[#C9A961] to-[#A8893F]",
+    accentFrom: "#0D4FA5",
+    accentTo: "#0A3D82",
+    iconGradient: "from-[#0D4FA5] to-[#0A3D82]",
     cardClasses:
-      "border-black/5 bg-gradient-to-br from-[#FEF2F2] via-[#FEE2E2] to-[#FCA5A5]/30 hover:shadow-[#C9A961]/20",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-black/5 bg-gradient-to-br from-[#FEF2F2] via-[#FEE2E2] to-[#FCA5A5]/30 hover:shadow-[#0D4FA5]/20",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-[#1A1A1A]",
     cardBodyColor: "text-[#1A1A1A]/70",
-    cardLinkColor: "text-[#C9A961]",
+    cardLinkColor: "text-[#0D4FA5]",
     dark: false,
     ctaVariant: "primary",
     heroTitle: (
       <>
-        <span className="bg-gradient-to-r from-[#C9A961] to-[#A8893F] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0D4FA5] to-[#0A3D82] bg-clip-text text-transparent">
           Hygiène, flux patients, équipements
         </span>{" "}
         maîtrisés.
@@ -1891,19 +1891,19 @@ const SECTORS: SectorConfig[] = [
         layout: "centered-tags",
         tags: [
           { label: "Attente excessive", icon: Clock, color: "from-red-500 to-rose-500" },
-          { label: "Hygiène", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Équipement HS", icon: Wrench, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Accueil", icon: ConciergeBell, color: "from-[#A8893F] to-[#C9A961]" },
-          { label: "Wi-Fi", icon: Wifi, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Clim", icon: AirVent, color: "from-[#C9A961] to-[#4b4d5e]" },
-          { label: "Info manquante", icon: Info, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Personnel à l'écoute", icon: HeartPulse, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Hygiène", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Équipement HS", icon: Wrench, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Accueil", icon: ConciergeBell, color: "from-[#0A3D82] to-[#0D4FA5]" },
+          { label: "Wi-Fi", icon: Wifi, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Clim", icon: AirVent, color: "from-[#0D4FA5] to-[#0A3D82]" },
+          { label: "Info manquante", icon: Info, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Personnel à l'écoute", icon: HeartPulse, color: "from-[#0D4FA5] to-[#0D4FA5]" },
         ],
         patterns: [
           { l: "Attente excessive", v: "38%", c: "bg-red-500" },
-          { l: "Hygiène", v: "12%", c: "bg-[#C9A961]" },
-          { l: "Équipement HS", v: "9%", c: "bg-[#C9A961]" },
-          { l: "Accueil", v: "17%", c: "bg-[#A8893F]" },
+          { l: "Hygiène", v: "12%", c: "bg-[#0D4FA5]" },
+          { l: "Équipement HS", v: "9%", c: "bg-[#0D4FA5]" },
+          { l: "Accueil", v: "17%", c: "bg-[#0A3D82]" },
         ],
         bg: "light",
       },
@@ -1916,9 +1916,9 @@ const SECTORS: SectorConfig[] = [
         layout: "split-right",
         steps: [
           { n: "1", t: "Patient signale", d: "« Attente trop longue » via QR urgences", icon: Clock, color: "text-red-500" },
-          { n: "2", t: "IA croise les flux", d: "Comptage patients vs capacité, détection saturation", icon: Activity, color: "text-[#C9A961]" },
-          { n: "3", t: "Renfort demandé", d: "Nathalie alerte le cadre de garde pour ouverture box", icon: BellRing, color: "text-[#C9A961]" },
-          { n: "4", t: "Patient informé", d: "Délai estimé communiqué sur afficheur salle d'attente", icon: Info, color: "text-[#C9A961]" },
+          { n: "2", t: "IA croise les flux", d: "Comptage patients vs capacité, détection saturation", icon: Activity, color: "text-[#0D4FA5]" },
+          { n: "3", t: "Renfort demandé", d: "Nathalie alerte le cadre de garde pour ouverture box", icon: BellRing, color: "text-[#0D4FA5]" },
+          { n: "4", t: "Patient informé", d: "Délai estimé communiqué sur afficheur salle d'attente", icon: Info, color: "text-[#0D4FA5]" },
         ],
         mockup: "patientflow",
         bg: "white",
@@ -1942,20 +1942,20 @@ const SECTORS: SectorConfig[] = [
     cardTitle: "Établissements Publics",
     tagline: "Accueil usagers, maintenance",
     icon: Landmark,
-    accentFrom: "#C9A961",
-    accentTo: "#E5D4A8",
-    iconGradient: "from-[#C9A961] to-[#A8893F]",
+    accentFrom: "#0D4FA5",
+    accentTo: "#A8C5E8",
+    iconGradient: "from-[#0D4FA5] to-[#0A3D82]",
     cardClasses:
-      "border-white/10 bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#C9A961]/20 hover:shadow-[#C9A961]/30",
-    glowClasses: "bg-[#C9A961]/30",
+      "border-white/10 bg-gradient-to-br from-[#022C22] via-[#064E3B] to-[#0D4FA5]/20 hover:shadow-[#0D4FA5]/30",
+    glowClasses: "bg-[#0D4FA5]/30",
     cardTitleColor: "text-white",
     cardBodyColor: "text-white/70",
-    cardLinkColor: "text-[#C9A961]",
+    cardLinkColor: "text-[#0D4FA5]",
     dark: false,
     ctaVariant: "primary",
     heroTitle: (
       <>
-        <span className="bg-gradient-to-r from-[#C9A961] via-[#E5D4A8] to-[#A8893F] bg-clip-text text-transparent">
+        <span className="bg-gradient-to-r from-[#0D4FA5] via-[#A8C5E8] to-[#0A3D82] bg-clip-text text-transparent">
           Accueil usagers fluide,
         </span>
         <br />
@@ -1993,20 +1993,20 @@ const SECTORS: SectorConfig[] = [
           "File longue, borne HS, guichet fermé. Chaque retour est catégorisé et priorisé. La maintenance et l'accueil voient la même vue live.",
         layout: "centered-tags",
         tags: [
-          { label: "File longue", icon: Users, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "File longue", icon: Users, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Borne HS", icon: Wrench, color: "from-red-500 to-rose-500" },
-          { label: "Guichet fermé", icon: AlertCircle, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Guichet fermé", icon: AlertCircle, color: "from-[#0D4FA5] to-[#0D4FA5]" },
           { label: "Écran info HS", icon: AlertCircle, color: "from-red-500 to-rose-500" },
-          { label: "Propreté", icon: CheckCircle2, color: "from-[#C9A961] to-[#C9A961]" },
-          { label: "Accessibilité", icon: Footprints, color: "from-[#A8893F] to-[#C9A961]" },
+          { label: "Propreté", icon: CheckCircle2, color: "from-[#0D4FA5] to-[#0D4FA5]" },
+          { label: "Accessibilité", icon: Footprints, color: "from-[#0A3D82] to-[#0D4FA5]" },
           { label: "Ascenseur HS", icon: Wrench, color: "from-red-500 to-rose-500" },
-          { label: "Accueil pro", icon: ConciergeBell, color: "from-[#C9A961] to-[#C9A961]" },
+          { label: "Accueil pro", icon: ConciergeBell, color: "from-[#0D4FA5] to-[#0D4FA5]" },
         ],
         patterns: [
-          { l: "File longue", v: "26%", c: "bg-[#C9A961]" },
+          { l: "File longue", v: "26%", c: "bg-[#0D4FA5]" },
           { l: "Borne HS", v: "11%", c: "bg-red-500" },
-          { l: "Guichet fermé", v: "9%", c: "bg-[#C9A961]" },
-          { l: "Accessibilité", v: "5%", c: "bg-[#A8893F]" },
+          { l: "Guichet fermé", v: "9%", c: "bg-[#0D4FA5]" },
+          { l: "Accessibilité", v: "5%", c: "bg-[#0A3D82]" },
         ],
         bg: "light",
       },
@@ -2019,9 +2019,9 @@ const SECTORS: SectorConfig[] = [
         layout: "split-right",
         steps: [
           { n: "1", t: "Usager signale", d: "« Borne interactive HS » via QR hall principal", icon: AlertCircle, color: "text-red-500" },
-          { n: "2", t: "IA priorise", d: "Critique vs planifié, attribution au technicien de garde", icon: Sparkles, color: "text-[#C9A961]" },
-          { n: "3", t: "Technicien notifié", d: "Sur son téléphone, avec localisation et contexte", icon: Phone, color: "text-[#A8893F]" },
-          { n: "4", t: "Résolution tracée", d: "Statut synchronisé au superviseur et au responsable", icon: CheckCircle2, color: "text-[#C9A961]" },
+          { n: "2", t: "IA priorise", d: "Critique vs planifié, attribution au technicien de garde", icon: Sparkles, color: "text-[#0D4FA5]" },
+          { n: "3", t: "Technicien notifié", d: "Sur son téléphone, avec localisation et contexte", icon: Phone, color: "text-[#0D4FA5]" },
+          { n: "4", t: "Résolution tracée", d: "Statut synchronisé au superviseur et au responsable", icon: CheckCircle2, color: "text-[#0D4FA5]" },
         ],
         mockup: "maintenanceboard",
         bg: "white",
@@ -2058,7 +2058,7 @@ function SectorPage({
       {/* HERO */}
       <section
         className={`relative flex min-h-[60vh] items-center overflow-hidden ${
-          dark ? "bg-[#1A1A1A] text-white" : "bg-[#ffffff]"
+          dark ? "bg-[#0D4FA5] text-white" : "bg-[#ffffff]"
         }`}
       >
         <Aurora dark={dark} />
@@ -2074,8 +2074,8 @@ function SectorPage({
               <div
                 className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium backdrop-blur ${
                   dark
-                    ? "border-[#C9A961]/30 bg-[#C9A961]/10 text-[#E5D4A8]"
-                    : "border-[#C9A961]/40 bg-[#C9A961]/10 text-[#A8893F]"
+                    ? "border-[#0D4FA5]/30 bg-[#0D4FA5]/10 text-[#A8C5E8]"
+                    : "border-[#0D4FA5]/40 bg-[#0D4FA5]/10 text-[#0D4FA5]"
                 }`}
               >
                 <sector.icon className="h-3 w-3" style={{ color: sector.accentFrom }} />
@@ -2151,7 +2151,7 @@ function AdvantageSection({
   const dark = adv.bg === "dark"
   const bgClass =
     adv.bg === "dark"
-      ? "bg-[#1A1A1A] text-white"
+      ? "bg-[#0D4FA5] text-white"
       : adv.bg === "light"
         ? "bg-[#ffffff]"
         : "bg-white"
@@ -2161,7 +2161,7 @@ function AdvantageSection({
       <section className={`relative py-24 sm:py-28 ${bgClass}`}>
         {dark && (
           <div
-            className="pointer-events-none absolute top-0 left-1/2 h-[32rem] w-[50rem] -translate-x-1/2 rounded-full bg-[#C9A961]/15 blur-[140px]"
+            className="pointer-events-none absolute top-0 left-1/2 h-[32rem] w-[50rem] -translate-x-1/2 rounded-full bg-[#0D4FA5]/15 blur-[140px]"
             aria-hidden
           />
         )}
@@ -2170,7 +2170,7 @@ function AdvantageSection({
             <Reveal>
               <div
                 className={`flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest ${
-                  dark ? "text-[#C9A961]" : "text-[#A8893F]"
+                  dark ? "text-[#A8C5E8]" : "text-[#0D4FA5]"
                 }`}
               >
                 <adv.icon className="h-3 w-3" /> {adv.num}
@@ -2210,7 +2210,7 @@ function AdvantageSection({
     <section className={`relative py-24 sm:py-28 ${bgClass}`}>
       {dark && (
         <div
-          className="pointer-events-none absolute top-0 left-1/2 h-[32rem] w-[50rem] -translate-x-1/2 rounded-full bg-[#A8893F]/15 blur-[140px]"
+          className="pointer-events-none absolute top-0 left-1/2 h-[32rem] w-[50rem] -translate-x-1/2 rounded-full bg-[#0A3D82]/15 blur-[140px]"
           aria-hidden
         />
       )}
@@ -2228,7 +2228,7 @@ function AdvantageSection({
           <Reveal>
             <div
               className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-widest ${
-                dark ? "text-[#C9A961]" : "text-[#A8893F]"
+                dark ? "text-[#A8C5E8]" : "text-[#0D4FA5]"
               }`}
             >
               <adv.icon className="h-3 w-3" /> {adv.num}
@@ -2343,7 +2343,7 @@ function AdvantageMockup({
           // accent is carried by the inline-style glow + accent-colored title.
           bgGradient={
             sector.dark
-              ? "from-[#1A1A1A] via-[#2C2C2C] to-[#A8893F]/20"
+              ? "from-[#0D4FA5] via-[#0A3D82] to-[#0A3D82]/20"
               : "from-[#ffffff] via-white to-slate-100"
           }
           accentColor={sector.accentFrom}
@@ -2372,7 +2372,7 @@ function AdvantageMockup({
 
 function DeniseQuoteSection({ sector }: { sector: SectorConfig }) {
   return (
-    <section className="relative overflow-hidden bg-[#1A1A1A] py-24 text-white sm:py-32">
+    <section className="relative overflow-hidden bg-[#0D4FA5] py-24 text-white sm:py-32">
       <div
         className="pointer-events-none absolute -top-32 left-1/2 h-[40rem] w-[60rem] -translate-x-1/2 rounded-full blur-[140px]"
         style={{ background: sector.accentFrom + "20" }}
@@ -2381,7 +2381,7 @@ function DeniseQuoteSection({ sector }: { sector: SectorConfig }) {
       <div className="absolute inset-0 fbp-grid-dark opacity-40" aria-hidden />
       <div className="relative mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
         <Reveal>
-          <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#C9A961]">
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#A8C5E8]">
             <Mic className="h-3 w-3" /> Nathalie · {sector.label}
           </div>
         </Reveal>
@@ -2400,7 +2400,7 @@ function DeniseQuoteSection({ sector }: { sector: SectorConfig }) {
           </blockquote>
         </Reveal>
         <Reveal delay={0.24}>
-          <div className="mt-4 text-xs font-semibold uppercase tracking-widest text-[#C9A961]">
+          <div className="mt-4 text-xs font-semibold uppercase tracking-widest text-[#A8C5E8]">
             — Nathalie
           </div>
         </Reveal>
@@ -2424,7 +2424,7 @@ function TestimonialSection({ sector }: { sector: SectorConfig }) {
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
                     key={i}
-                    className="h-4 w-4 fill-[#C9A961] text-[#C9A961]"
+                    className="h-4 w-4 fill-[#0D4FA5] text-[#0D4FA5]"
                   />
                 ))}
               </div>
@@ -2466,10 +2466,10 @@ function SectorCtaSection({
 }) {
   return (
     <section className="relative overflow-hidden">
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#1A1A1A] via-[#1E293B] to-[#334155] py-24 sm:py-32">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#0D4FA5] via-[#0A3D82] to-[#0A3D82] py-24 sm:py-32">
         {/* Halos dorés subtils — signature CTA premium */}
-        <div className="pointer-events-none absolute -bottom-24 -left-16 h-80 w-80 rounded-full bg-[#C9A961]/15 blur-[110px]" aria-hidden />
-        <div className="pointer-events-none absolute -top-24 -right-16 h-80 w-80 rounded-full bg-[#C9A961]/10 blur-[110px]" aria-hidden />
+        <div className="pointer-events-none absolute -bottom-24 -left-16 h-80 w-80 rounded-full bg-[#0D4FA5]/15 blur-[110px]" aria-hidden />
+        <div className="pointer-events-none absolute -top-24 -right-16 h-80 w-80 rounded-full bg-[#0D4FA5]/10 blur-[110px]" aria-hidden />
         <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6">
           <Reveal delay={0.08}>
             <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
@@ -2528,7 +2528,7 @@ function AproposPage() {
           <Reveal delay={0.08}>
             <h1 className="mt-6 text-4xl font-bold tracking-tighter text-[#1A1A1A] sm:text-5xl">
               Redonner du{" "}
-              <span className="bg-gradient-to-r from-[#A8893F] to-[#C9A961] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5] bg-clip-text text-transparent">
                 pouvoir d&apos;agir
               </span>{" "}
               au terrain.
@@ -2549,7 +2549,7 @@ function AproposPage() {
         <div className="mx-auto grid max-w-screen-2xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16 lg:px-8">
           <div>
             <Reveal>
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#A8893F]">
+              <div className="text-xs font-semibold uppercase tracking-widest text-[#0D4FA5]">
                 L&apos;histoire
               </div>
             </Reveal>
@@ -2578,23 +2578,23 @@ function AproposPage() {
           </div>
 
           <Reveal delay={0.2}>
-            <div className="relative overflow-hidden rounded-none border border-black/5 bg-gradient-to-br from-[#1A1A1A] to-[#2C2C2C] p-8 text-white shadow-2xl">
+            <div className="relative overflow-hidden rounded-none border border-black/5 bg-gradient-to-br from-[#0D4FA5] to-[#0A3D82] p-8 text-white shadow-2xl">
               <div className="absolute inset-0 fbp-grid-dark opacity-40" aria-hidden />
               {/* Nathalie avatar */}
               <div className="relative flex items-center justify-center">
                 <div className="relative">
-                  <span className="fbp-ring-pulse absolute inset-0 rounded-full bg-[#C9A961]/40" />
-                  <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-[#A8893F] to-[#C9A961] shadow-2xl">
+                  <span className="fbp-ring-pulse absolute inset-0 rounded-full bg-[#0D4FA5]/40" />
+                  <div className="relative flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-[#0A3D82] to-[#0D4FA5] shadow-2xl">
                     <Volume2 className="h-10 w-10 text-white" />
                   </div>
                 </div>
               </div>
               <div className="relative mt-6 text-center">
-                <div className="text-[10px] font-semibold uppercase tracking-widest text-[#C9A961]">
+                <div className="text-[10px] font-semibold uppercase tracking-widest text-[#A8C5E8]">
                   Nathalie · Assistante vocale
                 </div>
                 <div className="mt-4 flex h-16 items-center justify-center gap-1">
-                  <SoundWave bars={22} barClassName="from-[#A8893F] to-[#C9A961] w-1" />
+                  <SoundWave bars={22} barClassName="from-[#0A3D82] to-[#0D4FA5] w-1" />
                 </div>
                 <p className="mt-4 text-sm text-white/80">
                   « Bonjour. Je veille sur votre établissement. Dites-moi ce qui
@@ -2611,7 +2611,7 @@ function AproposPage() {
         <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Reveal>
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#A8893F]">
+              <div className="text-xs font-semibold uppercase tracking-widest text-[#0D4FA5]">
                 Un moteur, six terrains
               </div>
             </Reveal>
@@ -2658,7 +2658,7 @@ function AproposPage() {
         <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Reveal>
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#A8893F]">
+              <div className="text-xs font-semibold uppercase tracking-widest text-[#0D4FA5]">
                 L&apos;équipe
               </div>
             </Reveal>
@@ -2676,21 +2676,21 @@ function AproposPage() {
                 name: "Alexandre Roy",
                 role: "CEO & Co-fondateur",
                 bio: "15 ans dans l'hôtellerie-restauration. A vu trop de mauvaises expériences devenir des avis publics. A décidé d'agir en amont.",
-                color: "from-[#A8893F] to-[#C9A961]",
+                color: "from-[#0A3D82] to-[#0D4FA5]",
               },
               {
                 initials: "SK",
                 name: "Sofia Kone",
                 role: "CTO & Co-fondatrice",
                 bio: "Ingénieure IA. A conçu Nathalie pour qu'elle parle comme une collègue, pas comme un robot. Obsédée par la latence et la clarté.",
-                color: "from-[#C9A961] to-[#A8893F]",
+                color: "from-[#0D4FA5] to-[#0A3D82]",
               },
               {
                 initials: "JD",
                 name: "Julien Diaz",
                 role: "Head of Ops Multi-Secteurs",
                 bio: "Ex-responsable opérations dans un grand aéroport européen. Connaît chaque mètre carré d'un terminal — et chaque douleur associée.",
-                color: "from-[#A8893F] to-[#E5D4A8]",
+                color: "from-[#0A3D82] to-[#A8C5E8]",
               },
             ].map((m, i) => (
               <Reveal key={i} delay={0.1 * i}>
@@ -2703,7 +2703,7 @@ function AproposPage() {
                   <h3 className="mt-4 text-lg font-bold text-[#1A1A1A]">
                     {m.name}
                   </h3>
-                  <div className="text-xs font-semibold uppercase tracking-widest text-[#A8893F]">
+                  <div className="text-xs font-semibold uppercase tracking-widest text-[#0D4FA5]">
                     {m.role}
                   </div>
                   <p className="mt-3 text-sm text-muted-foreground">{m.bio}</p>
@@ -2719,7 +2719,7 @@ function AproposPage() {
         <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <Reveal>
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#A8893F]">
+              <div className="text-xs font-semibold uppercase tracking-widest text-[#0D4FA5]">
                 Nos valeurs
               </div>
             </Reveal>
@@ -2749,8 +2749,8 @@ function AproposPage() {
               },
             ].map((v, i) => (
               <Reveal key={i} delay={0.1 * i}>
-                <div className="h-full rounded-2xl border border-[#A8893F]/10 bg-gradient-to-br from-[#ffffff] to-white p-6">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A8893F] to-[#C9A961] text-white shadow-lg shadow-[#A8893F]/25">
+                <div className="h-full rounded-2xl border border-[#0A3D82]/10 bg-gradient-to-br from-[#ffffff] to-white p-6">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0A3D82] to-[#0D4FA5] text-white shadow-lg shadow-[#0A3D82]/25">
                     <v.icon className="h-5 w-5" />
                   </div>
                   <h3 className="mt-4 text-lg font-bold text-[#1A1A1A]">
@@ -2806,14 +2806,14 @@ function ContactPage() {
       <section className="bg-[#ffffff] py-24 sm:py-28">
         <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
           <Reveal>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#A8893F]/15 bg-white/70 px-4 py-1.5 text-xs font-medium text-[#A8893F] backdrop-blur">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#0A3D82]/15 bg-white/70 px-4 py-1.5 text-xs font-medium text-[#0D4FA5] backdrop-blur">
               <Mail className="h-3 w-3" /> Contact
             </div>
           </Reveal>
           <Reveal delay={0.08}>
             <h1 className="mt-5 text-4xl font-bold tracking-tighter text-[#1A1A1A] sm:text-5xl">
               Parlez-nous de votre{" "}
-              <span className="bg-gradient-to-r from-[#A8893F] to-[#C9A961] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#0A3D82] to-[#0D4FA5] bg-clip-text text-transparent">
                 établissement.
               </span>
             </h1>
@@ -2836,8 +2836,8 @@ function ContactPage() {
                 <h2 className="text-lg font-bold text-[#1A1A1A]">Nos coordonnées</h2>
                 <div className="mt-4 space-y-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#A8893F]/10">
-                      <MapPin className="h-5 w-5 text-[#A8893F]" />
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0A3D82]/10">
+                      <MapPin className="h-5 w-5 text-[#0D4FA5]" />
                     </div>
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Adresse</p>
@@ -2847,23 +2847,23 @@ function ContactPage() {
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#A8893F]/10">
-                      <Mail className="h-5 w-5 text-[#A8893F]" />
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0A3D82]/10">
+                      <Mail className="h-5 w-5 text-[#0D4FA5]" />
                     </div>
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Email</p>
-                      <a href="mailto:contact@2mails.pro" className="text-sm font-medium text-[#A8893F] hover:underline">
+                      <a href="mailto:contact@2mails.pro" className="text-sm font-medium text-[#0D4FA5] hover:underline">
                         contact@2mails.pro
                       </a>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#A8893F]/10">
-                      <Phone className="h-5 w-5 text-[#A8893F]" />
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#0A3D82]/10">
+                      <Phone className="h-5 w-5 text-[#0D4FA5]" />
                     </div>
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Téléphone</p>
-                      <a href="tel:+221784858226" className="text-sm font-medium text-[#A8893F] hover:underline">
+                      <a href="tel:+221784858226" className="text-sm font-medium text-[#0D4FA5] hover:underline">
                         +221 78 485 82 26
                       </a>
                     </div>
@@ -2901,7 +2901,7 @@ function ContactPage() {
                     value={formData.nom}
                     onChange={(e) => setFormData({ ...formData, nom: e.target.value })}
                     placeholder="Marie Dupont"
-                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#A8893F]"
+                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#0A3D82]"
                   />
                 </Field>
                 <Field label="Email">
@@ -2911,12 +2911,12 @@ function ContactPage() {
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="marie@etablissement.com"
-                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#A8893F]"
+                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#0A3D82]"
                   />
                 </Field>
                 <Field label="Type d'établissement">
                   <Select required value={formData.typeEtablissement} onValueChange={(v) => setFormData({ ...formData, typeEtablissement: v })}>
-                    <SelectTrigger className="h-11 border-black/10 bg-[#ffffff] focus:border-[#A8893F]">
+                    <SelectTrigger className="h-11 border-black/10 bg-[#ffffff] focus:border-[#0A3D82]">
                       <SelectValue placeholder="Sélectionnez" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2935,12 +2935,12 @@ function ContactPage() {
                     value={formData.volume}
                     onChange={(e) => setFormData({ ...formData, volume: e.target.value })}
                     placeholder="Couverts / passagers / chambres / jour"
-                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#A8893F]"
+                    className="h-11 border-black/10 bg-[#ffffff] focus:border-[#0A3D82]"
                   />
                 </Field>
                 <Field label="Défi principal" className="sm:col-span-2">
                   <Select required value={formData.defi} onValueChange={(v) => setFormData({ ...formData, defi: v })}>
-                    <SelectTrigger className="h-11 border-black/10 bg-[#ffffff] focus:border-[#A8893F]">
+                    <SelectTrigger className="h-11 border-black/10 bg-[#ffffff] focus:border-[#0A3D82]">
                       <SelectValue placeholder="Sélectionnez votre défi" />
                     </SelectTrigger>
                     <SelectContent>
@@ -2960,7 +2960,7 @@ function ContactPage() {
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="Parlez-nous de votre établissement"
-                    className="border-black/10 bg-[#ffffff] focus:border-[#A8893F]"
+                    className="border-black/10 bg-[#ffffff] focus:border-[#0A3D82]"
                   />
                 </Field>
               </div>
@@ -2972,7 +2972,7 @@ function ContactPage() {
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="h-12 rounded-full bg-[#C9A961] px-6 text-sm font-semibold text-[#1A1A1A] shadow-lg shadow-[#C9A961]/25 transition-all hover:-translate-y-0.5 hover:bg-[#A8893F] hover:shadow-xl hover:shadow-[#C9A961]/40 disabled:opacity-70"
+                  className="h-12 rounded-full bg-[#0D4FA5] px-6 text-sm font-semibold text-white shadow-lg shadow-[#0D4FA5]/25 transition-all hover:-translate-y-0.5 hover:bg-[#0A3D82] hover:shadow-xl hover:shadow-[#0D4FA5]/40 disabled:opacity-70"
                 >
                   <span className="flex items-center gap-2">
                     {submitting ? "Envoi..." : "Demander ma démo"}
@@ -2985,14 +2985,14 @@ function ContactPage() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mt-6 flex items-center gap-3 rounded-xl border border-[#E5D4A8] bg-[#faf1ec] p-4"
+                  className="mt-6 flex items-center gap-3 rounded-xl border border-[#A8C5E8] bg-[#EAF2FB] p-4"
                 >
-                  <CheckCircle2 className="h-5 w-5 text-[#a05f45]" />
+                  <CheckCircle2 className="h-5 w-5 text-[#0D4FA5]" />
                   <div>
-                    <div className="text-sm font-semibold text-[#6f3f30]">
+                    <div className="text-sm font-semibold text-[#0D4FA5]">
                       Demande envoyée.
                     </div>
-                    <div className="text-xs text-[#8a4f3b]">
+                    <div className="text-xs text-[#0D4FA5]">
                       Notre équipe vous recontacte sous 24h pour planifier une
                       démo adaptée à votre secteur.
                     </div>
@@ -3007,9 +3007,9 @@ function ContactPage() {
       {/* PROMISE */}
       <section className="px-4 pb-24 sm:px-6">
         <Reveal className="mx-auto max-w-4xl">
-          <div className="relative overflow-hidden rounded-none bg-gradient-to-br from-[#1A1A1A] via-[#1E293B] to-[#334155] py-16 px-6 text-center text-white shadow-2xl">
-            <div className="pointer-events-none absolute -bottom-20 -left-12 h-72 w-72 rounded-full bg-[#C9A961]/15 blur-[100px]" aria-hidden />
-            <div className="pointer-events-none absolute -top-20 -right-12 h-72 w-72 rounded-full bg-[#C9A961]/10 blur-[100px]" aria-hidden />
+          <div className="relative overflow-hidden rounded-none bg-gradient-to-br from-[#0D4FA5] via-[#0A3D82] to-[#0A3D82] py-16 px-6 text-center text-white shadow-2xl">
+            <div className="pointer-events-none absolute -bottom-20 -left-12 h-72 w-72 rounded-full bg-[#0D4FA5]/15 blur-[100px]" aria-hidden />
+            <div className="pointer-events-none absolute -top-20 -right-12 h-72 w-72 rounded-full bg-[#0D4FA5]/10 blur-[100px]" aria-hidden />
             <Aurora dark />
             <div className="relative">
               <div className="mx-auto w-fit rounded-xl bg-white px-4 py-2 shadow-lg">
@@ -3068,7 +3068,7 @@ function Field({
 
 function Footer({ navigate }: { navigate: Navigate }) {
   return (
-    <footer className="bg-[#1A1A1A] text-white">
+    <footer className="bg-[#0D4FA5] text-white">
       <div className="mx-auto max-w-screen-2xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-5">
           {/* Brand */}
@@ -3080,8 +3080,8 @@ function Footer({ navigate }: { navigate: Navigate }) {
               L&apos;intelligence terrain pour vos établissements. Piloté par
               Nathalie, votre assistante vocale temps réel.
             </p>
-            <div className="mt-5 flex w-fit items-center gap-2 rounded-full border border-[#C9A961]/30 bg-[#C9A961]/10 px-3 py-1.5 text-xs text-[#E5D4A8]">
-              <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+            <div className="mt-5 flex w-fit items-center gap-2 rounded-full border border-[#0D4FA5]/30 bg-[#0D4FA5]/10 px-3 py-1.5 text-xs text-[#A8C5E8]">
+              <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
               Nathalie veille · 24/7
             </div>
           </div>
@@ -3139,11 +3139,11 @@ function Footer({ navigate }: { navigate: Navigate }) {
             <Input
               type="email"
               placeholder="vous@etablissement.com"
-              className="h-11 border-white/10 bg-white/5 text-white placeholder:text-white/40 focus:border-[#C9A961]"
+              className="h-11 border-white/10 bg-white/5 text-white placeholder:text-white/40 focus:border-[#0D4FA5]"
             />
             <Button
               type="submit"
-              className="h-11 shrink-0 rounded-full bg-[#C9A961] px-5 text-sm font-semibold text-[#1A1A1A] shadow-lg shadow-[#C9A961]/25 hover:bg-[#A8893F]"
+              className="h-11 shrink-0 rounded-full bg-[#0D4FA5] px-5 text-sm font-semibold text-white shadow-lg shadow-[#0D4FA5]/25 hover:bg-[#0A3D82]"
             >
               S&apos;abonner
             </Button>
@@ -3154,7 +3154,7 @@ function Footer({ navigate }: { navigate: Navigate }) {
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row">
           <div>© {new Date().getFullYear()} FeedVoice. Tous droits réservés.</div>
           <div className="flex items-center gap-2">
-            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#C9A961]" />
+            <span className="fbp-pulse-dot h-2 w-2 rounded-full bg-[#0D4FA5]" />
             Piloté par Nathalie
           </div>
         </div>

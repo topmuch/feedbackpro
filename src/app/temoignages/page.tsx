@@ -25,7 +25,7 @@ function Etoiles({ note }: { note: number }) {
       {Array.from({ length: 5 }).map((_, i) => (
         <Star
           key={i}
-          className={`h-4 w-4 ${i < note ? "fill-[#c98b72] text-[#c98b72]" : "fill-gray-200 text-gray-300"}`}
+          className={`h-4 w-4 ${i < note ? "fill-[#0A3D82] text-[#0A3D82]" : "fill-gray-200 text-gray-300"}`}
           aria-hidden
         />
       ))}
@@ -37,16 +37,16 @@ export default function TemoignagesPage() {
   return (
     <MarketingLayout activePath="/temoignages">
       {/* ---------- Hero ---------- */}
-      <section className="bg-gradient-to-b from-[#0f0f1c]/5 to-white py-14 sm:py-20">
+      <section className="bg-gradient-to-b from-[#0D4FA5]/5 to-white py-14 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-          <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#a05f45] shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#0A3D82] shadow-sm">
             Témoignages
           </span>
           <h1
             className="mt-4 text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl"
             style={{ letterSpacing: "-0.03em" }}
           >
-            Ils ont <span className="bg-gradient-to-br from-[#0f0f1c] to-[#0f0f1c] bg-clip-text text-transparent">transformé leur qualité</span>
+            Ils ont <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] bg-clip-text text-transparent">transformé leur qualité</span>
           </h1>
           <p className="mt-4 text-lg text-gray-600">
             127+ établissements utilisent FeedVoice au quotidien. Voici ce qu&apos;ils en disent.
@@ -64,7 +64,7 @@ export default function TemoignagesPage() {
             { valeur: "-73 %", label: "avis négatifs Google" },
           ].map((s) => (
             <div key={s.label} className="rounded-none border border-gray-200 bg-white p-5 text-center shadow-sm">
-              <p className="text-3xl font-extrabold text-[#0f0f1c]">{s.valeur}</p>
+              <p className="text-3xl font-extrabold text-[#0D4FA5]">{s.valeur}</p>
               <p className="mt-1 text-xs text-gray-600">{s.label}</p>
             </div>
           ))}
@@ -77,11 +77,11 @@ export default function TemoignagesPage() {
           {TESTIMONIALS.map((t) => (
             <article
               key={t.nom}
-              className="flex h-full flex-col rounded-none border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:border-[#0f0f1c] hover:shadow-xl"
+              className="flex h-full flex-col rounded-none border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:border-[#0D4FA5] hover:shadow-xl"
             >
               <div className="flex items-center justify-between">
                 <Etoiles note={t.note} />
-                <Quote className="h-6 w-6 text-[#0f0f1c]/30" aria-hidden />
+                <Quote className="h-6 w-6 text-[#0D4FA5]/30" aria-hidden />
               </div>
               <blockquote className="mt-4 flex-1">
                 <p className="text-sm italic leading-relaxed text-gray-700">
@@ -90,7 +90,7 @@ export default function TemoignagesPage() {
               </blockquote>
               <div className="mt-5 flex items-center gap-3 border-t border-gray-200 pt-4">
                 <span
-                  className={`flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${t.couleur} text-sm font-bold text-white`}
+                  className={`flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${t.couleur.replace(/#1A1A1A/g, "#0D4FA5").replace(/#C9A961/g, "#0A3D82")} text-sm font-bold text-white`}
                 >
                   {t.initiales}
                 </span>
@@ -110,7 +110,7 @@ export default function TemoignagesPage() {
       <section className="border-t border-gray-200 bg-gray-50">
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="flex flex-col items-center gap-4 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0f0f1c] to-[#0f0f1c] text-white">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] text-white">
               <Users className="h-6 w-6" />
             </span>
             <h2 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">

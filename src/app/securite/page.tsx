@@ -105,7 +105,7 @@ export default function SecuritePage() {
   return (
     <MarketingLayout activePath="/securite">
       {/* ---------- Hero ---------- */}
-      <section className="border-b border-gray-100 bg-gradient-to-b from-[#1A1A1A]/5 to-white py-14 sm:py-20">
+      <section className="border-b border-gray-100 bg-gradient-to-b from-[#0D4FA5]/5 to-white py-14 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
           <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#1A1A1A] shadow-sm">
             <ShieldCheck className="h-3.5 w-3.5" />
@@ -116,7 +116,7 @@ export default function SecuritePage() {
             style={{ letterSpacing: "-0.03em" }}
           >
             Vos données méritent la même exigence que votre{" "}
-            <span className="bg-gradient-to-br from-[#C9A961] to-[#a05f45] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0A3D82] bg-clip-text text-transparent">
               service
             </span>
             .
@@ -143,7 +143,7 @@ export default function SecuritePage() {
             const Icone = p.icone
             return (
               <div key={p.titre} className="rounded-none border border-gray-200 bg-white p-6 shadow-sm">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#faf1ec] text-[#a05f45]">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EAF2FB] text-[#0A3D82]">
                   <Icone className="h-5 w-5" aria-hidden />
                 </span>
                 <h3 className="mt-3 text-base font-semibold text-gray-900">{p.titre}</h3>
@@ -173,7 +173,7 @@ export default function SecuritePage() {
               const Icone = t.icone
               return (
                 <div key={t.titre} className="relative rounded-none border border-gray-200 bg-white p-6 shadow-sm">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1A1A1A] to-[#1c2a2e] text-white">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D4FA5] to-[#0A3D82] text-white">
                     <Icone className="h-5 w-5" aria-hidden />
                   </span>
                   <h3 className="mt-3 text-base font-semibold text-gray-900">{t.titre}</h3>
@@ -211,7 +211,7 @@ export default function SecuritePage() {
           Les analyses IA (Coach IA, traduction universelle, transcription vocale) sont réalisées via
           notre infrastructure de modèle : vos retours ne sont ni utilisés pour entraîner des modèles
           publics, ni revendus. Pour toute question, une seule adresse :{" "}
-          <a className="font-medium text-[#a05f45] underline underline-offset-2" href="/contact">
+          <a className="font-medium text-[#0A3D82] underline underline-offset-2" href="/contact">
             notre formulaire de contact
           </a>
           .

@@ -27,16 +27,16 @@ export default function TarifsPage() {
   return (
     <MarketingLayout activePath="/tarifs">
       {/* ---------- Hero ---------- */}
-      <section className="bg-gradient-to-b from-[#0f0f1c]/5 to-white py-14 sm:py-20">
+      <section className="bg-gradient-to-b from-[#0D4FA5]/5 to-white py-14 sm:py-20">
         <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-          <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#0f0f1c] shadow-sm">
+          <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-[#0D4FA5] shadow-sm">
             Tarifs
           </span>
           <h1
             className="mt-4 text-4xl font-extrabold tracking-tight text-gray-900 sm:text-5xl"
             style={{ letterSpacing: "-0.03em" }}
           >
-            Un prix adapté à <span className="bg-gradient-to-br from-[#0f0f1c] to-[#0f0f1c] bg-clip-text text-transparent">chaque établissement</span>
+            Un prix adapté à <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] bg-clip-text text-transparent">chaque établissement</span>
           </h1>
           <p className="mt-4 text-lg text-gray-600">
             Sans engagement. Annulation en 1 clic. 14 jours d&apos;essai gratuit, sans carte bancaire.
@@ -50,7 +50,7 @@ export default function TarifsPage() {
 
         <p className="mt-8 text-center text-sm text-gray-600">
           Besoin d&apos;une solution sur-mesure pour un grand groupe ?{" "}
-          <Link href="/contact" className="font-medium text-[#0f0f1c] underline-offset-4 hover:underline">
+          <Link href="/contact" className="font-medium text-[#0D4FA5] underline-offset-4 hover:underline">
             Parlons-en →
           </Link>
         </p>
