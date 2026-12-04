@@ -3,32 +3,34 @@
 // ============================================================
 // FeedVoice — Landing Accueil Premium (refonte Guesty-style)
 // ------------------------------------------------------------
-// Refonte complète de la landing page pour suivre les standards
-// B2B SaaS modernes (type Guesty.com) :
+// Landing multi-secteur équilibrée (5 secteurs traités à parité) :
+// Airport, Commerce, Ville Connectée, VIP Lounge, Airline.
 //
-//   1. NAV fixe verre blanc (scrolled -> ombre), Se connecter + CTA démo
-//   2. HERO plein viewport : titre Playfair + 2 CTA + mockup téléphone
-//      scannant un QR code (interface citoyenne "Bonjour Aminata").
+//   1. NAV fixe verre blanc (scrolled -> ombre), Se connecter + CTA démo.
+//   2. HERO plein viewport : titre Playfair + 2 CTA + mockup SPLIT
+//      (3 mini-écrans empilés représentant Airport / Ville / Commerce)
+//      pour afficher immédiatement la nature multi-secteur.
 //   3. TRUST BAR : bandeau gris clair, "Ils nous font confiance",
-//      faux logos sectoriels.
-//   4. MULTI-SECTEUR : 5 sections alternées (image / texte) —
-//      Ville Connectée, Airport, VIP Lounge, Commerce, Airline —
-      // chacune avec mockup CSS + 3 features à coches.
+//      logos sectoriels élargis (mairie, aéroport, salons VIP,
+//      restaurants, compagnies aériennes).
+//   4. MULTI-SECTEUR : 5 sections alternées (image / texte) — ordre
+//      Airport, Commerce, Ville, VIP, Airline — chacune avec mockup
+//      CSS + 3 features à coches, parité visuelle stricte.
 //   5. STATS : bandeau anthracite, 4 compteurs animés (5 secteurs,
-//      53 communes, 8 modules, 24/7 supervision).
-//   6. COMMENT ÇA MARCHE : 3 étapes reliées par une ligne.
-//   7. TÉMOIGNAGES : 3 cartes blanches, citation + nom + secteur.
-//   8. PRICING : 2 offres (Standard gratuit / Premium 10 000 FCFA).
+//      10+ modules, 24/7 supervision, 53 communes couvertes).
+//   6. COMMENT ÇA MARCHE : 3 étapes génériques pour tous secteurs.
+//   7. TÉMOIGNAGES : 3 cartes blanches couvrant Airport, Commerce, Ville.
+//   8. PRICING : 2 offres sector-agnostic (Standard / Premium).
 //   9. CTA FINAL : dégradé subtil or/bleu sur blanc.
 //  10. FOOTER complet : logo + 4 colonnes + barre copyright.
 //
 // Design : blanc #FFFFFF, alternance #FAFAFA, anthracite #1A1A1A
-// pour les stats. Accent or #0D4FA5 (CTA primaires) + bleu #0026A3
-// (accents secondaires). Titres en Playfair Display (serif), corps en
-// Inter. Mockups 100 % CSS (divs + gradients + bordures), aucune image
-// externe hormis le logo BrandMark. Animations scroll via framer-motion
-// (fade + translate) avec repli prefers-reduced-motion. Aucun emoji —
-// icônes lucide-react. Classes CSS préfixées `fh-` pour isolation.
+// pour les stats. Accent royal blue #0D4FA5 (CTA primaires) + bleu
+// #0026A3 (accents secondaires). Titres en Playfair Display (serif),
+// corps en Inter. Mockups 100 % CSS (divs + gradients + bordures),
+// aucune image externe hormis le logo BrandMark. Animations scroll
+// via framer-motion (fade + translate) avec repli prefers-reduced-motion.
+// Aucun emoji — icônes lucide-react. Classes CSS préfixées `fh-`.
 // ============================================================
 
 import {
@@ -553,6 +555,227 @@ const FH_CSS = `
 .fh-hero-badge-icon.fh-gold { background: rgba(13, 79, 165, 0.15); color: var(--gold-deep); }
 .fh-hero-badge-icon.fh-blue { background: rgba(0, 38, 163, 0.1); color: var(--blue); }
 .fh-hero-badge-text small { display: block; font-size: 0.65rem; font-weight: 500; opacity: 0.6; }
+
+/* ============================================ */
+/* HERO SPLIT MOCKUP — 3 mini-écrans multi-secteur */
+/* (Airport wallboard / Ville QR / Commerce dashboard) */
+/* ============================================ */
+.fh-hero-split {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 380px;
+  animation: fh-float-soft 6s ease-in-out infinite;
+}
+.fh-hero-split-screen {
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.12),
+    0 4px 12px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--line);
+  background: #fff;
+  position: relative;
+}
+.fh-hero-split-screen.fh-dark {
+  background: linear-gradient(180deg, #0F172A 0%, #1A1A1A 100%);
+  border-color: #2C2C2C;
+}
+
+/* Mini airport wallboard (top) */
+.fh-hero-mini-airport-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.fh-hero-mini-airport-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff;
+}
+.fh-hero-mini-airport-live {
+  font-size: 0.55rem;
+  color: #FF6B6B;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.fh-hero-mini-airport-live::before {
+  content: '';
+  width: 5px; height: 5px;
+  background: #FF6B6B;
+  border-radius: 50%;
+  animation: fh-pulse 1.6s ease-in-out infinite;
+}
+.fh-hero-mini-airport-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  padding: 0.7rem 0.85rem;
+}
+.fh-hero-mini-airport-kpi {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 0.5rem 0.4rem;
+}
+.fh-hero-mini-airport-kpi-l {
+  font-size: 0.5rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.fh-hero-mini-airport-kpi-v {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+}
+
+/* Mini Ville QR citizen (middle) */
+.fh-hero-mini-city-head {
+  padding: 0.55rem 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, var(--ink) 0%, var(--anthracite-soft) 100%);
+  color: #fff;
+}
+.fh-hero-mini-city-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.fh-hero-mini-city-tag {
+  font-size: 0.55rem;
+  background: var(--gold);
+  color: var(--ink);
+  padding: 0.12rem 0.45rem;
+  border-radius: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.fh-hero-mini-city-greet {
+  padding: 0.55rem 0.85rem 0.4rem;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+}
+.fh-hero-mini-city-greet strong { color: var(--ink); }
+.fh-hero-mini-city-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  padding: 0 0.85rem 0.75rem;
+}
+.fh-hero-mini-city-tile {
+  border-radius: 8px;
+  padding: 0.5rem 0.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: var(--ink);
+  min-height: 46px;
+  text-align: center;
+}
+.fh-hero-mini-city-tile svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.85;
+}
+
+/* Mini Commerce dashboard (bottom) */
+.fh-hero-mini-commerce-head {
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fh-hero-mini-commerce-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.fh-hero-mini-commerce-pill {
+  font-size: 0.5rem;
+  background: var(--blue-soft);
+  color: var(--blue);
+  padding: 0.15rem 0.45rem;
+  border-radius: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.fh-hero-mini-commerce-body { padding: 0.65rem 0.85rem 0.75rem; }
+.fh-hero-mini-commerce-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.3rem;
+  height: 50px;
+  margin-bottom: 0.5rem;
+}
+.fh-hero-mini-commerce-bar {
+  flex: 1;
+  background: linear-gradient(180deg, var(--gold) 0%, var(--gold-light) 100%);
+  border-radius: 3px 3px 0 0;
+  min-height: 6px;
+}
+.fh-hero-mini-commerce-bar.fh-blue {
+  background: linear-gradient(180deg, var(--blue) 0%, #4A6FD8 100%);
+}
+.fh-hero-mini-commerce-alert {
+  background: #FCE4DD;
+  border-radius: 6px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.6rem;
+  color: #8B2828;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fh-hero-mini-commerce-alert svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+/* Sector labels floating on each mini-screen */
+.fh-hero-split-label {
+  position: absolute;
+  font-size: 0.58rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 700;
+  background: #fff;
+  color: var(--gold-deep);
+  padding: 0.22rem 0.6rem;
+  border-radius: 50px;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  z-index: 5;
+  white-space: nowrap;
+}
+.fh-hero-split-label.fh-l1 { top: 16px; right: -14px; }
+.fh-hero-split-label.fh-l2 { top: 50%; left: -14px; transform: translateY(-50%); }
+.fh-hero-split-label.fh-l3 { bottom: 14px; right: -14px; }
 
 /* ============================================ */
 /* TRUST BAR                                    */
@@ -1663,6 +1886,8 @@ const FH_CSS = `
   .fh-hero-ctas button { justify-content: center; }
   .fh-phone { width: 270px; height: 540px; }
   .fh-hero-badge-float { display: none; }
+  .fh-hero-split-label { display: none; }
+  .fh-hero-split { max-width: 320px; }
   .fh-price-card { padding: 1.75rem; }
 }
 
@@ -1671,11 +1896,13 @@ const FH_CSS = `
 }
 @media (prefers-reduced-motion: reduce) {
   .fh-hero-visual,
+  .fh-hero-split,
   .fh-hero-badge-float,
   .fh-scanline,
   .fh-scroll-cue svg,
   .fh-hero-eyebrow-dot,
   .fh-mock-airport-live::before,
+  .fh-hero-mini-airport-live::before,
   .fh-footer-status::before {
     animation: none !important;
   }
@@ -1686,13 +1913,13 @@ const FH_CSS = `
 // Données locales
 // ------------------------------------------------------------
 
-/** Faux logos du bandeau de confiance (noms sectoriels stylisés). */
+/** Faux logos du bandeau de confiance (secteurs couverts par la plateforme). */
 const TRUST_LOGOS: { label: string; variant?: "serif" | "mono" | "wide" }[] = [
   { label: "MAIRIE DE DAKAR", variant: "serif" },
-  { label: "AEROPORT", variant: "wide" },
+  { label: "AÉROPORT INTERNATIONAL", variant: "wide" },
   { label: "Salons VIP", variant: "serif" },
   { label: "RESTAURANTS", variant: "mono" },
-  { label: "COMPAGNIES", variant: "wide" },
+  { label: "COMPAGNIES AÉRIENNES", variant: "wide" },
 ]
 
 /** Secteurs présentés en alternance (image / texte). */
@@ -1709,20 +1936,6 @@ type SectorShowcase = {
 
 const SECTOR_SHOWCASES: SectorShowcase[] = [
   {
-    key: "ville",
-    Icon: Building2,
-    eyebrow: "Ville Connectée",
-    title: "La citoyenneté au bout d'un scan",
-    desc: "QR codes installés dans les quartiers, marchés et mairies. Les citoyens signalent incidents, demandes et idées en quelques secondes — Aminata, l'assistante vocale, les guide pas à pas.",
-    features: [
-      "53 communes de Dakar équipées",
-      "8 modules citoyens (incidents, infos, services, sondages)",
-      "Aminata, l'assistante vocale 24/7",
-    ],
-    Mockup: VilleMockup,
-    reverse: false,
-  },
-  {
     key: "airport",
     Icon: Plane,
     eyebrow: "Airport",
@@ -1734,20 +1947,6 @@ const SECTOR_SHOWCASES: SectorShowcase[] = [
       "Aminata — annonces vocales adaptatives",
     ],
     Mockup: AirportMockup,
-    reverse: true,
-  },
-  {
-    key: "vip",
-    Icon: Wine,
-    eyebrow: "VIP Lounge",
-    title: "Le service silencieux, élégant",
-    desc: "Reconnaissance client à l'entrée, préférences mémorisées, alertes discrètes au staff. Le luxe sans interruption, l'attention sans friction.",
-    features: [
-      "Reconnaissance client à l'entrée",
-      "Préférences mémorisées, service personnalisé",
-      "Alertes discrètes au staff — mode silencieux",
-    ],
-    Mockup: VIPMockup,
     reverse: false,
   },
   {
@@ -1762,6 +1961,34 @@ const SECTOR_SHOWCASES: SectorShowcase[] = [
       "Tableau de bord tendances & pics d'affluence",
     ],
     Mockup: CommerceMockup,
+    reverse: true,
+  },
+  {
+    key: "ville",
+    Icon: Building2,
+    eyebrow: "Ville Connectée",
+    title: "La citoyenneté au bout d'un scan",
+    desc: "QR codes installés dans les quartiers, marchés et mairies. Les citoyens signalent incidents, demandes et idées en quelques secondes — Aminata, l'assistante vocale, les guide pas à pas.",
+    features: [
+      "Modules citoyens personnalisables",
+      "Signalements temps réel, géolocalisés",
+      "Aminata, l'assistante vocale 24/7",
+    ],
+    Mockup: VilleMockup,
+    reverse: false,
+  },
+  {
+    key: "vip",
+    Icon: Wine,
+    eyebrow: "VIP Lounge",
+    title: "Le service silencieux, élégant",
+    desc: "Reconnaissance client à l'entrée, préférences mémorisées, alertes discrètes au staff. Le luxe sans interruption, l'attention sans friction.",
+    features: [
+      "Reconnaissance client à l'entrée",
+      "Préférences mémorisées, service personnalisé",
+      "Alertes discrètes au staff — mode silencieux",
+    ],
+    Mockup: VIPMockup,
     reverse: true,
   },
   {
@@ -1780,27 +2007,27 @@ const SECTOR_SHOWCASES: SectorShowcase[] = [
   },
 ]
 
-/** Compteurs de la section stats. */
+/** Compteurs de la section stats — plateforme multi-secteur. */
 const STATS: { to: number; suffix?: string; label: string }[] = [
   { to: 5, label: "Secteurs" },
-  { to: 53, label: "Communes de Dakar" },
-  { to: 8, label: "Modules citoyens" },
+  { to: 10, suffix: "+", label: "Modules" },
   { to: 24, suffix: "/7", label: "Supervision" },
+  { to: 53, label: "Communes couvertes" },
 ]
 
-/** Étapes "Comment ça marche". */
+/** Étapes "Comment ça marche" — génériques pour tous secteurs. */
 const STEPS: { num: number; Icon: typeof QrCode; title: string; desc: string }[] = [
   {
     num: 1,
     Icon: QrCode,
-    title: "Générez vos QR codes",
+    title: "Déployez vos QR codes",
     desc: "Créez des QR codes par secteur, par zone ou par établissement en quelques clics. Personnalisez l'interface d'accueil.",
   },
   {
     num: 2,
     Icon: Smartphone,
-    title: "Vos usagers scannent",
-    desc: "Citoyens, voyageurs ou clients accèdent instantanément à l'interface dédiée. Aucune app à installer — c'est immédiat.",
+    title: "Vos usagers interagissent",
+    desc: "Citoyens, voyageurs, clients ou hôtes accèdent instantanément à l'interface dédiée. Aucune app à installer — c'est immédiat.",
   },
   {
     num: 3,
@@ -1810,7 +2037,7 @@ const STEPS: { num: number; Icon: typeof QrCode; title: string; desc: string }[]
   },
 ]
 
-/** Témoignages. */
+/** Témoignages — couvre plusieurs secteurs (Airport, Commerce, Ville). */
 const TESTIMONIALS: {
   initials: string
   name: string
@@ -1819,29 +2046,29 @@ const TESTIMONIALS: {
   text: string
 }[] = [
   {
-    initials: "AS",
-    name: "Aminata Sow",
-    role: "Maire adjointe · Mairie de Dakar",
-    sector: "Ville Connectée",
-    text: "Avec FeedVoice, nos citoyens signalent les incidents en scannant un QR code. Nous avons équipé 53 communes en quelques semaines et le taux de résolution a doublé.",
-  },
-  {
     initials: "MD",
     name: "Mamadou Diop",
-    role: "Manager Ops · Aéroport AIBD",
+    role: "Directeur Opérations · Aéroport AIBD",
     sector: "Airport",
     text: "Le wallboard TV a transformé notre salle d'opération. Aminata annonce les incidents prioritaires — nos équipes ne ratent plus rien, même en plein pic.",
   },
   {
-    initials: "FN",
-    name: "Fatou Ndiaye",
-    role: "Directrice · Salon VIP Terra",
-    sector: "VIP Lounge",
-    text: "Le service silencieux change tout. Nos hôtes sont alertés discrètement, les clients ne sont jamais interrompus. C'est l'élégance retrouvée.",
+    initials: "AM",
+    name: "Awa Mbaye",
+    role: "Gérante · Restaurant Le Plateau",
+    sector: "Commerce",
+    text: "Le Coach IA nous alerte sur WhatsApp dès qu'un avis négatif arrive. Nous traitons les retours avant qu'ils ne partent en ligne — notre note est passée à 4.8.",
+  },
+  {
+    initials: "AS",
+    name: "Aminata Sow",
+    role: "Maire adjointe · Mairie de Dakar",
+    sector: "Ville Connectée",
+    text: "Avec FeedVoice, nos citoyens signalent les incidents en scannant un QR code. Le taux de résolution a doublé et le dialogue avec les quartiers s'est densifié.",
   },
 ]
 
-/** Offres de pricing. */
+/** Offres de pricing — sector-agnostic, valables pour les 5 secteurs. */
 const PRICING: {
   name: string
   desc: string
@@ -1852,11 +2079,11 @@ const PRICING: {
 }[] = [
   {
     name: "Standard",
-    desc: "Pour démarrer et tester la valeur.",
+    desc: "Pour démarrer et tester la valeur, dans n'importe quel secteur.",
     price: "Gratuit",
     features: [
       "QR codes illimités",
-      "Collecte de feedback basique",
+      "Collecte de feedback structurée",
       "Tableau de bord en ligne",
       "1 établissement",
       "Support communauté",
@@ -1864,17 +2091,17 @@ const PRICING: {
   },
   {
     name: "Premium",
-    desc: "Pour les structures qui veulent piloter.",
+    desc: "Pour les structures qui veulent piloter, sur tous secteurs.",
     price: "10 000 FCFA",
     period: "/mois",
     featured: true,
     features: [
       "Tout Standard, inclus",
-      "Coach IA — analyse & priorisation",
+      "IA vocale — analyse & priorisation des retours",
       "Alertes WhatsApp instantanées",
       "Wallboard TV — supervision ops",
       "Multi-sites illimités",
-      "Aminata — assistante vocale 24/7",
+      "Personnalisation sectorielle complète",
     ],
   },
 ]
@@ -2039,59 +2266,95 @@ function QrCodeMini({ size = 21 }: { size?: number }) {
   )
 }
 
-/** Mockup téléphone hero : scan QR + greeting Aminata + modules. */
-function HeroPhoneMockup() {
+/**
+ * Mockup hero SPLIT : 3 mini-écrans empilés représentant trois secteurs
+ * (Airport wallboard / Ville QR citoyen / Commerce dashboard) pour afficher
+ * immédiatement la nature multi-secteur de FeedVoice. Chaque mini-écran est
+ * étiqueté par un badge flottant (Airport / Ville / Commerce).
+ */
+function HeroSplitMockup() {
+  // Mini barres du commerce dashboard (valeurs déterministes).
+  const bars = [40, 65, 52, 78, 90, 60, 72]
   return (
-    <div className="fh-phone" aria-hidden="true">
-      <div className="fh-phone-notch" />
-      <div className="fh-phone-screen">
-        <div className="fh-phone-status">
-          <span>9:41</span>
-          <span className="fh-phone-status-icons">
-            <Wifi size={12} />
-            <BellRing size={12} />
+    <div className="fh-hero-split" aria-hidden="true">
+      {/* TOP — Airport wallboard (dark) */}
+      <div className="fh-hero-split-screen fh-dark">
+        <div className="fh-hero-mini-airport-head">
+          <span className="fh-hero-mini-airport-title">
+            <Plane size={12} color="#0D4FA5" />
+            Wallboard Ops · AIBD
           </span>
+          <span className="fh-hero-mini-airport-live">LIVE</span>
         </div>
-        <div className="fh-phone-scan">
-          <div className="fh-phone-scan-label">Scannez pour signaler</div>
-          <div className="fh-qr-frame">
-            <span className="fh-qr-corner fh-tl" />
-            <span className="fh-qr-corner fh-tr" />
-            <span className="fh-qr-corner fh-bl" />
-            <span className="fh-qr-corner fh-br" />
-            <QrCodeMini />
-            <div className="fh-qr-scanline" />
+        <div className="fh-hero-mini-airport-kpis">
+          <div className="fh-hero-mini-airport-kpi">
+            <div className="fh-hero-mini-airport-kpi-l">Vols</div>
+            <div className="fh-hero-mini-airport-kpi-v">142</div>
           </div>
-        </div>
-        <div className="fh-phone-greeting">
-          <div className="fh-phone-greeting-avatar">A</div>
-          <div className="fh-phone-greeting-text">
-            <div className="fh-phone-greeting-hello">Bonjour,</div>
-            <div className="fh-phone-greeting-name">Aminata</div>
+          <div className="fh-hero-mini-airport-kpi">
+            <div className="fh-hero-mini-airport-kpi-l">Incidents</div>
+            <div className="fh-hero-mini-airport-kpi-v">3</div>
+          </div>
+          <div className="fh-hero-mini-airport-kpi">
+            <div className="fh-hero-mini-airport-kpi-l">Résol.</div>
+            <div className="fh-hero-mini-airport-kpi-v">7m</div>
           </div>
         </div>
-        <div className="fh-phone-modules">
-          <div className="fh-phone-module fh-pm-1">
-            <Building2 size={14} />
-            <span>Incident</span>
-            <small>Voirie · Éclairage</small>
+        <span className="fh-hero-split-label fh-l1">Airport</span>
+      </div>
+
+      {/* MIDDLE — Ville QR citizen */}
+      <div className="fh-hero-split-screen">
+        <div className="fh-hero-mini-city-head">
+          <span className="fh-hero-mini-city-title">Mairie de Dakar</span>
+          <span className="fh-hero-mini-city-tag">Citoyen</span>
+        </div>
+        <div className="fh-hero-mini-city-greet">
+          Bonjour <strong>Aminata</strong> — que souhaitez-vous faire ?
+        </div>
+        <div className="fh-hero-mini-city-grid">
+          <div className="fh-hero-mini-city-tile fh-mvt-1">
+            <BellRing size={12} />
+            <span>Signaler</span>
           </div>
-          <div className="fh-phone-module fh-pm-2">
-            <BellRing size={14} />
-            <span>Infos mairie</span>
-            <small>Alertes & avis</small>
+          <div className="fh-hero-mini-city-tile fh-mvt-2">
+            <Building2 size={12} />
+            <span>Infos</span>
           </div>
-          <div className="fh-phone-module fh-pm-3">
-            <Wine size={14} />
-            <span>Services</span>
-            <small>État civil · Démarches</small>
+          <div className="fh-hero-mini-city-tile fh-mvt-3">
+            <ShieldCheck size={12} />
+            <span>Démarches</span>
           </div>
-          <div className="fh-phone-module fh-pm-4">
-            <Smartphone size={14} />
-            <span>Sondage</span>
-            <small>Budget participatif</small>
+          <div className="fh-hero-mini-city-tile fh-mvt-4">
+            <Zap size={12} />
+            <span>Aminata</span>
           </div>
         </div>
+        <span className="fh-hero-split-label fh-l2">Ville</span>
+      </div>
+
+      {/* BOTTOM — Commerce dashboard */}
+      <div className="fh-hero-split-screen">
+        <div className="fh-hero-mini-commerce-head">
+          <span className="fh-hero-mini-commerce-title">Le Teranga · Dashboard</span>
+          <span className="fh-hero-mini-commerce-pill">Coach IA</span>
+        </div>
+        <div className="fh-hero-mini-commerce-body">
+          <div className="fh-hero-mini-commerce-chart">
+            {bars.map((h, i) => (
+              <div
+                key={i}
+                className={`fh-hero-mini-commerce-bar ${i === 4 ? "fh-blue" : ""}`}
+                style={{ height: `${h}%` }}
+              />
+            ))}
+          </div>
+          <div className="fh-hero-mini-commerce-alert">
+            <BellRing size={11} />
+            <span>Table 7 — attente 15 min · serveur alerté</span>
+          </div>
+        </div>
+        <span className="fh-hero-split-label fh-l3">Commerce</span>
       </div>
     </div>
   )
@@ -2395,13 +2658,13 @@ export function LandingAccueilPremium({
             </div>
 
             <h1 className="fh-hero-title fh-serif">
-              La plateforme qui <em>connecte</em> vos usagers
+              La plateforme feedback qui <em>s&apos;adapte</em> à votre secteur
             </h1>
 
             <p className="fh-hero-sub">
-              QR codes intelligents, feedback en temps réel, supervision vocale —
-              pour mairies, aéroports, commerces et salons VIP. Une seule interface,
-              cinq secteurs, zéro friction.
+              QR codes intelligents, supervision temps réel, IA vocale — pour
+              aéroports, salons VIP, commerces, mairies et compagnies aériennes.
+              Une seule plateforme, cinq secteurs, zéro friction.
             </p>
 
             <div className="fh-hero-ctas">
@@ -2430,16 +2693,16 @@ export function LandingAccueilPremium({
             </div>
           </div>
 
-          {/* Mockup téléphone — scan QR + interface citoyenne Aminata */}
+          {/* Mockup SPLIT — 3 mini-écrans multi-secteur (Airport / Ville / Commerce) */}
           <div className="fh-hero-visual">
-            <HeroPhoneMockup />
+            <HeroSplitMockup />
             <div className="fh-hero-badge-float fh-top">
               <span className="fh-hero-badge-icon fh-gold">
-                <QrCode size={16} />
+                <Globe size={16} />
               </span>
               <div className="fh-hero-badge-text">
-                QR scanné
-                <small>Quartier Médina</small>
+                5 secteurs
+                <small>1 plateforme</small>
               </div>
             </div>
             <div className="fh-hero-badge-float fh-bot">
@@ -2447,8 +2710,8 @@ export function LandingAccueilPremium({
                 <BellRing size={16} />
               </span>
               <div className="fh-hero-badge-text">
-                Signalement reçu
-                <small>Mairie notifiée · 2s</small>
+                Temps réel
+                <small>Supervision 24/7</small>
               </div>
             </div>
           </div>
