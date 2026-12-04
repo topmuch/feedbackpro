@@ -23,7 +23,7 @@
 //  10. FOOTER complet : logo + 4 colonnes + barre copyright.
 //
 // Design : blanc #FFFFFF, alternance #FAFAFA, anthracite #1A1A1A
-// pour les stats. Accent or #C9A961 (CTA primaires) + bleu #0026A3
+// pour les stats. Accent or #0D4FA5 (CTA primaires) + bleu #0026A3
 // (accents secondaires). Titres en Playfair Display (serif), corps en
 // Inter. Mockups 100 % CSS (divs + gradients + bordures), aucune image
 // externe hormis le logo BrandMark. Animations scroll via framer-motion
@@ -85,11 +85,11 @@ type NavTarget =
 
 const FH_CSS = `
 .fh-root {
-  --gold: #C9A961;
-  --gold-light: #E5D4A8;
-  --gold-deep: #A8893F;
-  --blue: #0026A3;
-  --blue-soft: #E8EEF9;
+  --gold: #0D4FA5;
+  --gold-light: #3A78C9;
+  --gold-deep: #0A3D82;
+  --blue: #0D4FA5;
+  --blue-soft: #E8F0FC;
   --anthracite: #1A1A1A;
   --anthracite-soft: #2C2C2C;
   --ink: #1A1A1A;
@@ -208,7 +208,7 @@ const FH_CSS = `
   background: var(--gold-deep);
   color: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(201, 169, 97, 0.35);
+  box-shadow: 0 12px 28px rgba(13, 79, 165, 0.35);
 }
 .fh-btn-primary:active { transform: translateY(0); }
 .fh-btn-secondary {
@@ -257,7 +257,7 @@ const FH_CSS = `
   display: flex;
   align-items: center;
   background:
-    radial-gradient(circle at 85% 15%, rgba(201, 169, 97, 0.06) 0%, transparent 50%),
+    radial-gradient(circle at 85% 15%, rgba(13, 79, 165, 0.06) 0%, transparent 50%),
     radial-gradient(circle at 10% 90%, rgba(0, 38, 163, 0.04) 0%, transparent 50%),
     #FFFFFF;
   padding: 8rem 1.5rem 5rem;
@@ -452,7 +452,7 @@ const FH_CSS = `
   left: 8px; right: 8px;
   height: 2px;
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
-  box-shadow: 0 0 10px rgba(201, 169, 97, 0.6);
+  box-shadow: 0 0 10px rgba(13, 79, 165, 0.6);
   animation: fh-scan 2.4s ease-in-out infinite;
 }
 @keyframes fh-scan {
@@ -469,7 +469,7 @@ const FH_CSS = `
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  box-shadow: 0 8px 20px rgba(201, 169, 97, 0.25);
+  box-shadow: 0 8px 20px rgba(13, 79, 165, 0.25);
 }
 .fh-phone-greeting-avatar {
   width: 36px; height: 36px;
@@ -550,7 +550,7 @@ const FH_CSS = `
   justify-content: center;
   flex-shrink: 0;
 }
-.fh-hero-badge-icon.fh-gold { background: rgba(201, 169, 97, 0.15); color: var(--gold-deep); }
+.fh-hero-badge-icon.fh-gold { background: rgba(13, 79, 165, 0.15); color: var(--gold-deep); }
 .fh-hero-badge-icon.fh-blue { background: rgba(0, 38, 163, 0.1); color: var(--blue); }
 .fh-hero-badge-text small { display: block; font-size: 0.65rem; font-weight: 500; opacity: 0.6; }
 
@@ -665,7 +665,7 @@ const FH_CSS = `
 .fh-sector-icon-badge {
   width: 56px; height: 56px;
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(201, 169, 97, 0.16) 0%, rgba(201, 169, 97, 0.04) 100%);
+  background: linear-gradient(135deg, rgba(13, 79, 165, 0.16) 0%, rgba(13, 79, 165, 0.04) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -926,7 +926,7 @@ const FH_CSS = `
   background: linear-gradient(160deg, #1A1A1A 0%, #2A2118 100%);
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(201, 169, 97, 0.3);
+  border: 1px solid rgba(13, 79, 165, 0.3);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
   position: relative;
 }
@@ -935,12 +935,12 @@ const FH_CSS = `
   position: absolute;
   top: -40%; right: -20%;
   width: 240px; height: 240px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(13, 79, 165, 0.18) 0%, transparent 70%);
   border-radius: 50%;
 }
 .fh-mock-vip-head {
   padding: 1.2rem 1.2rem 1rem;
-  border-bottom: 1px solid rgba(201, 169, 97, 0.2);
+  border-bottom: 1px solid rgba(13, 79, 165, 0.2);
   position: relative;
   z-index: 1;
 }
@@ -962,7 +962,7 @@ const FH_CSS = `
 .fh-mock-vip-body { padding: 1rem 1.2rem 1.2rem; position: relative; z-index: 1; }
 .fh-mock-vip-client {
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(201, 169, 97, 0.18);
+  border: 1px solid rgba(13, 79, 165, 0.18);
   border-radius: 10px;
   padding: 0.75rem;
   display: flex;
@@ -991,7 +991,7 @@ const FH_CSS = `
   gap: 0.4rem;
 }
 .fh-mock-vip-item {
-  background: rgba(201, 169, 97, 0.05);
+  background: rgba(13, 79, 165, 0.05);
   border-left: 2px solid var(--gold);
   padding: 0.55rem 0.75rem;
   border-radius: 0 8px 8px 0;
@@ -1192,7 +1192,7 @@ const FH_CSS = `
   position: absolute;
   top: -30%; right: -10%;
   width: 500px; height: 500px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.1) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(13, 79, 165, 0.1) 0%, transparent 70%);
   border-radius: 50%;
 }
 .fh-stats-inner {
@@ -1267,7 +1267,7 @@ const FH_CSS = `
   justify-content: center;
   color: var(--gold-deep);
   position: relative;
-  box-shadow: 0 12px 30px rgba(201, 169, 97, 0.15);
+  box-shadow: 0 12px 30px rgba(13, 79, 165, 0.15);
 }
 .fh-step-num-badge {
   position: absolute;
@@ -1366,7 +1366,7 @@ const FH_CSS = `
   font-size: 0.68rem;
   font-weight: 600;
   color: var(--gold-deep);
-  background: rgba(201, 169, 97, 0.1);
+  background: rgba(13, 79, 165, 0.1);
   padding: 0.2rem 0.55rem;
   border-radius: 20px;
   width: fit-content;
@@ -1400,7 +1400,7 @@ const FH_CSS = `
 }
 .fh-price-card.fh-featured {
   border: 2px solid var(--gold);
-  box-shadow: 0 16px 40px rgba(201, 169, 97, 0.15);
+  box-shadow: 0 16px 40px rgba(13, 79, 165, 0.15);
 }
 .fh-price-badge {
   position: absolute;
@@ -1460,7 +1460,7 @@ const FH_CSS = `
 }
 .fh-price-check {
   width: 20px; height: 20px;
-  background: rgba(201, 169, 97, 0.15);
+  background: rgba(13, 79, 165, 0.15);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1479,7 +1479,7 @@ const FH_CSS = `
 /* ============================================ */
 .fh-cta {
   background:
-    radial-gradient(circle at 20% 30%, rgba(201, 169, 97, 0.1) 0%, transparent 50%),
+    radial-gradient(circle at 20% 30%, rgba(13, 79, 165, 0.1) 0%, transparent 50%),
     radial-gradient(circle at 80% 70%, rgba(0, 38, 163, 0.06) 0%, transparent 50%),
     linear-gradient(180deg, #FFFFFF 0%, #FAFAFA 100%);
   padding: 6.5rem 1.5rem;
@@ -2113,7 +2113,7 @@ function VilleMockup() {
     <div className="fh-mock-ville" aria-hidden="true">
       <div className="fh-mock-ville-head">
         <div className="fh-mock-ville-head-left">
-          <Building2 size={16} color="#C9A961" />
+          <Building2 size={16} color="#0D4FA5" />
           <span className="fh-mock-ville-head-name">Mairie de Dakar</span>
         </div>
         <span className="fh-mock-ville-head-tag">53 communes</span>
@@ -2142,7 +2142,7 @@ function AirportMockup() {
     <div className="fh-mock-airport" aria-hidden="true">
       <div className="fh-mock-airport-head">
         <span className="fh-mock-airport-title">
-          <Plane size={14} color="#C9A961" />
+          <Plane size={14} color="#0D4FA5" />
           Wallboard Ops · AIBD
         </span>
         <span className="fh-mock-airport-live">LIVE</span>
@@ -2174,7 +2174,7 @@ function AirportMockup() {
         </div>
         <div className="fh-mock-airport-row">
           <span>
-            <span className="fh-mock-airport-row-dot" style={{ background: "#C9A961" }} />
+            <span className="fh-mock-airport-row-dot" style={{ background: "#0D4FA5" }} />
             Tapis 4 · Bagages lents
           </span>
           <span className="fh-mock-airport-row-status fh-warn">WARN</span>
@@ -2280,7 +2280,7 @@ function AirlineMockup() {
     <div className="fh-mock-airline" aria-hidden="true">
       <div className="fh-mock-airline-head">
         <span className="fh-mock-airline-title">
-          <Plane size={14} color="#C9A961" />
+          <Plane size={14} color="#0D4FA5" />
           Litiges bagages · Live
         </span>
         <span className="fh-mock-airline-count">4 ouverts</span>
