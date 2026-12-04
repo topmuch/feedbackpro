@@ -1,62 +1,67 @@
 "use client"
 
 // ============================================================
-// FeedVoice — Landing "Accueil Premium B2B — Focus Salon VIP"
+// FeedVoice — Landing Accueil Premium (refonte Guesty-style)
 // ------------------------------------------------------------
-// Refonte v2 (maquette utilisateur) : le hero passe en 2 colonnes
-// avec une PREVIEW NATHALIE (interface Wi-Fi + services + bulles
-// flottantes) au lieu de la photo centrée. Focus commercial mis
-// sur le Salon VIP (carte secteur "featured" sombre + badge
-// Premium) et les 6 secteurs unifiés.
+// Refonte complète de la landing page pour suivre les standards
+// B2B SaaS modernes (type Guesty.com) :
 //
-// Design unifié crème #FAFAF7 + or #C9A961 + anthracite #1A1A1A.
-// Typographie : Playfair Display (titres, italique doré pour les
-// accents) + Inter (corps). Playfair/Inter sont chargées globalement
-// dans src/app/layout.tsx (link runtime, jamais au build).
+//   1. NAV fixe verre blanc (scrolled -> ombre), Se connecter + CTA démo
+//   2. HERO plein viewport : titre Playfair + 2 CTA + mockup téléphone
+//      scannant un QR code (interface citoyenne "Bonjour Aminata").
+//   3. TRUST BAR : bandeau gris clair, "Ils nous font confiance",
+//      faux logos sectoriels.
+//   4. MULTI-SECTEUR : 5 sections alternées (image / texte) —
+//      Ville Connectée, Airport, VIP Lounge, Commerce, Airline —
+      // chacune avec mockup CSS + 3 features à coches.
+//   5. STATS : bandeau anthracite, 4 compteurs animés (5 secteurs,
+//      53 communes, 8 modules, 24/7 supervision).
+//   6. COMMENT ÇA MARCHE : 3 étapes reliées par une ligne.
+//   7. TÉMOIGNAGES : 3 cartes blanches, citation + nom + secteur.
+//   8. PRICING : 2 offres (Standard gratuit / Premium 10 000 FCFA).
+//   9. CTA FINAL : dégradé subtil or/bleu sur blanc.
+//  10. FOOTER complet : logo + 4 colonnes + barre copyright.
 //
-// Sections (ordre) :
-//   1. NAV fixe verre crème (scrolled -> ombre), Se connecter + CTA démo
-//   2. HERO 2 colonnes :
-//      - gauche : badge "Nouveau : Nathalie", titre Playfair avec
-//        "Établissements" en italique doré souligné, 2 CTA, trust row
-//      - droite : preview Nathalie (en-tête photo sombre "Bonsoir,
-//        Cher Hôte.", carte Wi-Fi avec bouton Copier, 4 services,
-//        bulles flottantes animées Nathalie/incident)
-//   3. SECTEURS : 6 cartes unifiées (crème + bordure dorée + barre
-//      latérale dorée animée au hover) dont SALON VIP en featured
-//      (fond anthracite, badge Premium, icône dorée)
-//   4. NATHALIE : message commercial adapté au salon VIP (mode
-//      discret) + visualisation Nathalie "Écoute active · Salon VIP Terra"
-//   5. PREUVES : 3 stats avec unités en italique doré + icônes
-//      + hover, puis 3 témoignages (avatars dorés, noms, rôles)
-//   6. CTA FINAL : dégradé bleu profond + halos dorés subtils
-//   7. FOOTER : newsletter + badge "Nathalie veille 24/7"
-//      + "Piloté par Nathalie"
-//
-// Interactions : nav scrolled (scrollY > 50), smooth scroll vers
-// les ancres, reveals IntersectionObserver (cartes/témoignages),
-// typing Nathalie dans le hero (curseur doré, reveal progressif
-// Wi-Fi/services), compteurs stats animés au scroll (15 %, ÷2, 4x),
-// copie Wi-Fi avec feedback "✓ Copié !" 2s, toast newsletter.
-// Toutes les classes CSS sont préfixées `fh-` pour éviter toute
-// fuite vers le reste de l'app.
+// Design : blanc #FFFFFF, alternance #FAFAFA, anthracite #1A1A1A
+// pour les stats. Accent or #C9A961 (CTA primaires) + bleu #0026A3
+// (accents secondaires). Titres en Playfair Display (serif), corps en
+// Inter. Mockups 100 % CSS (divs + gradients + bordures), aucune image
+// externe hormis le logo BrandMark. Animations scroll via framer-motion
+// (fade + translate) avec repli prefers-reduced-motion. Aucun emoji —
+// icônes lucide-react. Classes CSS préfixées `fh-` pour isolation.
 // ============================================================
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react"
+import { motion } from "framer-motion"
 import {
   ArrowRight,
+  ArrowDown,
+  BarChart3,
   BellRing,
+  Building2,
   Check,
   Clock,
-  Eye,
-  MapPin,
+  Globe,
+  Plane,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
   Star,
-  Target,
-  Trophy,
+  Store,
+  TrendingUp,
+  Users,
+  Wifi,
+  Wine,
   Zap,
 } from "lucide-react"
-// Démo vocale interactive « Nathalie » (voix serveur + repli navigateur)
-import { VoiceDemoNathalie } from "@/components/feedbackpro/voice-demo-nathalie"
 import { BrandMark } from "@/components/feedbackpro/brand-mark"
 
 // ------------------------------------------------------------
@@ -83,19 +88,28 @@ const FH_CSS = `
   --gold: #C9A961;
   --gold-light: #E5D4A8;
   --gold-deep: #A8893F;
+  --blue: #0026A3;
+  --blue-soft: #E8EEF9;
   --anthracite: #1A1A1A;
   --anthracite-soft: #2C2C2C;
-  --cream: #FAFAF7;
-  --cream-dark: #F0EDE5;
+  --ink: #1A1A1A;
+  --ink-soft: #4A4A4A;
+  --paper: #FFFFFF;
+  --paper-alt: #FAFAFA;
+  --line: #ECECEC;
+  --line-strong: #E0E0E0;
   --sage: #4A7C59;
-  font-family: 'Inter', sans-serif;
-  background: var(--cream);
-  color: var(--anthracite);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   overflow-x: hidden;
   min-height: 100vh;
 }
+.fh-root * { box-sizing: border-box; }
 .fh-root button { font-family: inherit; }
+.fh-serif { font-family: 'Playfair Display', Georgia, serif; }
 
 /* ============================================ */
 /* NAVIGATION                                   */
@@ -103,65 +117,47 @@ const FH_CSS = `
 .fh-nav {
   position: fixed;
   top: 0; left: 0; right: 0;
-  background: rgba(250, 250, 247, 0.95);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(201, 169, 97, 0.15);
+  border-bottom: 1px solid transparent;
   z-index: 100;
-  transition: all 0.3s ease;
+  transition: background 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
 }
 .fh-nav.fh-scrolled {
-  background: rgba(250, 250, 247, 0.98);
-  box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 1px 24px rgba(0, 0, 0, 0.06);
+  border-bottom-color: var(--line);
 }
 .fh-nav-container {
-  max-width: 1400px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 1rem 2rem;
+  padding: 1rem 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
 }
 .fh-nav-logo {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--anthracite);
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  min-height: 44px;
 }
-/* Logo officiel FeedVoice (image wordmark harmonisée) */
-.fh-nav-logo-img { height: 26px; width: auto; display: block; }
-.fh-cta-logo-img { height: 26px; width: auto; display: block; }
-.fh-nav-logo-icon {
-  width: 36px;
-  height: 36px;
-  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 1.1rem;
-  box-shadow: 0 4px 12px rgba(201, 169, 97, 0.3);
-  flex-shrink: 0;
-}
-.fh-nav-links { display: flex; gap: 2.5rem; align-items: center; }
+.fh-nav-logo img { height: 28px; width: auto; display: block; }
+.fh-nav-links { display: flex; gap: 2rem; align-items: center; }
 .fh-nav-link {
-  color: var(--anthracite);
+  color: var(--ink-soft);
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
   font-size: 0.9rem;
   font-weight: 500;
-  transition: color 0.3s ease;
+  transition: color 0.25s ease;
   position: relative;
   min-height: 44px;
   display: inline-flex;
@@ -171,1182 +167,1518 @@ const FH_CSS = `
 .fh-nav-link::after {
   content: '';
   position: absolute;
-  bottom: 6px;
-  left: 0;
-  width: 0;
-  height: 2px;
+  bottom: 8px; left: 0;
+  width: 0; height: 2px;
   background: var(--gold);
   transition: width 0.3s ease;
 }
 .fh-nav-link:hover::after { width: 100%; }
-.fh-nav-right { display: flex; gap: 1.5rem; align-items: center; }
+.fh-nav-right { display: flex; gap: 0.75rem; align-items: center; }
 .fh-nav-login {
-  color: var(--anthracite);
+  color: var(--ink);
   background: none;
   border: none;
-  padding: 0;
+  padding: 0.6rem 1rem;
   cursor: pointer;
   font-size: 0.9rem;
-  font-weight: 500;
-  opacity: 0.75;
-  transition: opacity 0.3s ease, color 0.3s ease;
+  font-weight: 600;
+  transition: color 0.25s ease;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
 }
-.fh-nav-login:hover { opacity: 1; color: var(--gold); }
-.fh-nav-cta {
-  background: var(--anthracite);
-  color: var(--cream);
-  padding: 0.7rem 1.5rem;
-  border-radius: 50px;
-  border: 2px solid var(--anthracite);
-  cursor: pointer;
-  font-size: 0.85rem;
+.fh-nav-login:hover { color: var(--gold); }
+.fh-btn-primary {
+  background: var(--gold);
+  color: var(--ink);
+  padding: 0.75rem 1.4rem;
+  border-radius: 8px;
+  border: none;
   font-weight: 600;
-  transition: all 0.3s ease;
-  display: flex;
+  font-size: 0.9rem;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  cursor: pointer;
   min-height: 44px;
+  text-decoration: none;
 }
-.fh-nav-cta:hover {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--anthracite);
+.fh-btn-primary:hover {
+  background: var(--gold-deep);
+  color: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 10px 30px rgba(201, 169, 97, 0.3);
+  box-shadow: 0 12px 28px rgba(201, 169, 97, 0.35);
 }
-
-/* ============================================ */
-/* HERO — FOCUS SALON VIP (2 colonnes)          */
-/* ============================================ */
-.fh-hero {
-  padding: 10rem 2rem 6rem;
-  max-width: 1400px;
-  margin: 0 auto;
-  position: relative;
-}
-.fh-hero-grid {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 4rem;
-  align-items: center;
-}
-.fh-hero-badge {
+.fh-btn-primary:active { transform: translateY(0); }
+.fh-btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  padding: 0.75rem 1.4rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: border-color 0.25s ease, color 0.25s ease, background 0.25s ease;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  background: linear-gradient(135deg, rgba(201, 169, 97, 0.15) 0%, rgba(201, 169, 97, 0.05) 100%);
-  border: 1px solid rgba(201, 169, 97, 0.3);
-  padding: 0.6rem 1.3rem;
-  border-radius: 50px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--gold-deep);
-  margin-bottom: 2rem;
-  animation: fh-fadeInDown 0.8s ease;
+  gap: 0.5rem;
+  border: 1.5px solid var(--line-strong);
+  cursor: pointer;
+  min-height: 44px;
+  text-decoration: none;
 }
-.fh-hero-badge-dot {
-  width: 8px;
-  height: 8px;
+.fh-btn-secondary:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--paper-alt);
+}
+.fh-btn-ghost-light {
+  background: transparent;
+  color: #fff;
+  padding: 0.75rem 1.4rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: background 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  min-height: 44px;
+}
+.fh-btn-ghost-light:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* ============================================ */
+/* HERO                                         */
+/* ============================================ */
+.fh-hero {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(201, 169, 97, 0.06) 0%, transparent 50%),
+    radial-gradient(circle at 10% 90%, rgba(0, 38, 163, 0.04) 0%, transparent 50%),
+    #FFFFFF;
+  padding: 8rem 1.5rem 5rem;
+  position: relative;
+}
+.fh-hero-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 3.5rem;
+  align-items: center;
+}
+.fh-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--paper-alt);
+  border: 1px solid var(--line);
+  padding: 0.45rem 0.9rem;
+  border-radius: 50px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-bottom: 1.5rem;
+}
+.fh-hero-eyebrow-dot {
+  width: 7px; height: 7px;
   background: var(--gold);
   border-radius: 50%;
-  animation: fh-pulse 2s infinite;
+  animation: fh-pulse 2.4s ease-in-out infinite;
   flex-shrink: 0;
 }
 @keyframes fh-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.2); }
+  50% { opacity: 0.4; transform: scale(1.35); }
 }
 .fh-hero-title {
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-size: clamp(2.4rem, 5vw, 4rem);
   font-weight: 600;
-  line-height: 1.1;
-  color: var(--anthracite);
+  line-height: 1.08;
+  color: var(--ink);
   margin: 0 0 1.5rem;
   letter-spacing: -0.02em;
-  animation: fh-fadeInUp 0.8s ease 0.2s both;
 }
 .fh-hero-title em {
   font-style: italic;
   color: var(--gold);
-  position: relative;
 }
-.fh-hero-title em::after {
-  content: '';
-  position: absolute;
-  bottom: 2px;
-  left: 0;
-  width: 100%;
-  height: 3px;
-  background: var(--gold);
-  opacity: 0.3;
-}
-.fh-hero-subtitle {
-  font-size: clamp(1rem, 1.8vw, 1.15rem);
-  color: var(--anthracite);
-  opacity: 0.7;
-  line-height: 1.7;
-  margin: 0 0 2.5rem;
+.fh-hero-sub {
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  color: var(--ink-soft);
+  line-height: 1.65;
+  margin: 0 0 2.2rem;
   max-width: 540px;
-  animation: fh-fadeInUp 0.8s ease 0.4s both;
 }
 .fh-hero-ctas {
   display: flex;
-  gap: 1rem;
+  gap: 0.85rem;
   flex-wrap: wrap;
-  margin-bottom: 3rem;
-  animation: fh-fadeInUp 0.8s ease 0.6s both;
-}
-.fh-btn-primary {
-  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
-  color: white;
-  padding: 1.1rem 2.2rem;
-  border-radius: 50px;
-  border: none;
-  font-weight: 600;
-  font-size: 0.95rem;
-  transition: all 0.3s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  cursor: pointer;
-  min-height: 44px;
-  box-shadow: 0 10px 30px rgba(201, 169, 97, 0.3);
-}
-.fh-btn-primary:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 15px 40px rgba(201, 169, 97, 0.4);
-}
-.fh-btn-secondary {
-  background: transparent;
-  color: var(--anthracite);
-  padding: 1.1rem 2.2rem;
-  border-radius: 50px;
-  font-weight: 600;
-  font-size: 0.95rem;
-  transition: all 0.3s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  border: 2px solid rgba(26, 26, 26, 0.2);
-  cursor: pointer;
-  min-height: 44px;
-}
-.fh-btn-secondary:hover {
-  border-color: var(--gold);
-  color: var(--gold);
+  margin-bottom: 2.5rem;
 }
 .fh-hero-trust {
   display: flex;
-  gap: 2rem;
+  gap: 1.75rem;
   flex-wrap: wrap;
   font-size: 0.85rem;
-  color: var(--anthracite);
-  opacity: 0.6;
-  animation: fh-fadeInUp 0.8s ease 0.8s both;
+  color: var(--ink-soft);
 }
-.fh-hero-trust span { display: flex; align-items: center; gap: 0.4rem; }
+.fh-hero-trust span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .fh-hero-trust svg { color: var(--gold); flex-shrink: 0; }
 
-@keyframes fh-fadeInUp {
-  from { opacity: 0; transform: translateY(30px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fh-fadeInDown {
-  from { opacity: 0; transform: translateY(-20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* ============================================ */
-/* HERO VISUAL — PREVIEW NATHALIE               */
-/* ============================================ */
-.fh-hero-visual {
-  position: relative;
-  animation: fh-fadeInUp 1s ease 0.5s both;
-}
-.fh-nathalie {
-  background: white;
-  border-radius: 24px;
-  overflow: hidden;
-  box-shadow: 0 30px 60px rgba(0,0,0,0.15);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  position: relative;
-}
-.fh-nathalie-header {
-  height: 200px;
-  background: linear-gradient(135deg, #1A1A1A 0%, #2c1810 100%);
-  position: relative;
-  overflow: hidden;
-}
-.fh-nathalie-header-img {
+.fh-scroll-cue {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.6;
-}
-.fh-nathalie-header-content {
-  position: absolute;
-  inset: 0;
+  bottom: 1.75rem; left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 2rem;
-  color: white;
-}
-.fh-nathalie-logo {
-  width: 50px;
-  height: 50px;
-  background: var(--gold);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  margin-bottom: 1rem;
-  box-shadow: 0 10px 30px rgba(201, 169, 97, 0.4);
-}
-.fh-nathalie-header-content h3 {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.3rem;
+  gap: 0.5rem;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
   font-weight: 600;
-  margin: 0 0 0.3rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.7;
 }
-.fh-nathalie-header-content p {
-  font-size: 0.85rem;
-  opacity: 0.8;
-  font-style: italic;
-  margin: 0;
+.fh-scroll-cue svg { animation: fh-bob 2s ease-in-out infinite; }
+@keyframes fh-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
 }
-.fh-nathalie-body { padding: 1.5rem; }
-.fh-nathalie-wifi {
-  background: rgba(201, 169, 97, 0.08);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 12px;
-  padding: 0.8rem 1rem;
+
+/* ============================================ */
+/* HERO MOCKUP — phone scanning QR + Aminata    */
+/* ============================================ */
+.fh-hero-visual {
+  position: relative;
   display: flex;
+  justify-content: center;
   align-items: center;
+  animation: fh-float-soft 6s ease-in-out infinite;
+}
+@keyframes fh-float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+.fh-phone {
+  width: 300px;
+  height: 600px;
+  background: var(--ink);
+  border-radius: 42px;
+  padding: 10px;
+  box-shadow:
+    0 40px 80px rgba(0, 0, 0, 0.25),
+    0 12px 32px rgba(0, 0, 0, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  position: relative;
+}
+.fh-phone-notch {
+  position: absolute;
+  top: 18px; left: 50%;
+  transform: translateX(-50%);
+  width: 110px; height: 26px;
+  background: var(--ink);
+  border-radius: 0 0 18px 18px;
+  z-index: 3;
+}
+.fh-phone-screen {
+  width: 100%; height: 100%;
+  background: linear-gradient(180deg, #FAFAFA 0%, #FFFFFF 100%);
+  border-radius: 34px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.fh-phone-status {
+  height: 44px;
+  padding: 14px 22px 0;
+  display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1.2rem;
-  font-size: 0.85rem;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
 }
-.fh-nathalie-wifi-left {
+.fh-phone-status-icons { display: flex; gap: 0.35rem; align-items: center; }
+.fh-phone-status-icons svg { width: 12px; height: 12px; }
+
+.fh-phone-scan {
+  padding: 0.5rem 1.25rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fh-phone-scan-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+  margin-bottom: 0.65rem;
+}
+.fh-qr-frame {
+  position: relative;
+  width: 150px; height: 150px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.fh-qr-corner {
+  position: absolute;
+  width: 18px; height: 18px;
+  border: 3px solid var(--gold);
+}
+.fh-qr-corner.fh-tl { top: -2px; left: -2px; border-right: none; border-bottom: none; border-radius: 6px 0 0 0; }
+.fh-qr-corner.fh-tr { top: -2px; right: -2px; border-left: none; border-bottom: none; border-radius: 0 6px 0 0; }
+.fh-qr-corner.fh-bl { bottom: -2px; left: -2px; border-right: none; border-top: none; border-radius: 0 0 0 6px; }
+.fh-qr-corner.fh-br { bottom: -2px; right: -2px; border-left: none; border-top: none; border-radius: 0 0 6px 0; }
+.fh-qr {
+  display: grid;
+  gap: 0;
+  width: 100%; height: 100%;
+}
+.fh-qr-cell { background: transparent; }
+.fh-qr-cell.fh-qr-on { background: var(--ink); }
+.fh-qr-scanline {
+  position: absolute;
+  left: 8px; right: 8px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  box-shadow: 0 0 10px rgba(201, 169, 97, 0.6);
+  animation: fh-scan 2.4s ease-in-out infinite;
+}
+@keyframes fh-scan {
+  0%, 100% { top: 8px; }
+  50% { top: calc(100% - 10px); }
+}
+
+.fh-phone-greeting {
+  margin: 0.85rem 1.25rem 0;
+  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  color: #fff;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-width: 0;
+  gap: 0.75rem;
+  box-shadow: 0 8px 20px rgba(201, 169, 97, 0.25);
 }
-.fh-nathalie-wifi-icon {
-  width: 32px;
-  height: 32px;
-  background: var(--gold);
-  border-radius: 8px;
+.fh-phone-greeting-avatar {
+  width: 36px; height: 36px;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
   font-size: 0.9rem;
   flex-shrink: 0;
 }
-.fh-nathalie-wifi-text { min-width: 0; }
-.fh-nathalie-wifi-text strong {
-  display: block;
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  color: var(--gold-deep);
-  text-transform: uppercase;
+.fh-phone-greeting-text { min-width: 0; line-height: 1.25; }
+.fh-phone-greeting-hello { font-size: 0.7rem; opacity: 0.9; font-weight: 500; }
+.fh-phone-greeting-name {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.05rem;
   font-weight: 600;
 }
-.fh-nathalie-wifi-text span {
-  font-weight: 600;
-  color: var(--anthracite);
-  white-space: nowrap;
-}
-.fh-nathalie-copy-btn {
-  background: white;
-  border: 1px solid rgba(201, 169, 97, 0.3);
-  padding: 0.4rem 0.9rem;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  color: var(--gold-deep);
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  min-height: 44px;
-  flex-shrink: 0;
-}
-.fh-nathalie-copy-btn:hover {
-  border-color: var(--gold);
-  background: rgba(201, 169, 97, 0.06);
-}
-.fh-nathalie-copy-btn.fh-copied {
-  background: var(--sage);
-  color: white;
-  border-color: var(--sage);
-}
-.fh-nathalie-services {
+.fh-phone-modules {
+  margin: 0.85rem 1.25rem 1.25rem;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
+  gap: 0.5rem;
 }
-.fh-nathalie-service {
-  background: var(--cream);
-  border: 1px solid rgba(201, 169, 97, 0.15);
+.fh-phone-module {
   border-radius: 12px;
-  padding: 0.8rem;
+  padding: 0.7rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+  min-height: 56px;
+}
+.fh-phone-module svg { width: 14px; height: 14px; opacity: 0.85; }
+.fh-phone-module small { font-size: 0.6rem; font-weight: 500; opacity: 0.6; }
+.fh-pm-1 { background: #FFF3D6; }
+.fh-pm-2 { background: #DDE7FF; color: #0026A3; }
+.fh-pm-3 { background: #D9F2E2; }
+.fh-pm-4 { background: #FCE4DD; }
+
+/* Floating badge near phone */
+.fh-hero-badge-float {
+  position: absolute;
+  background: #fff;
+  border-radius: 14px;
+  padding: 0.7rem 1rem;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--line);
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  transition: all 0.3s ease;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+  z-index: 4;
 }
-.fh-nathalie-service:hover {
-  border-color: var(--gold);
-  transform: translateY(-2px);
+.fh-hero-badge-float.fh-top {
+  top: 8%;
+  left: -10px;
+  animation: fh-float-soft 5s ease-in-out infinite;
+  animation-delay: -1.5s;
 }
-.fh-nathalie-service-icon {
-  width: 28px;
-  height: 28px;
-  background: rgba(201, 169, 97, 0.15);
+.fh-hero-badge-float.fh-bot {
+  bottom: 12%;
+  right: -10px;
+  animation: fh-float-soft 5.5s ease-in-out infinite;
+  animation-delay: -2.5s;
+}
+.fh-hero-badge-icon {
+  width: 30px; height: 30px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.9rem;
   flex-shrink: 0;
 }
+.fh-hero-badge-icon.fh-gold { background: rgba(201, 169, 97, 0.15); color: var(--gold-deep); }
+.fh-hero-badge-icon.fh-blue { background: rgba(0, 38, 163, 0.1); color: var(--blue); }
+.fh-hero-badge-text small { display: block; font-size: 0.65rem; font-weight: 500; opacity: 0.6; }
 
-/* Bulles flottantes */
-.fh-float {
-  position: absolute;
-  background: white;
-  border-radius: 16px;
-  padding: 1rem 1.2rem;
-  box-shadow: 0 15px 40px rgba(0,0,0,0.15);
+/* ============================================ */
+/* TRUST BAR                                    */
+/* ============================================ */
+.fh-trust {
+  background: var(--paper-alt);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 2.25rem 1.5rem;
+}
+.fh-trust-inner {
+  max-width: 1280px;
+  margin: 0 auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.8rem;
-  animation: fh-float 4s ease-in-out infinite;
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  z-index: 2;
-}
-.fh-float-1 { top: 10%; right: -24px; animation-delay: 0s; }
-/* La bulle 2 vit sur la zone PHOTO (miroir de la bulle 1) et non sur la
-   grille de services : à bottom:15% elle recouvrait ~60 % de la carte
-   "Gastronomie" (icône + libellé illisibles → slot semblant vide).
-   top:18% la maintient entièrement dans les 200 px du header photo,
-   sans toucher le texte de salutation. */
-.fh-float-2 { top: 18%; left: -24px; animation-delay: 2s; }
-@keyframes fh-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-.fh-float-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.1rem;
-  flex-shrink: 0;
-}
-.fh-float-icon.fh-green { background: rgba(74, 124, 89, 0.15); color: var(--sage); }
-.fh-float-icon.fh-gold { background: rgba(201, 169, 97, 0.15); color: var(--gold-deep); }
-.fh-float-text {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--anthracite);
-  line-height: 1.3;
-}
-.fh-float-sub {
-  font-size: 0.7rem;
-  color: var(--anthracite);
-  opacity: 0.6;
-  font-weight: 400;
-}
-
-/* ============================================ */
-/* HERO ANIMATIONS — typing Nathalie + reveal   */
-/* ============================================ */
-/* Le titre du header photo apparaît juste avant le typing. */
-.fh-nathalie-header-content h3 {
-  animation: fh-fadeInUp 0.6s ease 0.9s backwards;
-}
-/* Ligne tapée lettre par lettre ("Je suis Nathalie.") — min-height
-   pour éviter tout saut de layout quand le texte est encore vide. */
-.fh-nathalie-typing { min-height: 1.4em; }
-.fh-typing-caret {
-  display: inline-block;
-  width: 2px;
-  height: 0.95em;
-  background: var(--gold);
-  margin-left: 3px;
-  vertical-align: -0.12em;
-  border-radius: 1px;
-  animation: fh-caret-blink 0.85s step-end infinite;
-}
-@keyframes fh-caret-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-/* Reveal progressif de la carte Wi-Fi puis des 4 services.
-   fill-mode "backwards" (et non "both") : pendant le délai l'élément
-   est caché, et à la fin de l'animation les propriétés sont LIBÉRÉES —
-   le hover translateY des services continue de fonctionner. */
-.fh-nathalie-wifi {
-  animation: fh-fadeInUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) 1.3s backwards;
-}
-.fh-nathalie-service {
-  animation: fh-fadeInUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-.fh-nathalie-service:nth-child(1) { animation-delay: 1.55s; }
-.fh-nathalie-service:nth-child(2) { animation-delay: 1.7s; }
-.fh-nathalie-service:nth-child(3) { animation-delay: 1.85s; }
-.fh-nathalie-service:nth-child(4) { animation-delay: 2s; }
-
-/* ============================================ */
-/* SECTEURS — UNIFIED DESIGN                    */
-/* ============================================ */
-.fh-sectors { padding: 7rem 2rem; background: white; scroll-margin-top: 5rem; }
-.fh-container { max-width: 1400px; margin: 0 auto; }
-.fh-label {
-  font-size: 0.75rem;
-  letter-spacing: 0.35em;
-  text-transform: uppercase;
-  color: var(--gold);
-  text-align: center;
-  margin-bottom: 1rem;
-  font-weight: 600;
-}
-.fh-title {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  font-weight: 600;
-  text-align: center;
-  color: var(--anthracite);
-  margin: 0 0 1rem;
-  letter-spacing: -0.02em;
-}
-.fh-title em { font-style: italic; color: var(--gold); }
-.fh-subtitle {
-  text-align: center;
-  color: var(--anthracite);
-  opacity: 0.6;
-  max-width: 600px;
-  margin: 0 auto 4rem;
-  line-height: 1.7;
-  font-size: 1.05rem;
-}
-.fh-sectors-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 1.5rem;
 }
-.fh-reveal {
-  opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
-  display: block;
-  height: 100%;
+.fh-trust-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-weight: 600;
+  opacity: 0.8;
 }
-.fh-reveal.fh-visible { opacity: 1; transform: translateY(0); }
-.fh-sector-card {
-  background: var(--cream);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 20px;
-  padding: 2.2rem;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  text-align: left;
-  display: block;
-  width: 100%;
-  height: 100%;
+.fh-trust-logos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2.5rem;
+  align-items: center;
 }
-.fh-sector-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 4px;
-  height: 0;
-  background: linear-gradient(180deg, var(--gold) 0%, var(--gold-deep) 100%);
-  transition: height 0.4s ease;
-}
-.fh-sector-card:hover {
-  transform: translateY(-5px);
-  border-color: var(--gold);
-  box-shadow: 0 20px 40px rgba(201, 169, 97, 0.15);
-  background: white;
-}
-.fh-sector-card:hover::before { height: 100%; }
-
-/* Variante featured — Salon VIP */
-.fh-sector-card.fh-featured {
-  background: linear-gradient(135deg, var(--anthracite) 0%, var(--anthracite-soft) 100%);
-  color: var(--cream);
-  border-color: var(--gold);
-}
-.fh-sector-card.fh-featured .fh-sector-title,
-.fh-sector-card.fh-featured .fh-sector-desc { color: var(--cream); }
-.fh-sector-card.fh-featured .fh-sector-desc { opacity: 0.8; }
-.fh-sector-card.fh-featured:hover { background: linear-gradient(135deg, var(--anthracite) 0%, var(--anthracite-soft) 100%); }
-.fh-sector-card.fh-featured .fh-sector-icon {
-  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
-}
-.fh-sector-card.fh-featured .fh-sector-link { color: var(--gold); }
-.fh-sector-badge {
-  position: absolute;
-  top: 1.2rem;
-  right: 1.2rem;
-  background: var(--gold);
-  color: var(--anthracite);
-  padding: 0.3rem 0.8rem;
-  border-radius: 20px;
-  font-size: 0.7rem;
+.fh-trust-logo {
+  color: #8A8A8A;
   font-weight: 700;
+  font-size: 0.95rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0.7;
+  transition: opacity 0.25s ease, color 0.25s ease;
 }
-.fh-sector-icon {
-  width: 60px;
-  height: 60px;
+.fh-trust-logo:hover { opacity: 1; color: var(--ink); }
+.fh-trust-logo.fh-serif-l {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 1.15rem;
+}
+.fh-trust-logo.fh-mono-l {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.05em;
+  font-size: 0.82rem;
+}
+.fh-trust-logo.fh-wide-l { letter-spacing: 0.3em; font-size: 0.82rem; }
+
+/* ============================================ */
+/* SECTION SHELL                                */
+/* ============================================ */
+.fh-section { padding: 6rem 1.5rem; }
+.fh-section.fh-alt { background: var(--paper-alt); }
+.fh-section.fh-dark { background: var(--ink); color: #fff; }
+.fh-container { max-width: 1280px; margin: 0 auto; }
+.fh-eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 600;
+  margin-bottom: 0.85rem;
+}
+.fh-h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(1.9rem, 3.6vw, 2.85rem);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 1rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.fh-h2 em { font-style: italic; color: var(--gold); }
+.fh-section.fh-dark .fh-h2 { color: #fff; }
+.fh-section.fh-dark .fh-eyebrow { color: var(--gold-light); }
+.fh-lead {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+  line-height: 1.7;
+  max-width: 620px;
+  margin: 0;
+}
+.fh-head-center { text-align: center; }
+.fh-head-center .fh-lead { margin: 0 auto; }
+
+/* ============================================ */
+/* SECTOR SHOWCASE (alternating)                */
+/* ============================================ */
+.fh-sector-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4rem;
+  align-items: center;
+  margin-bottom: 6rem;
+}
+.fh-sector-row:last-child { margin-bottom: 0; }
+.fh-sector-row.fh-reverse .fh-sector-media { order: 2; }
+.fh-sector-row.fh-reverse .fh-sector-text { order: 1; }
+.fh-sector-icon-badge {
+  width: 56px; height: 56px;
   border-radius: 14px;
-  background: linear-gradient(135deg, rgba(201, 169, 97, 0.15) 0%, rgba(201, 169, 97, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(201, 169, 97, 0.16) 0%, rgba(201, 169, 97, 0.04) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.6rem;
+  color: var(--gold-deep);
   margin-bottom: 1.5rem;
 }
 .fh-sector-title {
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.5rem;
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
   font-weight: 600;
-  margin: 0 0 0.6rem;
-  color: var(--anthracite);
+  color: var(--ink);
+  margin: 0 0 1rem;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 .fh-sector-desc {
-  font-size: 0.95rem;
-  color: var(--anthracite);
-  opacity: 0.7;
+  font-size: 1rem;
+  color: var(--ink-soft);
+  line-height: 1.7;
   margin: 0 0 1.5rem;
-  line-height: 1.6;
+}
+.fh-sector-features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.fh-sector-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.fh-sector-check {
+  width: 22px; height: 22px;
+  background: var(--gold);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 .fh-sector-link {
-  color: var(--gold);
+  color: var(--gold-deep);
   font-weight: 600;
   font-size: 0.9rem;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  transition: gap 0.3s ease;
+  transition: gap 0.25s ease;
+  background: none; border: none; padding: 0;
+  cursor: pointer;
+  min-height: 44px;
 }
-.fh-sector-card:hover .fh-sector-link { gap: 0.8rem; }
+.fh-sector-link:hover { gap: 0.7rem; color: var(--gold); }
+
+.fh-sector-media {
+  position: relative;
+  border-radius: 20px;
+  padding: 1.5rem;
+  background: var(--paper-alt);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.06);
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* ============================================ */
-/* NATHALIE                                       */
+/* MOCKUPS — Ville Connectée                    */
 /* ============================================ */
-.fh-denise {
-  padding: 7rem 2rem;
-  background: var(--anthracite);
-  color: var(--cream);
-  position: relative;
+.fh-mock-ville {
+  width: 100%;
+  background: #fff;
+  border-radius: 14px;
   overflow: hidden;
-  scroll-margin-top: 5rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--line);
 }
-.fh-denise::before {
-  content: '';
-  position: absolute;
-  top: -30%;
-  right: -10%;
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.12) 0%, transparent 70%);
-  border-radius: 50%;
+.fh-mock-ville-head {
+  padding: 0.85rem 1rem;
+  background: linear-gradient(135deg, var(--ink) 0%, var(--anthracite-soft) 100%);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
-.fh-denise::after {
-  content: '';
-  position: absolute;
-  bottom: -30%;
-  left: -10%;
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.08) 0%, transparent 70%);
-  border-radius: 50%;
+.fh-mock-ville-head-left { display: flex; align-items: center; gap: 0.5rem; }
+.fh-mock-ville-head-name {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
-.fh-denise-grid {
-  max-width: 1400px;
-  margin: 0 auto;
+.fh-mock-ville-head-tag {
+  font-size: 0.65rem;
+  background: var(--gold);
+  color: var(--ink);
+  padding: 0.15rem 0.5rem;
+  border-radius: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.fh-mock-ville-body { padding: 1rem; }
+.fh-mock-ville-greeting {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  margin-bottom: 0.75rem;
+}
+.fh-mock-ville-greeting strong { color: var(--ink); }
+.fh-mock-ville-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 5rem;
+  gap: 0.5rem;
+}
+.fh-mock-ville-tile {
+  border-radius: 10px;
+  padding: 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 62px;
+}
+.fh-mock-ville-tile svg { width: 14px; height: 14px; opacity: 0.8; }
+.fh-mock-ville-tile small { font-size: 0.6rem; font-weight: 500; opacity: 0.55; }
+.fh-mvt-1 { background: #FFF3D6; }
+.fh-mvt-2 { background: #DDE7FF; color: var(--blue); }
+.fh-mvt-3 { background: #D9F2E2; color: var(--sage); }
+.fh-mvt-4 { background: #FCE4DD; color: #B23A3A; }
+.fh-mvt-5 { background: #EEE8FF; color: #5B3FA8; }
+.fh-mvt-6 { background: #FFF0E0; }
+.fh-mvt-7 { background: #E0F0F5; color: #1A6B83; }
+.fh-mvt-8 { background: #F5E8D0; }
+
+/* ============================================ */
+/* MOCKUPS — Airport wallboard                  */
+/* ============================================ */
+.fh-mock-airport {
+  width: 100%;
+  background: linear-gradient(180deg, #0F172A 0%, #1A1A1A 100%);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #2C2C2C;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+.fh-mock-airport-head {
+  padding: 0.75rem 1rem;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.fh-mock-airport-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.fh-mock-airport-live {
+  font-size: 0.62rem;
+  color: #FF6B6B;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.fh-mock-airport-live::before {
+  content: '';
+  width: 6px; height: 6px;
+  background: #FF6B6B;
+  border-radius: 50%;
+  animation: fh-pulse 1.6s ease-in-out infinite;
+}
+.fh-mock-airport-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  padding: 1rem;
+}
+.fh-mock-airport-kpi {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 0.7rem;
+}
+.fh-mock-airport-kpi-label {
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+.fh-mock-airport-kpi-value {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+}
+.fh-mock-airport-kpi-delta {
+  font-size: 0.62rem;
+  margin-top: 0.3rem;
+  font-weight: 600;
+}
+.fh-mock-airport-kpi-delta.fh-up { color: #4ADE80; }
+.fh-mock-airport-kpi-delta.fh-down { color: #FF6B6B; }
+.fh-mock-airport-feed {
+  padding: 0 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.fh-mock-airport-row {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.85);
+}
+.fh-mock-airport-row span:first-child { display: flex; align-items: center; gap: 0.4rem; }
+.fh-mock-airport-row-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+}
+.fh-mock-airport-row-status {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fh-mock-airport-row-status.fh-ok { color: #4ADE80; }
+.fh-mock-airport-row-status.fh-warn { color: var(--gold-light); }
+.fh-mock-airport-row-status.fh-crit { color: #FF6B6B; }
+
+/* ============================================ */
+/* MOCKUPS — VIP Lounge                         */
+/* ============================================ */
+.fh-mock-vip {
+  width: 100%;
+  background: linear-gradient(160deg, #1A1A1A 0%, #2A2118 100%);
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(201, 169, 97, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+  position: relative;
+}
+.fh-mock-vip::before {
+  content: '';
+  position: absolute;
+  top: -40%; right: -20%;
+  width: 240px; height: 240px;
+  background: radial-gradient(circle, rgba(201, 169, 97, 0.18) 0%, transparent 70%);
+  border-radius: 50%;
+}
+.fh-mock-vip-head {
+  padding: 1.2rem 1.2rem 1rem;
+  border-bottom: 1px solid rgba(201, 169, 97, 0.2);
   position: relative;
   z-index: 1;
 }
-.fh-denise-content .fh-label { text-align: left; color: var(--gold); }
-.fh-denise-title {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2rem, 4vw, 3rem);
-  font-weight: 600;
-  line-height: 1.2;
-  margin: 0 0 1.5rem;
-  letter-spacing: -0.02em;
-}
-.fh-denise-title em { font-style: italic; color: var(--gold); }
-.fh-denise-desc {
-  font-size: 1.05rem;
-  line-height: 1.8;
-  opacity: 0.85;
-  margin: 0 0 2rem;
-}
-.fh-denise-features {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin: 0 0 2.5rem;
-}
-.fh-denise-feature {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-.fh-denise-check {
-  width: 24px;
-  height: 24px;
-  background: var(--gold);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--anthracite);
-  flex-shrink: 0;
-}
-.fh-denise-visual {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 24px;
-  padding: 2.5rem;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  position: relative;
-}
-.fh-denise-visual::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 3px;
-  background: var(--gold);
-  border-radius: 0 0 3px 3px;
-}
-.fh-denise-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 2rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid rgba(201, 169, 97, 0.15);
-}
-.fh-denise-avatar {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.5rem;
-  box-shadow: 0 10px 30px rgba(201, 169, 97, 0.3);
-  flex-shrink: 0;
-}
-.fh-denise-name {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.3rem;
-  font-weight: 600;
-}
-.fh-denise-status {
-  font-size: 0.8rem;
-  opacity: 0.7;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.fh-status-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--sage);
-  border-radius: 50%;
-  animation: fh-pulse 2s infinite;
-  flex-shrink: 0;
-}
-.fh-denise-msglabel {
-  font-size: 0.7rem;
+.fh-mock-vip-tag {
+  font-size: 0.62rem;
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: var(--gold);
-  margin-bottom: 1rem;
   font-weight: 600;
+  margin-bottom: 0.5rem;
 }
-.fh-denise-message {
-  background: rgba(201, 169, 97, 0.08);
-  border-left: 3px solid var(--gold);
-  padding: 1.5rem;
-  border-radius: 0 12px 12px 0;
-  font-style: italic;
-  line-height: 1.7;
-  margin: 0 0 1.5rem;
+.fh-mock-vip-h {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 1.05rem;
+  font-weight: 600;
+  color: #fff;
+  font-style: italic;
 }
-.fh-denise-meta {
+.fh-mock-vip-body { padding: 1rem 1.2rem 1.2rem; position: relative; z-index: 1; }
+.fh-mock-vip-client {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(201, 169, 97, 0.18);
+  border-radius: 10px;
+  padding: 0.75rem;
   display: flex;
-  gap: 1.5rem;
-  font-size: 0.8rem;
-  opacity: 0.6;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
 }
-.fh-denise-meta span { display: flex; align-items: center; gap: 0.4rem; }
+.fh-mock-vip-avatar {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+.fh-mock-vip-client-name { font-size: 0.78rem; color: #fff; font-weight: 600; }
+.fh-mock-vip-client-meta { font-size: 0.65rem; color: rgba(255, 255, 255, 0.55); }
+.fh-mock-vip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.fh-mock-vip-item {
+  background: rgba(201, 169, 97, 0.05);
+  border-left: 2px solid var(--gold);
+  padding: 0.55rem 0.75rem;
+  border-radius: 0 8px 8px 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fh-mock-vip-item small { color: var(--gold-light); font-weight: 600; font-size: 0.62rem; }
 
 /* ============================================ */
-/* PREUVE / STATS                               */
+/* MOCKUPS — Commerce dashboard                 */
 /* ============================================ */
-.fh-proof { padding: 7rem 2rem; background: var(--cream); scroll-margin-top: 5rem; }
-.fh-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 2rem;
-  margin-bottom: 5rem;
+.fh-mock-commerce {
+  width: 100%;
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
 }
-.fh-stat-card {
-  background: white;
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 24px;
-  padding: 3rem 2rem;
+.fh-mock-commerce-head {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fh-mock-commerce-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.fh-mock-commerce-pill {
+  font-size: 0.6rem;
+  background: var(--blue-soft);
+  color: var(--blue);
+  padding: 0.2rem 0.55rem;
+  border-radius: 20px;
+  font-weight: 700;
+}
+.fh-mock-commerce-body { padding: 1rem; }
+.fh-mock-commerce-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.fh-mock-commerce-kpi {
+  background: var(--paper-alt);
+  border-radius: 8px;
+  padding: 0.55rem;
   text-align: center;
-  transition: all 0.4s ease;
+}
+.fh-mock-commerce-kpi-v {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+}
+.fh-mock-commerce-kpi-l {
+  font-size: 0.58rem;
+  color: var(--ink-soft);
+  margin-top: 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+.fh-mock-commerce-chart {
+  background: var(--paper-alt);
+  border-radius: 8px;
+  padding: 0.75rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  height: 90px;
+}
+.fh-mock-commerce-bar {
+  flex: 1;
+  background: linear-gradient(180deg, var(--gold) 0%, var(--gold-light) 100%);
+  border-radius: 4px 4px 0 0;
+  min-height: 8px;
+}
+.fh-mock-commerce-bar.fh-blue {
+  background: linear-gradient(180deg, var(--blue) 0%, #4A6FD8 100%);
+}
+.fh-mock-commerce-alerts {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.fh-mock-commerce-alert {
+  background: #FCE4DD;
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.68rem;
+  color: #8B2828;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.fh-mock-commerce-alert svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+/* ============================================ */
+/* MOCKUPS — Airline incident tracking          */
+/* ============================================ */
+.fh-mock-airline {
+  width: 100%;
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+.fh-mock-airline-head {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fh-mock-airline-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.fh-mock-airline-count {
+  font-size: 0.62rem;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.fh-mock-airline-list {
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.fh-mock-airline-card {
+  background: var(--paper-alt);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--gold);
+}
+.fh-mock-airline-card.fh-crit { border-left-color: #B23A3A; }
+.fh-mock-airline-card.fh-ok { border-left-color: var(--sage); }
+.fh-mock-airline-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+}
+.fh-mock-airline-ref {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.fh-mock-airline-status {
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.15rem 0.45rem;
+  border-radius: 20px;
+}
+.fh-mock-airline-status.fh-open { background: #FCE4DD; color: #B23A3A; }
+.fh-mock-airline-status.fh-esc { background: #FFF3D6; color: var(--gold-deep); }
+.fh-mock-airline-status.fh-res { background: #D9F2E2; color: var(--sage); }
+.fh-mock-airline-meta {
+  font-size: 0.65rem;
+  color: var(--ink-soft);
+  display: flex;
+  gap: 0.75rem;
+}
+.fh-mock-airline-meta span { display: inline-flex; align-items: center; gap: 0.25rem; }
+
+/* ============================================ */
+/* STATS (dark)                                 */
+/* ============================================ */
+.fh-stats {
+  background: var(--ink);
+  color: #fff;
+  padding: 5rem 1.5rem;
   position: relative;
   overflow: hidden;
-  height: 100%;
 }
-.fh-stat-card::before {
+.fh-stats::before {
   content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, var(--gold) 0%, var(--gold-deep) 100%);
-  transform: scaleX(0);
-  transition: transform 0.4s ease;
+  top: -30%; right: -10%;
+  width: 500px; height: 500px;
+  background: radial-gradient(circle, rgba(201, 169, 97, 0.1) 0%, transparent 70%);
+  border-radius: 50%;
 }
-.fh-stat-card:hover {
-  transform: translateY(-8px);
-  box-shadow: 0 30px 60px rgba(201, 169, 97, 0.15);
-  border-color: var(--gold);
+.fh-stats-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
 }
-.fh-stat-card:hover::before { transform: scaleX(1); }
-.fh-stat-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(201, 169, 97, 0.15) 0%, rgba(201, 169, 97, 0.05) 100%);
+.fh-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2rem;
+}
+.fh-stat {
+  text-align: center;
+  padding: 1.5rem 1rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.fh-stat:last-child { border-right: none; }
+.fh-stat-value {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: clamp(2.6rem, 5vw, 3.8rem);
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1;
+  margin-bottom: 0.75rem;
+  letter-spacing: -0.02em;
+}
+.fh-stat-value .fh-stat-suffix { color: var(--gold-light); }
+.fh-stat-label {
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* ============================================ */
+/* HOW IT WORKS                                 */
+/* ============================================ */
+.fh-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  position: relative;
+  margin-top: 3.5rem;
+}
+.fh-steps::before {
+  content: '';
+  position: absolute;
+  top: 44px;
+  left: 16.66%;
+  right: 16.66%;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--gold) 0, var(--gold) 6px, transparent 6px, transparent 12px);
+  opacity: 0.4;
+  z-index: 0;
+}
+.fh-step {
+  text-align: center;
+  position: relative;
+  z-index: 1;
+  padding: 0 0.5rem;
+}
+.fh-step-num {
+  width: 88px; height: 88px;
+  margin: 0 auto 1.5rem;
+  background: #fff;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--gold-deep);
-  margin: 0 auto 1.5rem;
+  position: relative;
+  box-shadow: 0 12px 30px rgba(201, 169, 97, 0.15);
 }
-.fh-stat-value {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 4rem;
+.fh-step-num-badge {
+  position: absolute;
+  top: -8px; right: -8px;
+  width: 28px; height: 28px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
   font-weight: 700;
-  color: var(--anthracite);
-  line-height: 1;
-  margin-bottom: 1rem;
+  font-family: 'Playfair Display', Georgia, serif;
 }
-.fh-stat-value em { font-style: italic; color: var(--gold); }
-.fh-stat-label {
-  font-size: 1rem;
-  color: var(--anthracite);
-  opacity: 0.7;
+.fh-step-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 0.6rem;
+}
+.fh-step-desc {
+  font-size: 0.92rem;
+  color: var(--ink-soft);
   line-height: 1.6;
+  max-width: 280px;
+  margin: 0 auto;
 }
 
-/* Témoignages */
+/* ============================================ */
+/* TESTIMONIALS                                 */
+/* ============================================ */
 .fh-testimonials {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 2rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  margin-top: 3.5rem;
 }
 .fh-testimonial {
-  background: white;
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 24px;
-  padding: 2.5rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 2rem;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  transition: all 0.3s ease;
-  margin: 0;
 }
 .fh-testimonial:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 20px 40px rgba(201, 169, 97, 0.1);
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
   border-color: var(--gold);
 }
 .fh-t-stars {
   color: var(--gold);
-  margin-bottom: 1.2rem;
   display: flex;
   gap: 0.15rem;
-  letter-spacing: 0.2em;
+  margin-bottom: 1.2rem;
 }
 .fh-t-text {
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--anthracite);
-  margin: 0 0 1.8rem;
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--ink);
+  margin: 0 0 1.5rem;
+  flex: 1;
   font-style: italic;
 }
 .fh-t-author {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid rgba(201, 169, 97, 0.15);
+  gap: 0.85rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
 }
 .fh-t-avatar {
-  width: 48px;
-  height: 48px;
+  width: 44px; height: 44px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
+  color: #fff;
   font-weight: 600;
-  font-size: 1rem;
+  font-size: 0.9rem;
+  font-family: 'Playfair Display', Georgia, serif;
   flex-shrink: 0;
 }
-.fh-t-name { font-weight: 600; font-size: 0.95rem; color: var(--anthracite); }
-.fh-t-role { font-size: 0.8rem; color: var(--anthracite); opacity: 0.6; }
-
-/* ============================================ */
-/* CTA FINAL                                    */
-/* ============================================ */
-.fh-cta {
-  padding: 8rem 2rem;
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #334155 100%);
-  color: var(--cream);
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-  scroll-margin-top: 5rem;
-}
-.fh-cta::before {
-  content: '';
-  position: absolute;
-  bottom: -30%;
-  left: -10%;
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.15) 0%, transparent 70%);
-  border-radius: 50%;
-}
-.fh-cta::after {
-  content: '';
-  position: absolute;
-  top: -30%;
-  right: -10%;
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(201, 169, 97, 0.1) 0%, transparent 70%);
-  border-radius: 50%;
-}
-.fh-cta-inner {
-  max-width: 700px;
-  margin: 0 auto;
-  position: relative;
-  z-index: 1;
-}
-.fh-cta-logo {
+.fh-t-name { font-size: 0.92rem; font-weight: 600; color: var(--ink); }
+.fh-t-role { font-size: 0.78rem; color: var(--ink-soft); margin-top: 1px; }
+.fh-t-sector {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  background: white;
-  color: var(--anthracite);
-  padding: 0.7rem 1.5rem;
-  border-radius: 50px;
-  font-family: 'Playfair Display', Georgia, serif;
-  font-weight: 700;
-  font-size: 1.1rem;
-  margin-bottom: 2.5rem;
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--gold-deep);
+  background: rgba(201, 169, 97, 0.1);
+  padding: 0.2rem 0.55rem;
+  border-radius: 20px;
+  width: fit-content;
 }
-.fh-cta-logo-icon {
-  width: 28px;
-  height: 28px;
+
+/* ============================================ */
+/* PRICING                                      */
+/* ============================================ */
+.fh-pricing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.75rem;
+  margin-top: 3.5rem;
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.fh-price-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 2.25rem;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.fh-price-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06);
+}
+.fh-price-card.fh-featured {
+  border: 2px solid var(--gold);
+  box-shadow: 0 16px 40px rgba(201, 169, 97, 0.15);
+}
+.fh-price-badge {
+  position: absolute;
+  top: -12px; left: 50%;
+  transform: translateX(-50%);
   background: var(--gold);
-  border-radius: 8px;
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.3rem 1rem;
+  border-radius: 20px;
+}
+.fh-price-name {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 0.4rem;
+}
+.fh-price-desc {
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+  margin: 0 0 1.5rem;
+}
+.fh-price-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin-bottom: 1.75rem;
+}
+.fh-price-value {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+}
+.fh-price-period { font-size: 0.9rem; color: var(--ink-soft); font-weight: 500; }
+.fh-price-features {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  flex: 1;
+}
+.fh-price-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.fh-price-check {
+  width: 20px; height: 20px;
+  background: rgba(201, 169, 97, 0.15);
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-size: 0.9rem;
+  color: var(--gold-deep);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.fh-price-cta {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ============================================ */
+/* FINAL CTA                                    */
+/* ============================================ */
+.fh-cta {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(201, 169, 97, 0.1) 0%, transparent 50%),
+    radial-gradient(circle at 80% 70%, rgba(0, 38, 163, 0.06) 0%, transparent 50%),
+    linear-gradient(180deg, #FFFFFF 0%, #FAFAFA 100%);
+  padding: 6.5rem 1.5rem;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+.fh-cta-inner {
+  max-width: 720px;
+  margin: 0 auto;
 }
 .fh-cta-title {
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 600;
-  margin: 0 0 1.5rem;
-  line-height: 1.2;
+  color: var(--ink);
+  margin: 0 0 1.2rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 .fh-cta-title em { font-style: italic; color: var(--gold); }
 .fh-cta-sub {
-  font-size: 1.1rem;
-  opacity: 0.85;
-  margin: 0 0 3rem;
-  line-height: 1.7;
+  font-size: 1.08rem;
+  color: var(--ink-soft);
+  margin: 0 0 2.25rem;
+  line-height: 1.65;
 }
-.fh-cta-trust {
+.fh-cta-row {
   display: flex;
-  gap: 2rem;
+  gap: 1rem;
   justify-content: center;
+  align-items: center;
   flex-wrap: wrap;
-  margin-top: 2.5rem;
-  font-size: 0.9rem;
-  opacity: 0.75;
 }
-.fh-cta-trust span { display: flex; align-items: center; gap: 0.5rem; }
-.fh-cta-trust svg { color: var(--gold-light); flex-shrink: 0; }
+.fh-cta-link {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.95rem;
+  background: none; border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--gold);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.25s ease;
+}
+.fh-cta-link:hover { color: var(--gold-deep); }
 
 /* ============================================ */
 /* FOOTER                                       */
 /* ============================================ */
 .fh-footer {
-  background: var(--anthracite);
-  color: var(--cream);
-  padding: 5rem 2rem 2rem;
-  margin-top: auto;
+  background: var(--ink);
+  color: rgba(255, 255, 255, 0.85);
+  padding: 4.5rem 1.5rem 2rem;
 }
-.fh-footer-inner { max-width: 1400px; margin: 0 auto; }
+.fh-footer-inner { max-width: 1280px; margin: 0 auto; }
 .fh-footer-grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
-  gap: 3rem;
-  margin-bottom: 4rem;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr 1fr;
+  gap: 2.5rem;
+  margin-bottom: 3rem;
 }
-.fh-footer-brand .fh-nav-logo { color: var(--cream); margin-bottom: 1.2rem; }
-.fh-footer-desc {
-  font-size: 0.95rem;
-  opacity: 0.75;
-  line-height: 1.7;
-  margin: 0 0 1.8rem;
-}
-.fh-footer-badge {
+.fh-footer-brand-block { max-width: 280px; }
+.fh-footer-logo {
+  background: none; border: none;
+  padding: 0;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  background: rgba(201, 169, 97, 0.1);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  padding: 0.6rem 1.2rem;
-  border-radius: 50px;
-  font-size: 0.85rem;
-  color: var(--gold);
-  font-weight: 500;
+  margin-bottom: 1rem;
+  min-height: 44px;
 }
-.fh-footer-title {
-  font-size: 0.75rem;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-  color: var(--gold);
-  margin-bottom: 1.8rem;
+.fh-footer-logo img { height: 28px; width: auto; display: block; }
+.fh-footer-desc {
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0 0 1.25rem;
+}
+.fh-footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--gold-light);
   font-weight: 600;
 }
-.fh-footer-links { list-style: none; padding: 0; margin: 0; }
-.fh-footer-links li { margin-bottom: 1rem; }
+.fh-footer-status::before {
+  content: '';
+  width: 7px; height: 7px;
+  background: var(--gold);
+  border-radius: 50%;
+  animation: fh-pulse 2.4s ease-in-out infinite;
+}
+.fh-footer-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 1.25rem;
+  font-weight: 600;
+}
+.fh-footer-links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
 .fh-footer-links button {
-  color: var(--cream);
+  color: rgba(255, 255, 255, 0.7);
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
-  font-size: 0.95rem;
-  opacity: 0.75;
-  transition: all 0.3s ease;
+  font-size: 0.9rem;
+  transition: color 0.25s ease, padding-left 0.25s ease;
   text-align: left;
-  min-height: 44px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
 }
 .fh-footer-links button:hover {
-  opacity: 1;
-  color: var(--gold);
-  padding-left: 5px;
-}
-.fh-newsletter {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 20px;
-  padding: 2rem;
-  margin-top: 3rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-}
-.fh-newsletter-text { font-size: 0.9rem; }
-.fh-newsletter-text strong {
-  display: block;
-  margin-bottom: 0.4rem;
-  font-size: 1rem;
-}
-.fh-newsletter-text span { opacity: 0.7; font-size: 0.9rem; }
-.fh-newsletter-form {
-  display: flex;
-  gap: 0.6rem;
-  flex: 1;
-  max-width: 450px;
-}
-.fh-newsletter-input {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(201, 169, 97, 0.2);
-  border-radius: 50px;
-  padding: 0.8rem 1.3rem;
-  color: var(--cream);
-  font-family: inherit;
-  font-size: 0.9rem;
-  outline: none;
-  transition: border-color 0.3s ease;
-  min-width: 0;
-}
-.fh-newsletter-input:focus { border-color: var(--gold); }
-.fh-newsletter-input::placeholder { color: rgba(245, 245, 240, 0.4); }
-.fh-newsletter-btn {
-  background: var(--gold);
-  color: var(--anthracite);
-  border: none;
-  padding: 0.8rem 1.8rem;
-  border-radius: 50px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-  min-height: 44px;
-  white-space: nowrap;
-}
-.fh-newsletter-btn:hover {
-  background: var(--gold-light);
-  transform: translateY(-2px);
+  color: #fff;
+  padding-left: 4px;
 }
 .fh-footer-bottom {
-  border-top: 1px solid rgba(201, 169, 97, 0.15);
-  padding-top: 2.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 1.75rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-  font-size: 0.9rem;
-  opacity: 0.65;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.5);
 }
-.fh-footer-denise {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--gold);
-  opacity: 1;
-  font-weight: 500;
+.fh-footer-bottom a {
+  color: rgba(255, 255, 255, 0.6);
+  text-decoration: none;
+  margin-left: 1.25rem;
 }
-.fh-footer-denise::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  background: var(--gold);
-  border-radius: 50%;
-  animation: fh-pulse 2s infinite;
-}
-
-/* Toast */
-.fh-toast {
-  position: fixed;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--anthracite);
-  color: var(--cream);
-  padding: 1rem 2rem;
-  border-radius: 50px;
-  font-size: 0.9rem;
-  font-weight: 500;
-  box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-  z-index: 1000;
-  border: 1px solid rgba(201, 169, 97, 0.3);
-  animation: fh-fadeInUp 0.4s ease;
-  max-width: calc(100vw - 2rem);
-}
-
-/* Impression / capture pleine page — tout visible */
-@media print {
-  .fh-reveal { opacity: 1 !important; transform: none !important; }
-  .fh-nav { position: static; }
-}
-
-/* Accessibilité : mouvement réduit → animations du hero désactivées
-   (le message Nathalie s'affiche directement, curseur masqué). */
-@media (prefers-reduced-motion: reduce) {
-  .fh-nathalie-header-content h3,
-  .fh-nathalie-wifi,
-  .fh-nathalie-service {
-    animation: none;
-  }
-  .fh-typing-caret { display: none; }
-}
+.fh-footer-bottom a:hover { color: var(--gold-light); }
 
 /* ============================================ */
 /* RESPONSIVE                                   */
 /* ============================================ */
-@media (max-width: 1200px) {
-  .fh-float-1 { right: 0; }
-  /* Colonne visuelle plus étroite : la bulle 2 risquerait de mordre le
-     texte de salutation — on la masque, la bulle 1 suffit. */
-  .fh-float-2 { display: none; }
-}
 @media (max-width: 1024px) {
-  .fh-hero-grid { grid-template-columns: 1fr; gap: 3rem; }
-  .fh-denise-grid { grid-template-columns: 1fr; gap: 3rem; }
+  .fh-hero-inner { grid-template-columns: 1fr; gap: 3rem; }
+  .fh-sector-row { grid-template-columns: 1fr; gap: 2.5rem; margin-bottom: 4rem; }
+  .fh-sector-row.fh-reverse .fh-sector-media,
+  .fh-sector-row.fh-reverse .fh-sector-text { order: unset; }
+  .fh-stats-grid { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+  .fh-stat { border-right: none; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 2rem; }
+  .fh-stat:nth-child(3), .fh-stat:nth-child(4) { border-bottom: none; padding-bottom: 1.5rem; }
+  .fh-steps { grid-template-columns: 1fr; gap: 2.5rem; }
+  .fh-steps::before { display: none; }
+  .fh-testimonials { grid-template-columns: 1fr; }
+  .fh-pricing { grid-template-columns: 1fr; }
   .fh-footer-grid { grid-template-columns: 1fr 1fr; }
+  .fh-footer-brand-block { grid-column: 1 / -1; max-width: none; }
 }
 @media (max-width: 768px) {
   .fh-nav-links { display: none; }
   .fh-nav-login { display: none; }
-  .fh-hero { padding: 8rem 1.5rem 4rem; }
-  .fh-float { display: none; }
-  .fh-footer-grid { grid-template-columns: 1fr; }
-  .fh-newsletter { flex-direction: column; align-items: stretch; }
-  .fh-newsletter-form { max-width: 100%; }
+  .fh-hero { padding: 7rem 1.25rem 4rem; }
+  .fh-section { padding: 4.5rem 1.25rem; }
+  .fh-sector-media { min-height: 320px; padding: 1.25rem; }
+  .fh-hero-badge-float.fh-top { left: 8px; }
+  .fh-hero-badge-float.fh-bot { right: 8px; }
+  .fh-trust-logos { gap: 1.5rem; }
+  .fh-trust-logo { font-size: 0.82rem; }
+  .fh-footer-grid { grid-template-columns: 1fr; gap: 2rem; }
+  .fh-cta-row { flex-direction: column; }
 }
-@media (max-width: 640px) {
-  .fh-sectors, .fh-denise, .fh-proof, .fh-cta { padding-left: 1.25rem; padding-right: 1.25rem; }
-  .fh-sectors, .fh-denise, .fh-proof { padding-top: 4rem; padding-bottom: 4rem; }
-  .fh-cta { padding-top: 5rem; padding-bottom: 5rem; }
+@media (max-width: 540px) {
   .fh-hero-ctas { flex-direction: column; align-items: stretch; }
-  .fh-btn-primary, .fh-btn-secondary { justify-content: center; }
-  .fh-denise-visual { padding: 1.5rem; }
-  .fh-testimonial { padding: 1.5rem; }
-  .fh-sector-card { padding: 1.7rem; }
+  .fh-hero-ctas button { justify-content: center; }
+  .fh-phone { width: 270px; height: 540px; }
+  .fh-hero-badge-float { display: none; }
+  .fh-price-card { padding: 1.75rem; }
+}
+
+@media print {
+  .fh-nav { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fh-hero-visual,
+  .fh-hero-badge-float,
+  .fh-scanline,
+  .fh-scroll-cue svg,
+  .fh-hero-eyebrow-dot,
+  .fh-mock-airport-live::before,
+  .fh-footer-status::before {
+    animation: none !important;
+  }
 }
 `
 
@@ -1354,88 +1686,201 @@ const FH_CSS = `
 // Données locales
 // ------------------------------------------------------------
 
-/**
- * Les 6 secteurs. Le Salon VIP est "featured" (carte sombre + badge
- * Premium) conformément à la maquette. Les secteurs sans page dédiée
- * (Salon VIP, Compagnies Aériennes) renvoient vers la demande de démo.
- */
-const SECTORS: {
-  key: NavTarget
-  icon: string
+/** Faux logos du bandeau de confiance (noms sectoriels stylisés). */
+const TRUST_LOGOS: { label: string; variant?: "serif" | "mono" | "wide" }[] = [
+  { label: "MAIRIE DE DAKAR", variant: "serif" },
+  { label: "AEROPORT", variant: "wide" },
+  { label: "Salons VIP", variant: "serif" },
+  { label: "RESTAURANTS", variant: "mono" },
+  { label: "COMPAGNIES", variant: "wide" },
+]
+
+/** Secteurs présentés en alternance (image / texte). */
+type SectorShowcase = {
+  key: string
+  Icon: typeof Building2
+  eyebrow: string
   title: string
   desc: string
-  featured?: boolean
-}[] = [
+  features: string[]
+  Mockup: () => ReactElement
+  reverse?: boolean
+}
+
+const SECTOR_SHOWCASES: SectorShowcase[] = [
   {
-    key: "contact",
-    icon: "🥂",
-    title: "Salon VIP",
-    desc: "Expérience luxe, Nathalie guide personnel, douches smart, conciergerie digitale, discrétion absolue.",
-    featured: true,
+    key: "ville",
+    Icon: Building2,
+    eyebrow: "Ville Connectée",
+    title: "La citoyenneté au bout d'un scan",
+    desc: "QR codes installés dans les quartiers, marchés et mairies. Les citoyens signalent incidents, demandes et idées en quelques secondes — Aminata, l'assistante vocale, les guide pas à pas.",
+    features: [
+      "53 communes de Dakar équipées",
+      "8 modules citoyens (incidents, infos, services, sondages)",
+      "Aminata, l'assistante vocale 24/7",
+    ],
+    Mockup: VilleMockup,
+    reverse: false,
   },
   {
-    key: "aeroport",
-    icon: "✈️",
-    title: "Aéroports",
-    desc: "Sécurité, flux, réactivité ops. Wallboard signalétique, Nathalie tour de contrôle, radar prédiction.",
+    key: "airport",
+    Icon: Plane,
+    eyebrow: "Airport",
+    title: "La supervision ops en temps réel",
+    desc: "Un wallboard TV en salle d'opération, une PWA pour le staff au sol, et Aminata qui annonce vocalement chaque incident prioritaire. Vos équipes gardent les yeux sur le terrain.",
+    features: [
+      "Wallboard TV — KPIs ops en direct",
+      "PWA staff — signalements mobiles mains libres",
+      "Aminata — annonces vocales adaptatives",
+    ],
+    Mockup: AirportMockup,
+    reverse: true,
   },
   {
-    key: "contact",
-    icon: "🛫",
-    title: "Compagnies Aériennes",
-    desc: "Escale, check-in, litiges bagages, portes attitrées. Soutien terrain pour vos équipes au sol.",
+    key: "vip",
+    Icon: Wine,
+    eyebrow: "VIP Lounge",
+    title: "Le service silencieux, élégant",
+    desc: "Reconnaissance client à l'entrée, préférences mémorisées, alertes discrètes au staff. Le luxe sans interruption, l'attention sans friction.",
+    features: [
+      "Reconnaissance client à l'entrée",
+      "Préférences mémorisées, service personnalisé",
+      "Alertes discrètes au staff — mode silencieux",
+    ],
+    Mockup: VIPMockup,
+    reverse: false,
   },
   {
-    key: "hotel",
-    icon: "🏨",
-    title: "Hôtellerie",
-    desc: "Expérience guest, housekeeping, conciergerie digitale, upselling chambres et services.",
+    key: "commerce",
+    Icon: Store,
+    eyebrow: "Commerce",
+    title: "Le feedback qui devient action",
+    desc: "Restaurants, hôtels, boutiques : chaque retour client est analysé par le Coach IA, priorisé, et poussé en alerte WhatsApp à l'équipe. Les avis négatifs se traitent avant de paraître.",
+    features: [
+      "Coach IA — analyse et priorise chaque retour",
+      "Alertes WhatsApp instantanées au manager",
+      "Tableau de bord tendances & pics d'affluence",
+    ],
+    Mockup: CommerceMockup,
+    reverse: true,
   },
   {
-    key: "restaurant",
-    icon: "🍽️",
-    title: "Restauration",
-    desc: "Service fluide, avis maîtrisés, réactivité en salle, gestion des pics d'affluence.",
-  },
-  {
-    key: "erp",
-    icon: "🏛️",
-    title: "Établissements Publics",
-    desc: "Accueil usagers, maintenance, signalétique terrain, gares, mairies, hôpitaux.",
+    key: "airline",
+    Icon: Plane,
+    eyebrow: "Airline",
+    title: "Le litige bagages maîtrisé",
+    desc: "Du scan du ticket bagage à la résolution : chaque litige est tracé, escaladé automatiquement selon sa criticité, et suivi jusqu'à clôture. Le client est informé à chaque étape.",
+    features: [
+      "Traçabilité complète du litige bagages",
+      "Escalade automatique selon criticité",
+      "Notifications client à chaque étape",
+    ],
+    Mockup: AirlineMockup,
+    reverse: false,
   },
 ]
 
-const TESTIMONIALS = [
+/** Compteurs de la section stats. */
+const STATS: { to: number; suffix?: string; label: string }[] = [
+  { to: 5, label: "Secteurs" },
+  { to: 53, label: "Communes de Dakar" },
+  { to: 8, label: "Modules citoyens" },
+  { to: 24, suffix: "/7", label: "Supervision" },
+]
+
+/** Étapes "Comment ça marche". */
+const STEPS: { num: number; Icon: typeof QrCode; title: string; desc: string }[] = [
   {
-    initials: "ML",
-    name: "Marie Laurent",
-    role: "Directrice · Salon VIP AIBD",
-    text: "En 3 mois, notre temps de résolution d'incidents est passé de 18 à 7 minutes. Nathalie a transformé l'expérience de nos clients VIP.",
+    num: 1,
+    Icon: QrCode,
+    title: "Générez vos QR codes",
+    desc: "Créez des QR codes par secteur, par zone ou par établissement en quelques clics. Personnalisez l'interface d'accueil.",
   },
   {
-    initials: "JD",
-    name: "Jean Diallo",
-    role: "Manager · Hôtel Le Teranga",
-    text: "Nous capturons enfin les problèmes avant qu'ils ne deviennent des avis négatifs. Nathalie est devenue indispensable pour nos équipes terrain.",
+    num: 2,
+    Icon: Smartphone,
+    title: "Vos usagers scannent",
+    desc: "Citoyens, voyageurs ou clients accèdent instantanément à l'interface dédiée. Aucune app à installer — c'est immédiat.",
   },
+  {
+    num: 3,
+    Icon: BarChart3,
+    title: "Vous supervisez en temps réel",
+    desc: "Tableau de bord live, alertes WhatsApp, wallboard TV. Tout est centralisé et actionnable par vos équipes.",
+  },
+]
+
+/** Témoignages. */
+const TESTIMONIALS: {
+  initials: string
+  name: string
+  role: string
+  sector: string
+  text: string
+}[] = [
   {
     initials: "AS",
     name: "Aminata Sow",
-    role: "Directrice · Restaurant Le Bristol",
-    text: "L'intégration a pris 5 minutes. En une semaine, nous avions déjà 200 retours clients actionnables et un ROI immédiat.",
+    role: "Maire adjointe · Mairie de Dakar",
+    sector: "Ville Connectée",
+    text: "Avec FeedVoice, nos citoyens signalent les incidents en scannant un QR code. Nous avons équipé 53 communes en quelques semaines et le taux de résolution a doublé.",
+  },
+  {
+    initials: "MD",
+    name: "Mamadou Diop",
+    role: "Manager Ops · Aéroport AIBD",
+    sector: "Airport",
+    text: "Le wallboard TV a transformé notre salle d'opération. Aminata annonce les incidents prioritaires — nos équipes ne ratent plus rien, même en plein pic.",
+  },
+  {
+    initials: "FN",
+    name: "Fatou Ndiaye",
+    role: "Directrice · Salon VIP Terra",
+    sector: "VIP Lounge",
+    text: "Le service silencieux change tout. Nos hôtes sont alertés discrètement, les clients ne sont jamais interrompus. C'est l'élégance retrouvée.",
   },
 ]
 
-/** Services affichés dans la preview Nathalie (maquette). */
-const NATHALIE_SERVICES = [
-  { icon: "🍸", label: "Gastronomie" },
-  { icon: "🚿", label: "Douches" },
-  { icon: "🛎️", label: "Conciergerie" },
-  { icon: "✨", label: "Signaler" },
+/** Offres de pricing. */
+const PRICING: {
+  name: string
+  desc: string
+  price: string
+  period?: string
+  features: string[]
+  featured?: boolean
+}[] = [
+  {
+    name: "Standard",
+    desc: "Pour démarrer et tester la valeur.",
+    price: "Gratuit",
+    features: [
+      "QR codes illimités",
+      "Collecte de feedback basique",
+      "Tableau de bord en ligne",
+      "1 établissement",
+      "Support communauté",
+    ],
+  },
+  {
+    name: "Premium",
+    desc: "Pour les structures qui veulent piloter.",
+    price: "10 000 FCFA",
+    period: "/mois",
+    featured: true,
+    features: [
+      "Tout Standard, inclus",
+      "Coach IA — analyse & priorisation",
+      "Alertes WhatsApp instantanées",
+      "Wallboard TV — supervision ops",
+      "Multi-sites illimités",
+      "Aminata — assistante vocale 24/7",
+    ],
+  },
 ]
 
 // ------------------------------------------------------------
-// Animations 9.5 → 10/10 — typing Nathalie + compteurs au scroll
+// Helpers — usePrefersReducedMotion & CountUp (conservés)
 // ------------------------------------------------------------
 
 /**
@@ -1456,66 +1901,9 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * Tape le message de Nathalie lettre par lettre dans la preview du hero.
- * - Démarre après le fade-in du header (1,1 s), 55 ms par caractère.
- * - Curseur doré clignotant pendant la frappe, estompé ~1,9 s après la fin.
- * - Accessible : texte complet en sr-only, frappe visuelle aria-hidden.
- * - prefers-reduced-motion : message affiché directement, sans curseur.
- */
-function TypingNathalie({ text }: { text: string }) {
-  const CHAR_MS = 55
-  const START_DELAY = 1100
-  const reduced = usePrefersReducedMotion()
-  const [count, setCount] = useState(0)
-  const [caretVisible, setCaretVisible] = useState(true)
-
-  // Frappe lettre par lettre après le fade-in du header. Les setState
-  // vivent dans les callbacks de timers (jamais directement dans l'effet).
-  useEffect(() => {
-    if (reduced) return
-    let interval: ReturnType<typeof setInterval> | null = null
-    const start = setTimeout(() => {
-      let i = 0
-      interval = setInterval(() => {
-        i += 1
-        setCount(i)
-        if (i >= text.length) {
-          if (interval) clearInterval(interval)
-          interval = null
-        }
-      }, CHAR_MS)
-    }, START_DELAY)
-    return () => {
-      clearTimeout(start)
-      if (interval) clearInterval(interval)
-    }
-  }, [text, reduced])
-
-  const done = count >= text.length
-
-  // Le curseur reste ~1,9 s après la fin de la frappe puis disparaît.
-  useEffect(() => {
-    if (reduced || !done) return
-    const t = setTimeout(() => setCaretVisible(false), 1900)
-    return () => clearTimeout(t)
-  }, [done, reduced])
-
-  return (
-    <p className="fh-nathalie-typing">
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">{reduced ? text : text.slice(0, count)}</span>
-      {!reduced && caretVisible && (
-        <span className="fh-typing-caret" aria-hidden="true" />
-      )}
-    </p>
-  )
-}
-
-/**
  * Compteur animé déclenché au scroll (IntersectionObserver, easeOutCubic).
- * Rendu final identique au HTML statique d'origine (15, 2, 4) ;
- * accessible : la valeur cible est lue par les lecteurs d'écran.
- * prefers-reduced-motion ou IO indisponible : valeur finale directe.
+ * Rendu final identique au HTML statique ; accessible : la valeur cible est
+ * lue par les lecteurs d'écran. prefers-reduced-motion : valeur finale directe.
  */
 function CountUp({
   to,
@@ -1536,8 +1924,6 @@ function CountUp({
     if (!el) return
     let raf = 0
     let io: IntersectionObserver | null = null
-    // IO absent (très vieux navigateurs) : valeur finale différée d'une
-    // frame (setState dans un callback — jamais directement dans l'effet).
     if (typeof IntersectionObserver === "undefined") {
       raf = requestAnimationFrame(() => setVal(to))
       return () => cancelAnimationFrame(raf)
@@ -1573,77 +1959,398 @@ function CountUp({
   )
 }
 
+/**
+ * Wrapper framer-motion pour reveal au scroll (fade + translate).
+ * Repli prefers-reduced-motion : rendu statique sans transformation.
+ */
+function Reveal({
+  children,
+  delay = 0,
+  y = 24,
+  className,
+}: {
+  children: ReactNode
+  delay?: number
+  y?: number
+  className?: string
+}) {
+  const reduced = usePrefersReducedMotion()
+  if (reduced) return <div className={className}>{children}</div>
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.6, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
 // ------------------------------------------------------------
-// Composant
+// Mockups CSS — 100 % divs / gradients / bordures
+// ------------------------------------------------------------
+
+/** Mini QR code CSS (grille déterministe + 3 finder patterns). */
+function QrCodeMini({ size = 21 }: { size?: number }) {
+  const N = size
+  const isFinder = (x: number, y: number) => {
+    const inTL = x < 7 && y < 7
+    const inTR = x >= N - 7 && y < 7
+    const inBL = x < 7 && y >= N - 7
+    return inTL || inTR || inBL
+  }
+  const finderOn = (x: number, y: number) => {
+    let lx = x < 7 ? x : x >= N - 7 ? x - (N - 7) : x
+    let ly = y < 7 ? y : y >= N - 7 ? y - (N - 7) : y
+    // guardes inutiles mais apaisent le typage
+    lx = Math.min(lx, 6)
+    ly = Math.min(ly, 6)
+    const onRing = lx === 0 || lx === 6 || ly === 0 || ly === 6
+    const inCenter = lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4
+    return onRing || inCenter
+  }
+  const dataOn = (x: number, y: number) => {
+    const h = ((x * 73856093) ^ (y * 19349663)) >>> 0
+    return h % 100 < 48
+  }
+  const cells: ReactElement[] = []
+  for (let yy = 0; yy < N; yy++) {
+    for (let xx = 0; xx < N; xx++) {
+      const on = isFinder(xx, yy) ? finderOn(xx, yy) : dataOn(xx, yy)
+      cells.push(
+        <div
+          key={`${xx}-${yy}`}
+          className={on ? "fh-qr-cell fh-qr-on" : "fh-qr-cell"}
+        />
+      )
+    }
+  }
+  return (
+    <div
+      className="fh-qr"
+      style={{ gridTemplateColumns: `repeat(${N}, 1fr)` }}
+      aria-hidden="true"
+    >
+      {cells}
+    </div>
+  )
+}
+
+/** Mockup téléphone hero : scan QR + greeting Aminata + modules. */
+function HeroPhoneMockup() {
+  return (
+    <div className="fh-phone" aria-hidden="true">
+      <div className="fh-phone-notch" />
+      <div className="fh-phone-screen">
+        <div className="fh-phone-status">
+          <span>9:41</span>
+          <span className="fh-phone-status-icons">
+            <Wifi size={12} />
+            <BellRing size={12} />
+          </span>
+        </div>
+        <div className="fh-phone-scan">
+          <div className="fh-phone-scan-label">Scannez pour signaler</div>
+          <div className="fh-qr-frame">
+            <span className="fh-qr-corner fh-tl" />
+            <span className="fh-qr-corner fh-tr" />
+            <span className="fh-qr-corner fh-bl" />
+            <span className="fh-qr-corner fh-br" />
+            <QrCodeMini />
+            <div className="fh-qr-scanline" />
+          </div>
+        </div>
+        <div className="fh-phone-greeting">
+          <div className="fh-phone-greeting-avatar">A</div>
+          <div className="fh-phone-greeting-text">
+            <div className="fh-phone-greeting-hello">Bonjour,</div>
+            <div className="fh-phone-greeting-name">Aminata</div>
+          </div>
+        </div>
+        <div className="fh-phone-modules">
+          <div className="fh-phone-module fh-pm-1">
+            <Building2 size={14} />
+            <span>Incident</span>
+            <small>Voirie · Éclairage</small>
+          </div>
+          <div className="fh-phone-module fh-pm-2">
+            <BellRing size={14} />
+            <span>Infos mairie</span>
+            <small>Alertes & avis</small>
+          </div>
+          <div className="fh-phone-module fh-pm-3">
+            <Wine size={14} />
+            <span>Services</span>
+            <small>État civil · Démarches</small>
+          </div>
+          <div className="fh-phone-module fh-pm-4">
+            <Smartphone size={14} />
+            <span>Sondage</span>
+            <small>Budget participatif</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mockup Ville Connectée : 8 modules citoyens colorés. */
+function VilleMockup() {
+  const tiles = [
+    { label: "Signaler", sub: "Incident voirie", cls: "fh-mvt-1", Icon: BellRing },
+    { label: "Infos mairie", sub: "Alertes", cls: "fh-mvt-2", Icon: Building2 },
+    { label: "État civil", sub: "Démarches", cls: "fh-mvt-3", Icon: ShieldCheck },
+    { label: "Sondages", sub: "Budget", cls: "fh-mvt-4", Icon: BarChart3 },
+    { label: "Marchés", sub: "Horaires", cls: "fh-mvt-5", Icon: Store },
+    { label: "Transport", sub: "Horaires bus", cls: "fh-mvt-6", Icon: Plane },
+    { label: "Culture", sub: "Agenda", cls: "fh-mvt-7", Icon: Sparkles },
+    { label: "Aminata", sub: "Assistante vocale", cls: "fh-mvt-8", Icon: Zap },
+  ]
+  return (
+    <div className="fh-mock-ville" aria-hidden="true">
+      <div className="fh-mock-ville-head">
+        <div className="fh-mock-ville-head-left">
+          <Building2 size={16} color="#C9A961" />
+          <span className="fh-mock-ville-head-name">Mairie de Dakar</span>
+        </div>
+        <span className="fh-mock-ville-head-tag">53 communes</span>
+      </div>
+      <div className="fh-mock-ville-body">
+        <div className="fh-mock-ville-greeting">
+          Bonjour <strong>Aminata</strong> — que souhaitez-vous faire ?
+        </div>
+        <div className="fh-mock-ville-grid">
+          {tiles.map((t) => (
+            <div className={`fh-mock-ville-tile ${t.cls}`} key={t.label}>
+              <t.Icon size={14} />
+              <span>{t.label}</span>
+              <small>{t.sub}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mockup Airport : wallboard TV sombre avec KPIs + flux ops. */
+function AirportMockup() {
+  return (
+    <div className="fh-mock-airport" aria-hidden="true">
+      <div className="fh-mock-airport-head">
+        <span className="fh-mock-airport-title">
+          <Plane size={14} color="#C9A961" />
+          Wallboard Ops · AIBD
+        </span>
+        <span className="fh-mock-airport-live">LIVE</span>
+      </div>
+      <div className="fh-mock-airport-kpis">
+        <div className="fh-mock-airport-kpi">
+          <div className="fh-mock-airport-kpi-label">Vols aujourd&apos;hui</div>
+          <div className="fh-mock-airport-kpi-value">142</div>
+          <div className="fh-mock-airport-kpi-delta fh-up">+8 vs hier</div>
+        </div>
+        <div className="fh-mock-airport-kpi">
+          <div className="fh-mock-airport-kpi-label">Incidents ouverts</div>
+          <div className="fh-mock-airport-kpi-value">3</div>
+          <div className="fh-mock-airport-kpi-delta fh-down">2 critiques</div>
+        </div>
+        <div className="fh-mock-airport-kpi">
+          <div className="fh-mock-airport-kpi-label">Temps résol.</div>
+          <div className="fh-mock-airport-kpi-value">7min</div>
+          <div className="fh-mock-airport-kpi-delta fh-up">-11min</div>
+        </div>
+      </div>
+      <div className="fh-mock-airport-feed">
+        <div className="fh-mock-airport-row">
+          <span>
+            <span className="fh-mock-airport-row-dot" style={{ background: "#4ADE80" }} />
+            Gate B12 · Embauchement
+          </span>
+          <span className="fh-mock-airport-row-status fh-ok">OK</span>
+        </div>
+        <div className="fh-mock-airport-row">
+          <span>
+            <span className="fh-mock-airport-row-dot" style={{ background: "#C9A961" }} />
+            Tapis 4 · Bagages lents
+          </span>
+          <span className="fh-mock-airport-row-status fh-warn">WARN</span>
+        </div>
+        <div className="fh-mock-airport-row">
+          <span>
+            <span className="fh-mock-airport-row-dot" style={{ background: "#FF6B6B" }} />
+            Salon VIP · Panne Wi-Fi
+          </span>
+          <span className="fh-mock-airport-row-status fh-crit">CRIT</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mockup VIP Lounge : interface sombre élégante. */
+function VIPMockup() {
+  return (
+    <div className="fh-mock-vip" aria-hidden="true">
+      <div className="fh-mock-vip-head">
+        <div className="fh-mock-vip-tag">Salon VIP · Terra</div>
+        <div className="fh-mock-vip-h">Bonsoir, Cher Hôte.</div>
+      </div>
+      <div className="fh-mock-vip-body">
+        <div className="fh-mock-vip-client">
+          <div className="fh-mock-vip-avatar">N</div>
+          <div>
+            <div className="fh-mock-vip-client-name">M. Ndiaye · Diamond</div>
+            <div className="fh-mock-vip-client-meta">Préférence : suite calme, thé sencha</div>
+          </div>
+        </div>
+        <div className="fh-mock-vip-list">
+          <div className="fh-mock-vip-item">
+            <span>Préparation suite</span>
+            <small>2 min</small>
+          </div>
+          <div className="fh-mock-vip-item">
+            <span>Service thé discret</span>
+            <small>en cours</small>
+          </div>
+          <div className="fh-mock-vip-item">
+            <span>Embarquement prioritaire</span>
+            <small>18:40</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mockup Commerce : dashboard avec barres + alertes. */
+function CommerceMockup() {
+  const bars = [40, 65, 52, 78, 60, 90, 72]
+  return (
+    <div className="fh-mock-commerce" aria-hidden="true">
+      <div className="fh-mock-commerce-head">
+        <span className="fh-mock-commerce-title">Le Teranga · Dashboard</span>
+        <span className="fh-mock-commerce-pill">Coach IA</span>
+      </div>
+      <div className="fh-mock-commerce-body">
+        <div className="fh-mock-commerce-kpis">
+          <div className="fh-mock-commerce-kpi">
+            <div className="fh-mock-commerce-kpi-v">4.7</div>
+            <div className="fh-mock-commerce-kpi-l">Note</div>
+          </div>
+          <div className="fh-mock-commerce-kpi">
+            <div className="fh-mock-commerce-kpi-v">218</div>
+            <div className="fh-mock-commerce-kpi-l">Retours 7j</div>
+          </div>
+          <div className="fh-mock-commerce-kpi">
+            <div className="fh-mock-commerce-kpi-v">12min</div>
+            <div className="fh-mock-commerce-kpi-l">Réac. moy.</div>
+          </div>
+        </div>
+        <div className="fh-mock-commerce-chart">
+          {bars.map((h, i) => (
+            <div
+              key={i}
+              className={`fh-mock-commerce-bar ${i === 5 ? "fh-blue" : ""}`}
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </div>
+        <div className="fh-mock-commerce-alerts">
+          <div className="fh-mock-commerce-alert">
+            <BellRing size={12} />
+            <span>Table 7 — attente &gt; 15 min · serveur alerté</span>
+          </div>
+          <div className="fh-mock-commerce-alert">
+            <Zap size={12} />
+            <span>Coach IA — 3 avis négatifs détectés · action suggérée</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mockup Airline : suivi des litiges bagages. */
+function AirlineMockup() {
+  return (
+    <div className="fh-mock-airline" aria-hidden="true">
+      <div className="fh-mock-airline-head">
+        <span className="fh-mock-airline-title">
+          <Plane size={14} color="#C9A961" />
+          Litiges bagages · Live
+        </span>
+        <span className="fh-mock-airline-count">4 ouverts</span>
+      </div>
+      <div className="fh-mock-airline-list">
+        <div className="fh-mock-airline-card fh-crit">
+          <div className="fh-mock-airline-card-top">
+            <span className="fh-mock-airline-ref">DKR-CDG · BG-4821</span>
+            <span className="fh-mock-airline-status fh-esc">Escaladé</span>
+          </div>
+          <div className="fh-mock-airline-meta">
+            <span><Clock size={11} /> 2h23</span>
+            <span><Users size={11} /> Client informé</span>
+          </div>
+        </div>
+        <div className="fh-mock-airline-card">
+          <div className="fh-mock-airline-card-top">
+            <span className="fh-mock-airline-ref">DKR-JFK · BG-3190</span>
+            <span className="fh-mock-airline-status fh-open">Ouvert</span>
+          </div>
+          <div className="fh-mock-airline-meta">
+            <span><Clock size={11} /> 38min</span>
+            <span><Users size={11} /> Enquête staff</span>
+          </div>
+        </div>
+        <div className="fh-mock-airline-card fh-ok">
+          <div className="fh-mock-airline-card-top">
+            <span className="fh-mock-airline-ref">DKR-IST · BG-2204</span>
+            <span className="fh-mock-airline-status fh-res">Résolu</span>
+          </div>
+          <div className="fh-mock-airline-meta">
+            <span><Clock size={11} /> 1h04</span>
+            <span><Check size={11} /> Livré au client</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------
+// Composant principal
 // ------------------------------------------------------------
 
 export function LandingAccueilPremium({
   navigate,
   onLogin,
+  onSignup,
 }: {
   navigate: (p: NavTarget) => void
   onLogin: () => void
+  /** Optionnel : action d'inscription. Repli → page contact (demande démo). */
+  onSignup?: () => void
 }) {
   const [scrolled, setScrolled] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
-  const [email, setEmail] = useState("")
-  const [wifiCopied, setWifiCopied] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const wifiTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Ombre de la nav au scroll
+  // "Demander une démo" → onSignup si fourni, sinon page contact.
+  const handleDemo = () => {
+    if (onSignup) onSignup()
+    else navigate("contact")
+  }
+
+  // Nav : ombre au scroll
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 50)
+    const onScroll = () => setScrolled(window.scrollY > 40)
     onScroll()
     window.addEventListener("scroll", onScroll, { passive: true })
     return () => window.removeEventListener("scroll", onScroll)
   }, [])
-
-  // Reveals (cartes secteurs, stats, témoignages) via IntersectionObserver.
-  // Filet de sécurité : après 2,5 s tout est révélé quoi qu'il arrive
-  // (impression, crawlers, captures pleine page, IO improbable).
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    const els = Array.from(root.querySelectorAll<HTMLElement>(".fh-reveal"))
-    const revealAll = () => els.forEach((el) => el.classList.add("fh-visible"))
-    if (typeof IntersectionObserver === "undefined") {
-      revealAll()
-      return
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("fh-visible")
-            io.unobserve(entry.target)
-          }
-        })
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -50px 0px" }
-    )
-    els.forEach((el) => io.observe(el))
-    const fallback = setTimeout(revealAll, 2500)
-    return () => {
-      io.disconnect()
-      clearTimeout(fallback)
-    }
-  }, [])
-
-  // Cleanup des timers (toast + feedback copie Wi-Fi)
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current)
-      if (wifiTimer.current) clearTimeout(wifiTimer.current)
-    }
-  }, [])
-
-  const showToast = (message: string) => {
-    setToast(message)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 3000)
-  }
 
   const scrollToId = (id: string) => {
     const el = document.getElementById(id)
@@ -1651,37 +2358,6 @@ export function LandingAccueilPremium({
   }
 
   const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" })
-
-  // Copie du Wi-Fi affiché dans la preview Nathalie (aperçu marketing).
-  // Feedback visible : le bouton passe en "✓ Copié !" (fond sauge) 2 s,
-  // plus un toast de confirmation.
-  const copyWifi = async () => {
-    const value = "SalonVIP-Guest"
-    let ok = false
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(value)
-        ok = true
-      }
-    } catch {
-      ok = false
-    }
-    if (ok) {
-      setWifiCopied(true)
-      showToast("Wi-Fi du Salon copié !")
-      if (wifiTimer.current) clearTimeout(wifiTimer.current)
-      wifiTimer.current = setTimeout(() => setWifiCopied(false), 2000)
-    } else {
-      showToast("Copie indisponible sur ce navigateur")
-    }
-  }
-
-  const onNewsletterSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!email.trim()) return
-    setEmail("")
-    showToast("Merci pour votre inscription !")
-  }
 
   return (
     <div className="fh-root" ref={rootRef}>
@@ -1691,17 +2367,17 @@ export function LandingAccueilPremium({
       <nav className={`fh-nav ${scrolled ? "fh-scrolled" : ""}`} aria-label="Navigation principale">
         <div className="fh-nav-container">
           <button className="fh-nav-logo" onClick={scrollTop} aria-label="FeedVoice — Retour en haut">
-            <BrandMark className="fh-nav-logo-img" />
+            <BrandMark className="h-7" />
           </button>
           <div className="fh-nav-links">
             <button className="fh-nav-link" onClick={() => scrollToId("fh-secteurs")}>Secteurs</button>
-            <button className="fh-nav-link" onClick={() => scrollToId("fh-denise")}>Nathalie</button>
-            <button className="fh-nav-link" onClick={() => scrollToId("fh-preuves")}>Résultats</button>
-            <button className="fh-nav-link" onClick={() => navigate("contact")}>Contact</button>
+            <button className="fh-nav-link" onClick={() => scrollToId("fh-stats")}>Résultats</button>
+            <button className="fh-nav-link" onClick={() => scrollToId("fh-process")}>Comment ça marche</button>
+            <button className="fh-nav-link" onClick={() => scrollToId("fh-pricing")}>Tarifs</button>
           </div>
           <div className="fh-nav-right">
             <button className="fh-nav-login" onClick={onLogin}>Se connecter</button>
-            <button className="fh-nav-cta" onClick={() => navigate("contact")}>
+            <button className="fh-btn-primary" onClick={handleDemo}>
               Demander une démo
               <ArrowRight size={16} aria-hidden />
             </button>
@@ -1709,42 +2385,39 @@ export function LandingAccueilPremium({
         </div>
       </nav>
 
-      {/* ==================== HERO — FOCUS SALON VIP ==================== */}
+      {/* ==================== HERO ==================== */}
       <section className="fh-hero">
-        <div className="fh-hero-grid">
+        <div className="fh-hero-inner">
           <div className="fh-hero-content">
-            <div className="fh-hero-badge">
-              <span className="fh-hero-badge-dot" aria-hidden />
-              Nouveau : Nathalie, votre guide personnel VIP
+            <div className="fh-hero-eyebrow">
+              <span className="fh-hero-eyebrow-dot" aria-hidden />
+              Plateforme multi-secteurs · Sénégal
             </div>
 
-            <h1 className="fh-hero-title">
-              L&apos;Excellence Opérationnelle
-              <br />
-              pour vos <em>Établissements</em>
+            <h1 className="fh-hero-title fh-serif">
+              La plateforme qui <em>connecte</em> vos usagers
             </h1>
 
-            <p className="fh-hero-subtitle">
-              Du salon VIP à l&apos;aéroport, de l&apos;hôtel au restaurant,
-              transformez chaque interaction client en donnée actionnable.
-              Piloté par Nathalie, votre assistante intelligente
-              temps réel.
+            <p className="fh-hero-sub">
+              QR codes intelligents, feedback en temps réel, supervision vocale —
+              pour mairies, aéroports, commerces et salons VIP. Une seule interface,
+              cinq secteurs, zéro friction.
             </p>
 
             <div className="fh-hero-ctas">
-              <button className="fh-btn-primary" onClick={() => navigate("contact")}>
-                Demander une démo personnalisée
+              <button className="fh-btn-primary" onClick={handleDemo}>
+                Demander une démo
                 <ArrowRight size={18} aria-hidden />
               </button>
-              <button className="fh-btn-secondary" onClick={() => scrollToId("fh-secteurs")}>
-                Découvrir la plateforme
+              <button className="fh-btn-secondary" onClick={onLogin}>
+                Se connecter
               </button>
             </div>
 
             <div className="fh-hero-trust">
               <span>
                 <Star size={14} fill="currentColor" aria-hidden />
-                4.9/5 — Satisfaction clients
+                4.9/5 — satisfaction clients
               </span>
               <span>
                 <Check size={14} aria-hidden />
@@ -1757,258 +2430,243 @@ export function LandingAccueilPremium({
             </div>
           </div>
 
-          {/* Preview Nathalie — interface Wi-Fi + services + bulles */}
+          {/* Mockup téléphone — scan QR + interface citoyenne Aminata */}
           <div className="fh-hero-visual">
-            <div className="fh-nathalie">
-              <div className="fh-nathalie-header">
-                <img
-                  src="/hero-premium.png"
-                  alt=""
-                  aria-hidden
-                  className="fh-nathalie-header-img"
-                  loading="eager"
-                />
-                <div className="fh-nathalie-header-content">
-                  <div className="fh-nathalie-logo" aria-hidden>🥂</div>
-                  <h3>Bonsoir, Cher Hôte.</h3>
-                  {/* 10/10 — le message se tape lettre par lettre (curseur
-                      doré), avec repli accessible et reduced-motion. */}
-                  <TypingNathalie text="Je suis Nathalie." />
-                </div>
-              </div>
-
-              <div className="fh-nathalie-body">
-                <div className="fh-nathalie-wifi">
-                  <div className="fh-nathalie-wifi-left">
-                    <span className="fh-nathalie-wifi-icon" aria-hidden>📶</span>
-                    <div className="fh-nathalie-wifi-text">
-                      <strong>Wi-Fi du Salon</strong>
-                      <span>SalonVIP-Guest</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`fh-nathalie-copy-btn ${wifiCopied ? "fh-copied" : ""}`}
-                    onClick={copyWifi}
-                    aria-label="Copier le nom du réseau Wi-Fi du salon"
-                  >
-                    {wifiCopied ? "✓ Copié !" : "Copier"}
-                  </button>
-                </div>
-
-                <div className="fh-nathalie-services">
-                  {NATHALIE_SERVICES.map((s) => (
-                    <div className="fh-nathalie-service" key={s.label}>
-                      <span className="fh-nathalie-service-icon" aria-hidden>{s.icon}</span>
-                      <span>{s.label}</span>
-                    </div>
-                  ))}
-                </div>
+            <HeroPhoneMockup />
+            <div className="fh-hero-badge-float fh-top">
+              <span className="fh-hero-badge-icon fh-gold">
+                <QrCode size={16} />
+              </span>
+              <div className="fh-hero-badge-text">
+                QR scanné
+                <small>Quartier Médina</small>
               </div>
             </div>
-
-            <div className="fh-float fh-float-1">
-              <span className="fh-float-icon fh-gold" aria-hidden>
-                <BellRing size={18} />
+            <div className="fh-hero-badge-float fh-bot">
+              <span className="fh-hero-badge-icon fh-blue">
+                <BellRing size={16} />
               </span>
-              <div>
-                <div className="fh-float-text">Nathalie alerte l&apos;équipe</div>
-                <div className="fh-float-sub">Zone sanitaire · Priorité haute</div>
-              </div>
-            </div>
-
-            <div className="fh-float fh-float-2">
-              <span className="fh-float-icon fh-green" aria-hidden>
-                <Check size={18} />
-              </span>
-              <div>
-                <div className="fh-float-text">Incident résolu</div>
-                <div className="fh-float-sub">Table T-01 · Il y a 2 min</div>
+              <div className="fh-hero-badge-text">
+                Signalement reçu
+                <small>Mairie notifiée · 2s</small>
               </div>
             </div>
           </div>
         </div>
+
+        <div className="fh-scroll-cue" aria-hidden="true">
+          <span>Découvrir</span>
+          <ArrowDown size={18} />
+        </div>
       </section>
 
-      {/* ==================== SECTEURS ==================== */}
-      <section className="fh-sectors" id="fh-secteurs">
-        <div className="fh-container">
-          <div className="fh-label">Un moteur, tous vos terrains</div>
-          <h2 className="fh-title">
-            Une seule plateforme. <em>Tous vos terrains.</em>
-          </h2>
-          <p className="fh-subtitle">
-            Le même moteur d&apos;intelligence terrain s&apos;adapte aux
-            spécificités de chaque environnement, du salon VIP à
-            l&apos;établissement public.
-          </p>
-
-          <div className="fh-sectors-grid">
-            {SECTORS.map((sector) => (
-              <div className="fh-reveal" key={sector.title}>
-                <button
-                  className={`fh-sector-card ${sector.featured ? "fh-featured" : ""}`}
-                  onClick={() => navigate(sector.key)}
-                  aria-label={`Découvrir le secteur ${sector.title}`}
-                >
-                  {sector.featured && <span className="fh-sector-badge">Premium</span>}
-                  <span className="fh-sector-icon" aria-hidden>{sector.icon}</span>
-                  <h3 className="fh-sector-title">{sector.title}</h3>
-                  <p className="fh-sector-desc">{sector.desc}</p>
-                  <span className="fh-sector-link">
-                    Découvrir
-                    <ArrowRight size={16} aria-hidden />
-                  </span>
-                </button>
-              </div>
+      {/* ==================== TRUST BAR ==================== */}
+      <section className="fh-trust" aria-label="Ils nous font confiance">
+        <div className="fh-trust-inner">
+          <div className="fh-trust-label">Ils nous font confiance</div>
+          <div className="fh-trust-logos">
+            {TRUST_LOGOS.map((l) => (
+              <span
+                key={l.label}
+                className={`fh-trust-logo ${
+                  l.variant === "serif"
+                    ? "fh-serif-l"
+                    : l.variant === "mono"
+                    ? "fh-mono-l"
+                    : l.variant === "wide"
+                    ? "fh-wide-l"
+                    : ""
+                }`}
+              >
+                {l.label}
+              </span>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ==================== NATHALIE ==================== */}
-      <section className="fh-denise" id="fh-denise">
-        <div className="fh-denise-grid">
-          <div className="fh-denise-content">
-            <div className="fh-label">La technologie</div>
-            <h2 className="fh-denise-title">
-              Nathalie ne dort jamais.
-              <br />
-              <em>Elle alerte, elle guide, elle centralise.</em>
+      {/* ==================== MULTI-SECTEUR ==================== */}
+      <section className="fh-section" id="fh-secteurs">
+        <div className="fh-container">
+          <div className="fh-head-center">
+            <div className="fh-eyebrow">Une plateforme, cinq secteurs</div>
+            <h2 className="fh-h2 fh-serif">
+              Le même moteur. <em>Adapté à chaque terrain.</em>
             </h2>
-            <p className="fh-denise-desc">
-              Pendant que vos équipes travaillent les mains occupées, Nathalie
-              veille. Chaque signalement est analysé, priorisé et annoncé
-              vocalement. Pas d&apos;écran à regarder — juste une voix qui
-              guide, adaptée à chaque environnement.
+            <p className="fh-lead">
+              Du quartier citoyen au salon VIP, FeedVoice s&apos;adapte aux
+              spécificités de chaque environnement — sans code, sans app, sans friction.
             </p>
-            <div className="fh-denise-features">
-              <div className="fh-denise-feature">
-                <span className="fh-denise-check" aria-hidden>
-                  <Check size={14} strokeWidth={3} />
-                </span>
-                100% vocal · mains libres
-              </div>
-              <div className="fh-denise-feature">
-                <span className="fh-denise-check" aria-hidden>
-                  <Check size={14} strokeWidth={3} />
-                </span>
-                Ton adaptatif par urgence et secteur
-              </div>
-              <div className="fh-denise-feature">
-                <span className="fh-denise-check" aria-hidden>
-                  <Check size={14} strokeWidth={3} />
-                </span>
-                Agrégation intelligente anti-spam
-              </div>
-              <div className="fh-denise-feature">
-                <span className="fh-denise-check" aria-hidden>
-                  <Check size={14} strokeWidth={3} />
-                </span>
-                Mode discrétion pour salons VIP
-              </div>
-            </div>
-            <button className="fh-btn-primary" onClick={() => navigate("contact")}>
-              Voir Nathalie en action
-              <ArrowRight size={18} aria-hidden />
-            </button>
           </div>
 
-          <div className="fh-denise-visual">
-            {/* Démo vocale INTERACTIVE (voix réelle générée côté serveur,
-                repli Web Speech API) — remplace la visualisation statique.
-                Le composant est autonome (CSS inclus, préfixe hy-). */}
-            <VoiceDemoNathalie />
+          <div style={{ marginTop: "4.5rem" }}>
+            {SECTOR_SHOWCASES.map((s) => {
+              const Mockup = s.Mockup
+              return (
+                <Reveal key={s.key} className={`fh-sector-row ${s.reverse ? "fh-reverse" : ""}`}>
+                  <div className="fh-sector-media">
+                    <Mockup />
+                  </div>
+                  <div className="fh-sector-text">
+                    <div className="fh-sector-icon-badge" aria-hidden>
+                      <s.Icon size={26} />
+                    </div>
+                    <div className="fh-eyebrow">{s.eyebrow}</div>
+                    <h3 className="fh-sector-title fh-serif">{s.title}</h3>
+                    <p className="fh-sector-desc">{s.desc}</p>
+                    <ul className="fh-sector-features">
+                      {s.features.map((f) => (
+                        <li className="fh-sector-feature" key={f}>
+                          <span className="fh-sector-check" aria-hidden>
+                            <Check size={13} strokeWidth={3} />
+                          </span>
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button className="fh-sector-link" onClick={handleDemo}>
+                      Demander une démo
+                      <ArrowRight size={16} aria-hidden />
+                    </button>
+                  </div>
+                </Reveal>
+              )
+            })}
           </div>
         </div>
       </section>
 
-      {/* ==================== PREUVE ==================== */}
-      <section className="fh-proof" id="fh-preuves">
+      {/* ==================== STATS (dark) ==================== */}
+      <section className="fh-stats" id="fh-stats">
+        <div className="fh-stats-inner">
+          <div className="fh-head-center">
+            <div className="fh-eyebrow">La preuve en chiffres</div>
+            <h2 className="fh-h2 fh-serif" style={{ color: "#fff" }}>
+              Ce que FeedVoice <em>mesure déjà</em>
+            </h2>
+          </div>
+          <div className="fh-stats-grid" style={{ marginTop: "3rem" }}>
+            {STATS.map((st) => (
+              <Reveal key={st.label} className="fh-stat">
+                <div className="fh-stat-value">
+                  <CountUp to={st.to} />
+                  {st.suffix && <span className="fh-stat-suffix">{st.suffix}</span>}
+                </div>
+                <div className="fh-stat-label">{st.label}</div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== COMMENT ÇA MARCHE ==================== */}
+      <section className="fh-section fh-alt" id="fh-process">
         <div className="fh-container">
-          <div className="fh-label">La preuve</div>
-          <h2 className="fh-title">
-            Le signal capté <em>au moment où il sert.</em>
-          </h2>
-          <p className="fh-subtitle">
-            FeedVoice mesure ce que les autres outils ignorent. Les
-            indicateurs qui transforment une opération moyenne en opération
-            excellente.
-          </p>
+          <div className="fh-head-center">
+            <div className="fh-eyebrow">Comment ça marche</div>
+            <h2 className="fh-h2 fh-serif">
+              Trois étapes. <em>Five minutes.</em>
+            </h2>
+            <p className="fh-lead">
+              De la pose du QR code à la supervision temps réel, FeedVoice se met
+              en place sans intégration technique lourde.
+            </p>
+          </div>
 
-          <div className="fh-stats-grid">
-            <div className="fh-reveal">
-              <div className="fh-stat-card">
-                <div className="fh-stat-icon" aria-hidden>
-                  <Eye size={24} />
+          <div className="fh-steps">
+            {STEPS.map((step, i) => (
+              <Reveal key={step.num} delay={i * 0.12} className="fh-step">
+                <div className="fh-step-num">
+                  <step.Icon size={32} />
+                  <span className="fh-step-num-badge">{step.num}</span>
                 </div>
-                <div className="fh-stat-value">
-                  <CountUp to={15} />
-                  <em>%</em>
-                </div>
-                <div className="fh-stat-label">
-                  d&apos;incidents invisibles
-                  <br />
-                  sans FeedVoice
-                </div>
-              </div>
-            </div>
+                <h3 className="fh-step-title fh-serif">{step.title}</h3>
+                <p className="fh-step-desc">{step.desc}</p>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
 
-            <div className="fh-reveal">
-              <div className="fh-stat-card">
-                <div className="fh-stat-icon" aria-hidden>
-                  <Zap size={24} />
-                </div>
-                <div className="fh-stat-value">
-                  ÷<em><CountUp to={2} from={1} /></em>
-                </div>
-                <div className="fh-stat-label">
-                  temps de résolution
-                  <br />
-                  grâce aux alertes temps réel
-                </div>
-              </div>
-            </div>
-
-            <div className="fh-reveal">
-              <div className="fh-stat-card">
-                <div className="fh-stat-icon" aria-hidden>
-                  <Trophy size={24} />
-                </div>
-                <div className="fh-stat-value">
-                  <CountUp to={4} from={1} />
-                  <em>x</em>
-                </div>
-                <div className="fh-stat-label">
-                  plus de feedbacks collectés
-                  <br />
-                  vs. enquêtes post-visite
-                </div>
-              </div>
-            </div>
+      {/* ==================== TÉMOIGNAGES ==================== */}
+      <section className="fh-section">
+        <div className="fh-container">
+          <div className="fh-head-center">
+            <div className="fh-eyebrow">Ce qu&apos;ils en disent</div>
+            <h2 className="fh-h2 fh-serif">
+              Des équipes qui <em>gagnent du temps</em>
+            </h2>
           </div>
 
           <div className="fh-testimonials">
-            {TESTIMONIALS.map((t) => (
-              <div className="fh-reveal" key={t.initials}>
+            {TESTIMONIALS.map((t, i) => (
+              <Reveal key={t.initials} delay={i * 0.1}>
                 <figure className="fh-testimonial">
                   <div className="fh-t-stars" aria-label="5 étoiles sur 5">
-                    {Array.from({ length: 5 }, (_, i) => (
-                      <Star key={i} size={16} fill="currentColor" aria-hidden />
+                    {Array.from({ length: 5 }, (_, k) => (
+                      <Star key={k} size={16} fill="currentColor" aria-hidden />
                     ))}
                   </div>
-                  <blockquote className="fh-t-text">
-                    « {t.text} »
-                  </blockquote>
+                  <blockquote className="fh-t-text">« {t.text} »</blockquote>
                   <figcaption className="fh-t-author">
                     <div className="fh-t-avatar" aria-hidden>{t.initials}</div>
                     <div>
                       <div className="fh-t-name">{t.name}</div>
                       <div className="fh-t-role">{t.role}</div>
+                      <span className="fh-t-sector">{t.sector}</span>
                     </div>
                   </figcaption>
                 </figure>
-              </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== PRICING ==================== */}
+      <section className="fh-section fh-alt" id="fh-pricing">
+        <div className="fh-container">
+          <div className="fh-head-center">
+            <div className="fh-eyebrow">Tarifs</div>
+            <h2 className="fh-h2 fh-serif">
+              Des offres pour <em>chaque besoin</em>
+            </h2>
+            <p className="fh-lead">
+              Commencez gratuitement, passez à Premium quand vous voulez piloter.
+              Sans engagement.
+            </p>
+          </div>
+
+          <div className="fh-pricing">
+            {PRICING.map((p, i) => (
+              <Reveal key={p.name} delay={i * 0.1}>
+                <div className={`fh-price-card ${p.featured ? "fh-featured" : ""}`}>
+                  {p.featured && <span className="fh-price-badge">Le plus choisi</span>}
+                  <h3 className="fh-price-name fh-serif">{p.name}</h3>
+                  <p className="fh-price-desc">{p.desc}</p>
+                  <div className="fh-price-amount">
+                    <span className="fh-price-value">{p.price}</span>
+                    {p.period && <span className="fh-price-period">{p.period}</span>}
+                  </div>
+                  <ul className="fh-price-features">
+                    {p.features.map((f) => (
+                      <li className="fh-price-feature" key={f}>
+                        <span className="fh-price-check" aria-hidden>
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    className={`fh-price-cta ${p.featured ? "fh-btn-primary" : "fh-btn-secondary"}`}
+                    onClick={handleDemo}
+                  >
+                    Demander une démo
+                    <ArrowRight size={16} aria-hidden />
+                  </button>
+                </div>
+              </Reveal>
             ))}
           </div>
         </div>
@@ -2017,35 +2675,21 @@ export function LandingAccueilPremium({
       {/* ==================== CTA FINAL ==================== */}
       <section className="fh-cta" id="fh-demo">
         <div className="fh-cta-inner">
-          <div className="fh-cta-logo">
-            <BrandMark className="fh-cta-logo-img" />
-          </div>
-          <h2 className="fh-cta-title">
-            Prêt à transformer vos interactions
-            <br />
-            en <em>données actionnables</em> ?
+          <h2 className="fh-cta-title fh-serif">
+            Prêt à <em>connecter</em> vos usagers ?
           </h2>
           <p className="fh-cta-sub">
-            Configuration adaptée à votre secteur en 24h. Démo personnalisée
-            avec votre équipe.
+            Démo personnalisée avec votre équipe. Configuration adaptée à votre
+            secteur en 24h. Sans carte bancaire.
           </p>
-          <button className="fh-btn-primary" onClick={() => navigate("contact")}>
-            Demander une démo personnalisée
-            <ArrowRight size={18} aria-hidden />
-          </button>
-          <div className="fh-cta-trust">
-            <span>
-              <Check size={14} aria-hidden />
-              Sans carte bancaire
-            </span>
-            <span>
-              <Check size={14} aria-hidden />
-              Setup en 5 min
-            </span>
-            <span>
-              <Check size={14} aria-hidden />
-              Annulable à tout moment
-            </span>
+          <div className="fh-cta-row">
+            <button className="fh-btn-primary" onClick={handleDemo}>
+              Demander une démo
+              <ArrowRight size={18} aria-hidden />
+            </button>
+            <button className="fh-cta-link" onClick={onLogin}>
+              Se connecter
+            </button>
           </div>
         </div>
       </section>
@@ -2054,87 +2698,70 @@ export function LandingAccueilPremium({
       <footer className="fh-footer">
         <div className="fh-footer-inner">
           <div className="fh-footer-grid">
-            <div className="fh-footer-brand">
-              <button className="fh-nav-logo" onClick={scrollTop} aria-label="FeedVoice — Retour en haut">
-                <BrandMark tone="white" className="fh-nav-logo-img" />
+            <div className="fh-footer-brand-block">
+              <button className="fh-footer-logo" onClick={scrollTop} aria-label="FeedVoice — Retour en haut">
+                <BrandMark tone="white" className="h-7" />
               </button>
               <p className="fh-footer-desc">
-                L&apos;excellence opérationnelle pour vos établissements.
-                Piloté par Nathalie, votre assistante intelligente
-                temps réel.
+                La plateforme qui connecte vos usagers. QR codes intelligents,
+                feedback temps réel, supervision vocale — pour mairies, aéroports,
+                commerces et salons VIP.
               </p>
-              <div className="fh-footer-badge">
-                <span className="fh-status-dot" aria-hidden />
-                Nathalie veille · 24/7
-              </div>
+              <div className="fh-footer-status">Supervision 24/7 · Sénégal</div>
+            </div>
+
+            <div>
+              <div className="fh-footer-title">Plateforme</div>
+              <ul className="fh-footer-links">
+                <li><button onClick={() => scrollToId("fh-secteurs")}>Secteurs</button></li>
+                <li><button onClick={() => scrollToId("fh-process")}>Comment ça marche</button></li>
+                <li><button onClick={() => scrollToId("fh-pricing")}>Tarifs</button></li>
+                <li><button onClick={onLogin}>Se connecter</button></li>
+              </ul>
             </div>
 
             <div>
               <div className="fh-footer-title">Secteurs</div>
               <ul className="fh-footer-links">
-                <li><button onClick={() => navigate("contact")}>Salon VIP</button></li>
-                <li><button onClick={() => navigate("aeroport")}>Aéroport</button></li>
-                <li><button onClick={() => navigate("contact")}>Compagnie Aérienne</button></li>
-                <li><button onClick={() => navigate("hotel")}>Hôtel</button></li>
-                <li><button onClick={() => navigate("restaurant")}>Restaurant</button></li>
-                <li><button onClick={() => navigate("erp")}>Établissements publics</button></li>
+                <li><button onClick={handleDemo}>Ville Connectée</button></li>
+                <li><button onClick={() => navigate("aeroport")}>Airport</button></li>
+                <li><button onClick={handleDemo}>VIP Lounge</button></li>
+                <li><button onClick={() => navigate("restaurant")}>Commerce</button></li>
+                <li><button onClick={handleDemo}>Airline</button></li>
               </ul>
             </div>
 
             <div>
               <div className="fh-footer-title">Société</div>
               <ul className="fh-footer-links">
-                <li><button onClick={scrollTop}>Accueil</button></li>
                 <li><button onClick={() => navigate("apropos")}>À propos</button></li>
                 <li><button onClick={() => navigate("apropos")}>Équipe</button></li>
                 <li><button onClick={() => navigate("contact")}>Contact</button></li>
-                <li><button onClick={onLogin}>Se connecter</button></li>
+                <li><button onClick={handleDemo}>Demander une démo</button></li>
               </ul>
             </div>
 
             <div>
               <div className="fh-footer-title">Légal</div>
               <ul className="fh-footer-links">
+                <li><button onClick={() => navigate("contact")}>Mentions légales</button></li>
                 <li><button onClick={() => navigate("contact")}>CGU</button></li>
                 <li><button onClick={() => navigate("contact")}>Confidentialité</button></li>
-                <li><button onClick={() => navigate("contact")}>RGPD</button></li>
                 <li><button onClick={() => navigate("contact")}>Cookies</button></li>
               </ul>
             </div>
           </div>
 
-          <div className="fh-newsletter">
-            <div className="fh-newsletter-text">
-              <strong>Restez informé des nouveautés FeedVoice</strong>
-              <span>Une lettre mensuelle. Pas de spam. Désinscription en un clic.</span>
-            </div>
-            <form className="fh-newsletter-form" onSubmit={onNewsletterSubmit}>
-              <input
-                type="email"
-                className="fh-newsletter-input"
-                placeholder="vous@etablissement.com"
-                aria-label="Adresse e-mail pour la newsletter"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <button type="submit" className="fh-newsletter-btn">S&apos;abonner</button>
-            </form>
-          </div>
-
           <div className="fh-footer-bottom">
             <div>© {new Date().getFullYear()} FeedVoice. Tous droits réservés.</div>
-            <div className="fh-footer-denise">Piloté par Nathalie</div>
+            <div>
+              <a href="#" onClick={(e) => { e.preventDefault(); void navigate("contact"); }}>Mentions légales</a>
+              <a href="#" onClick={(e) => { e.preventDefault(); void navigate("contact"); }}>CGU</a>
+              <a href="#" onClick={(e) => { e.preventDefault(); void navigate("contact"); }}>Confidentialité</a>
+            </div>
           </div>
         </div>
       </footer>
-
-      {/* ==================== TOAST ==================== */}
-      {toast && (
-        <div className="fh-toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
     </div>
   )
 }
