@@ -4,9 +4,9 @@
 // FeedVoice — LOGIN-2 : DEUX pages de connexion distinctes
 // ------------------------------------------------------------
 // 1. <AuthView />          — ÉTABLISSEMENTS (/login)
-//    Design premium crème #ffffff + or #C9A961 + anthracite,
+//    Design premium crème #ffffff + bleu #0D4FA5 + anthracite,
 //    Playfair Display (titres) + Inter (corps) — aligné sur la
-//    landing premium. Split-screen desktop (panneau noir/or à
+//    landing premium. Split-screen desktop (panneau noir/bleu à
 //    gauche), formulaire + toggle Connexion/Inscription à droite.
 //    Comptes démo Restaurant + lien discret vers l'espace admin.
 //
@@ -16,7 +16,7 @@
 //    non-SUPERADMIN sont saisis ici : session refusée + nettoyée.
 //
 // 3. <TenantSelectionStep /> — onboarding post-inscription (TENANT-3),
-//    logique inchangée, surface restylée crème/or.
+//    logique inchangée, surface restylée crème/bleu.
 //
 // Le store reste la source de vérité : authMode / setAuthMode /
 // demoLogin / prefillLogin / refreshSession / setView. Après un
@@ -60,7 +60,7 @@ import { BrandMark } from "@/components/feedbackpro/brand-mark"
 
 // ============================================================
 // Design tokens — alignés sur la landing premium
-//   crème #ffffff · or #C9A961 / #C9A961 · anthracite #1A1A1A
+//   crème #ffffff · bleu #0D4FA5 / #0D4FA5 · anthracite #1A1A1A
 //   noir #1A1A1A · Playfair Display (titres) · Inter (corps)
 // ============================================================
 
@@ -78,8 +78,8 @@ const AUTH_CSS = `
 .fbp-serif { font-family:'Playfair Display', Georgia, serif; }
 .fbp-input { border-color:#E5E7EB; }
 .fbp-input:focus-visible {
-  border-color: var(--fbp-accent, #C9A961) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fbp-accent, #C9A961) 14%, transparent) !important;
+  border-color: var(--fbp-accent, #0D4FA5) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fbp-accent, #0D4FA5) 14%, transparent) !important;
   outline: none !important;
 }
 .fbp-tab-underline {
@@ -153,7 +153,7 @@ function retourLanding(setView: (v: "landing") => void) {
 // /login?sector=<id> affiche un split layout dédié par secteur :
 // branding & features à gauche (couleurs du secteur), formulaire
 // de connexion à droite (PanneauForm existant, inchangé).
-// Sans ?sector=, AuthView conserve son design premium crème/or.
+// Sans ?sector=, AuthView conserve son design premium crème/bleu.
 // Secteurs : airport · city · vip · classic · airline.
 // ============================================================
 
@@ -175,7 +175,7 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     name: "FeedVoice Airport",
     tagline: "Supervision aéroportuaire temps réel",
     bgColor: "#000d10",
-    accentColor: "#C9A961",
+    accentColor: "#0D4FA5",
     textColor: "#FAFAF7",
     features: [
       "Wallboard TV — alertes vocales automatiques",
@@ -191,7 +191,7 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     name: "Ville Connectée",
     tagline: "Votre quartier, connecté",
     bgColor: "#0026A3",
-    accentColor: "#FFD700",
+    accentColor: "#0D4FA5",
     textColor: "#FFFFFF",
     features: [
       "Aminata — assistante vocale citoyenne (Wolof & Français)",
@@ -207,7 +207,7 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     name: "FeedVoice VIP Lounge",
     tagline: "L'art de recevoir en toute discrétion",
     bgColor: "#0F0F0F",
-    accentColor: "#C9A961",
+    accentColor: "#0D4FA5",
     textColor: "#F5F5F0",
     features: [
       "Nathalie — reconnaissance client VIP (Gold/Platinum/Diamond)",
@@ -223,7 +223,7 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     name: "FeedVoice Commerce",
     tagline: "Le Coach IA d'audit qualité continu",
     bgColor: "#FAF6F0",
-    accentColor: "#C9A961",
+    accentColor: "#0D4FA5",
     textColor: "#1F2937",
     features: [
       "QR codes — collecte de retours clients en 1 scan",
@@ -239,7 +239,7 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     name: "FeedVoice Airline",
     tagline: "Gestion des litiges & opérations compagnie",
     bgColor: "#1E3A8A",
-    accentColor: "#3B82F6",
+    accentColor: "#0D4FA5",
     textColor: "#FFFFFF",
     features: [
       "Gestion des litiges bagages en temps réel",
@@ -272,7 +272,7 @@ function sectorIcon(id: string): LucideIcon {
 
 /** Couleur accent par défaut (or) si pas de secteur fourni. */
 function accentOf(c?: SectorConfig): string {
-  return c?.accentColor ?? "#C9A961"
+  return c?.accentColor ?? "#0D4FA5"
 }
 
 // ============================================================
@@ -332,7 +332,7 @@ export function SectorSelectionView() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Retour à l&apos;accueil
           </button>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#C9A961]">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#0D4FA5]">
             FeedVoice
           </p>
           <h1 className="fbp-serif text-3xl font-bold text-[#1A1A1A] sm:text-4xl lg:text-5xl">
@@ -422,10 +422,10 @@ export function SectorSelectionView() {
           >
             <div
               className="pointer-events-none absolute inset-y-0 left-0 w-1 origin-top scale-y-0 opacity-0 transition-all duration-300 group-hover:scale-y-100 group-hover:opacity-100"
-              style={{ background: "#9CA3AF" }}
+              style={{ background: "#0D4FA5" }}
               aria-hidden
             />
-            <div className="mb-5 flex h-8 w-8 items-center justify-center rounded-full bg-gray-400 shadow-sm">
+            <div className="mb-5 flex h-8 w-8 items-center justify-center rounded-full bg-[#0D4FA5] shadow-sm">
               <ShieldCheck className="h-4 w-4 text-white" strokeWidth={2.25} aria-hidden />
             </div>
             <h2 className="fbp-serif text-lg font-bold leading-tight text-[#1A1A1A]">
@@ -464,7 +464,7 @@ export function SectorSelectionView() {
 }
 
 // ============================================================
-// VUE 1 — ÉTABLISSEMENTS (crème/or premium, split screen)
+// VUE 1 — ÉTABLISSEMENTS (crème/bleu premium, split screen)
 // Page /login — restaurants, hôtels, aéroports, salons VIP…
 // Avec ?sector=<id> : split layout sectorisé (branding gauche,
 // formulaire droite). Sans secteur : design premium par défaut.
@@ -557,7 +557,7 @@ export function AuthView({ sector }: { sector?: string | null } = {}) {
     )
   }
 
-  // --- Page par défaut (sans secteur) : design premium crème/or inchangé ---
+  // --- Page par défaut (sans secteur) : design premium crème/bleu inchangé ---
   return (
     <div className="relative grid grid-cols-1 bg-[#ffffff] lg:grid-cols-2">
       <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
@@ -580,22 +580,22 @@ function PanneauVisuelEtab() {
       className="relative hidden overflow-hidden bg-gradient-to-br from-[#1A1A1A] via-[#1A1A1A] to-[#1A1A1A] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16"
     >
       {/* Aurora dorées (3, floues, loops lents) */}
-      <div className="fbp-aurora1 pointer-events-none absolute -top-32 -left-24 h-[40rem] w-[40rem] rounded-full bg-[#C9A961]/15 blur-[120px]" />
-      <div className="fbp-aurora2 pointer-events-none absolute top-1/4 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#C9A961]/10 blur-[120px]" />
-      <div className="fbp-aurora3 pointer-events-none absolute -bottom-32 left-1/3 h-[32rem] w-[32rem] rounded-full bg-[#8a4f3b]/10 blur-[120px]" />
+      <div className="fbp-aurora1 pointer-events-none absolute -top-32 -left-24 h-[40rem] w-[40rem] rounded-full bg-[#0D4FA5]/15 blur-[120px]" />
+      <div className="fbp-aurora2 pointer-events-none absolute top-1/4 -right-32 h-[36rem] w-[36rem] rounded-full bg-[#0D4FA5]/10 blur-[120px]" />
+      <div className="fbp-aurora3 pointer-events-none absolute -bottom-32 left-1/3 h-[32rem] w-[32rem] rounded-full bg-[#0A3D82]/10 blur-[120px]" />
 
       {/* Grille subtile en arrière-plan */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.06]"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(201,169,97,0.7) 1px, transparent 1px), linear-gradient(90deg, rgba(201,169,97,0.7) 1px, transparent 1px)",
+            "linear-gradient(rgba(13,79,165,0.7) 1px, transparent 1px), linear-gradient(90deg, rgba(13,79,165,0.7) 1px, transparent 1px)",
           backgroundSize: "40px 40px",
         }}
       />
 
       {/* Liseré doré vertical */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-[#C9A961]/40 to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-px bg-gradient-to-b from-transparent via-[#0D4FA5]/40 to-transparent" />
 
       {/* ---------- En-tête : logo sur carte claire ---------- */}
       <div className="relative flex items-center gap-3">
@@ -606,21 +606,21 @@ function PanneauVisuelEtab() {
       <div className="relative space-y-8">
         <h2 className="max-w-lg text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-white xl:text-5xl">
           L&apos;excellence opérationnelle,{" "}
-          <em className="italic text-[#C9A961]">mesurée en temps réel</em>.
+          <em className="italic text-[#0D4FA5]">mesurée en temps réel</em>.
         </h2>
 
         {/* Témoignage glass dark */}
         <figure className="max-w-md rounded-none border border-white/15 bg-white/5 p-6 backdrop-blur-md">
           <div className="mb-3 flex gap-1" aria-hidden>
             {Array.from({ length: 5 }).map((_, i) => (
-              <Star key={i} className="h-4 w-4 fill-[#C9A961] text-[#C9A961]" />
+              <Star key={i} className="h-4 w-4 fill-[#0D4FA5] text-[#0D4FA5]" />
             ))}
           </div>
           <blockquote className="text-lg font-medium leading-relaxed text-white/95">
             « FeedVoice a transformé notre gestion des incidents. Nous réagissons avant
             même que le client ne parte. »
           </blockquote>
-          <figcaption className="mt-4 text-sm font-medium text-[#C9A961]">
+          <figcaption className="mt-4 text-sm font-medium text-[#0D4FA5]">
             — Gérant de restaurant
           </figcaption>
         </figure>
@@ -635,7 +635,7 @@ function PanneauVisuelEtab() {
           ].map((s) => (
             <span
               key={s.label}
-              className="inline-flex items-center gap-2 rounded-full border border-[#C9A961]/30 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/85 backdrop-blur-sm"
+              className="inline-flex items-center gap-2 rounded-full border border-[#0D4FA5]/30 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/85 backdrop-blur-sm"
             >
               <span aria-hidden>{s.emoji}</span>
               {s.label}
@@ -647,7 +647,7 @@ function PanneauVisuelEtab() {
       {/* ---------- Bas : ligne de stats sociales ---------- */}
       <div className="relative flex items-center gap-6 text-white">
         <div className="flex items-center gap-2">
-          <Star className="h-4 w-4 fill-[#C9A961] text-[#C9A961]" aria-hidden />
+          <Star className="h-4 w-4 fill-[#0D4FA5] text-[#0D4FA5]" aria-hidden />
           <span className="text-sm font-semibold">4.9/5</span>
         </div>
         <div className="h-4 w-px bg-white/25" aria-hidden />
@@ -664,7 +664,7 @@ function PanneauVisuelEtab() {
 // Badge secteur pilule (mobile + desktop), tabs texte subtils
 // avec soulignement accentué, puis AnimatePresence pour le
 // slide-in du formulaire actif. Accent couleur sectorielle
-// (défaut or #C9A961) propagé aux formulaires enfants.
+// (défaut bleu #0D4FA5) propagé aux formulaires enfants.
 // ============================================================
 
 function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
@@ -784,7 +784,7 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
 
 // ============================================================
 // FORMULAIRE DE CONNEXION ÉTABLISSEMENTS
-// Email + mot de passe (show/hide) + bouton anthracite/or +
+// Email + mot de passe (show/hide) + bouton anthracite/bleu +
 // mot de passe oublié + divider « ou » + compte démo Restaurant
 // + lien discret vers l'espace SuperAdmin (/admin-login).
 // ============================================================
@@ -794,7 +794,7 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
 const CHAMP_ETAB =
   "fbp-input h-11 rounded-lg border bg-white pl-11 pr-11 text-sm text-[#1A1A1A] placeholder:text-gray-400"
 
-function ConnexionForm({ accent = "#C9A961" }: { accent?: string }) {
+function ConnexionForm({ accent = "#0D4FA5" }: { accent?: string }) {
   const prefillLogin = useAppStore((s) => s.prefillLogin)
   const demoLogin = useAppStore((s) => s.demoLogin)
   const refreshSession = useAppStore((s) => s.refreshSession)
@@ -1035,7 +1035,7 @@ function ConnexionForm({ accent = "#C9A961" }: { accent?: string }) {
 // Promesse : « 5 minutes de setup. Pas de carte bancaire. »
 // ============================================================
 
-function InscriptionForm({ accent = "#C9A961" }: { accent?: string }) {
+function InscriptionForm({ accent = "#0D4FA5" }: { accent?: string }) {
   const refreshSession = useAppStore((s) => s.refreshSession)
   const setAuthMode = useAppStore((s) => s.setAuthMode)
   const setJustRegistered = useAppStore((s) => s.setJustRegistered)
@@ -1290,7 +1290,7 @@ function InscriptionForm({ accent = "#C9A961" }: { accent?: string }) {
 
 // ============================================================
 // VUE 2 — SUPERADMIN (/admin-login)
-// Design exclusif noir #1A1A1A + or : carte centrée, badge
+// Design exclusif noir #1A1A1A + bleu : carte centrée, badge
 // « Espace SuperAdmin », AUCUNE inscription, aucun bouton démo
 // restaurant. Les identifiants non-SUPERADMIN sont refusés et
 // la session créée est immédiatement nettoyée côté serveur.
@@ -1302,16 +1302,16 @@ export function AuthViewAdmin() {
       <style dangerouslySetInnerHTML={{ __html: AUTH_CSS }} />
 
       {/* Halo doré central + aurora */}
-      <div className="fbp-glow pointer-events-none absolute left-1/2 top-1/3 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#C9A961]/10 blur-[130px]" />
-      <div className="fbp-aurora2 pointer-events-none absolute -bottom-40 -left-24 h-[28rem] w-[28rem] rounded-full bg-[#8a4f3b]/10 blur-[120px]" />
-      <div className="fbp-aurora3 pointer-events-none absolute -top-40 right-0 h-[26rem] w-[26rem] rounded-full bg-[#C9A961]/8 blur-[120px]" />
+      <div className="fbp-glow pointer-events-none absolute left-1/2 top-1/3 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#0D4FA5]/10 blur-[130px]" />
+      <div className="fbp-aurora2 pointer-events-none absolute -bottom-40 -left-24 h-[28rem] w-[28rem] rounded-full bg-[#0A3D82]/10 blur-[120px]" />
+      <div className="fbp-aurora3 pointer-events-none absolute -top-40 right-0 h-[26rem] w-[26rem] rounded-full bg-[#0D4FA5]/8 blur-[120px]" />
 
       {/* Grille subtile */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.05]"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(201,169,97,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(201,169,97,0.8) 1px, transparent 1px)",
+            "linear-gradient(rgba(13,79,165,0.8) 1px, transparent 1px), linear-gradient(90deg, rgba(13,79,165,0.8) 1px, transparent 1px)",
           backgroundSize: "44px 44px",
         }}
       />
@@ -1319,7 +1319,7 @@ export function AuthViewAdmin() {
       {/* Lien retour (haut gauche) */}
       <a
         href="/login"
-        className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/50 transition-colors hover:text-[#C9A961] sm:left-6 sm:top-6"
+        className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/50 transition-colors hover:text-[#0D4FA5] sm:left-6 sm:top-6"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
         Espace établissement
@@ -1419,11 +1419,11 @@ function CarteAdmin() {
 
   return (
     <div className="relative z-10 w-full max-w-md">
-      {/* Carte noir/or */}
-      <div className="rounded-none border border-[#C9A961]/35 bg-[#1A1A1A]/90 p-8 shadow-2xl shadow-black/60 backdrop-blur-md sm:p-10">
+      {/* Carte noir/bleu */}
+      <div className="rounded-none border border-[#0D4FA5]/35 bg-[#1A1A1A]/90 p-8 shadow-2xl shadow-black/60 backdrop-blur-md sm:p-10">
         {/* Badge espace superadmin */}
         <div className="mb-6 flex items-center justify-between">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#C9A961]/40 bg-[#C9A961]/10 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#a05f45]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#0D4FA5]/40 bg-[#0D4FA5]/10 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0A3D82]">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
             Espace SuperAdmin
           </span>
@@ -1434,7 +1434,7 @@ function CarteAdmin() {
           {/* Titre */}
           <div className="space-y-1.5">
             <h1 className="text-3xl font-bold tracking-[-0.02em] text-white">
-              Accès <em className="italic text-[#C9A961]">Direction</em>
+              Accès <em className="italic text-[#0D4FA5]">Direction</em>
             </h1>
             <p className="text-sm text-white/50">
               Back-office FeedVoice — accès restreint.
@@ -1443,7 +1443,7 @@ function CarteAdmin() {
 
           {/* Email */}
           <div className="space-y-1.5">
-            <Label htmlFor="admin-email" className="text-sm font-medium text-[#E5D4A8]">
+            <Label htmlFor="admin-email" className="text-sm font-medium text-[#A8C5E8]">
               Email administrateur
             </Label>
             <div className="relative">
@@ -1460,7 +1460,7 @@ function CarteAdmin() {
                 autoFocus
                 aria-invalid={!!errors.email}
                 {...register("email")}
-                className="h-12 rounded-xl border border-[#C9A961]/25 bg-[#1A1A1A] pl-11 pr-4 text-[#f7efe9] placeholder:text-white/30 focus-visible:border-[#C9A961] focus-visible:ring-2 focus-visible:ring-[#C9A961]/30"
+                className="h-12 rounded-xl border border-[#0D4FA5]/25 bg-[#1A1A1A] pl-11 pr-4 text-[#E8F0FC] placeholder:text-white/30 focus-visible:border-[#0D4FA5] focus-visible:ring-2 focus-visible:ring-[#0D4FA5]/30"
               />
             </div>
             <ErreurChamp message={errors.email?.message} />
@@ -1468,7 +1468,7 @@ function CarteAdmin() {
 
           {/* Mot de passe */}
           <div className="space-y-1.5">
-            <Label htmlFor="admin-password" className="text-sm font-medium text-[#E5D4A8]">
+            <Label htmlFor="admin-password" className="text-sm font-medium text-[#A8C5E8]">
               Mot de passe
             </Label>
             <div className="relative">
@@ -1483,12 +1483,12 @@ function CarteAdmin() {
                 autoComplete="current-password"
                 aria-invalid={!!errors.password}
                 {...register("password")}
-                className="h-12 rounded-xl border border-[#C9A961]/25 bg-[#1A1A1A] pl-11 pr-11 text-[#f7efe9] placeholder:text-white/30 focus-visible:border-[#C9A961] focus-visible:ring-2 focus-visible:ring-[#C9A961]/30"
+                className="h-12 rounded-xl border border-[#0D4FA5]/25 bg-[#1A1A1A] pl-11 pr-11 text-[#E8F0FC] placeholder:text-white/30 focus-visible:border-[#0D4FA5] focus-visible:ring-2 focus-visible:ring-[#0D4FA5]/30"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-white/35 transition-colors hover:bg-white/5 hover:text-[#C9A961]"
+                className="absolute right-3 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-white/35 transition-colors hover:bg-white/5 hover:text-[#0D4FA5]"
                 aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1503,7 +1503,7 @@ function CarteAdmin() {
           <button
             type="submit"
             disabled={isSubmitting || demoLoading}
-            className="fbp-shimmer flex w-full items-center justify-center gap-2 rounded-full bg-[#C9A961] px-4 py-3.5 text-base font-bold text-white transition-colors hover:bg-[#a05f45] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:scale-100"
+            className="fbp-shimmer flex w-full items-center justify-center gap-2 rounded-full bg-[#0D4FA5] px-4 py-3.5 text-base font-bold text-white transition-colors hover:bg-[#0A3D82] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:scale-100"
           >
             {isSubmitting ? (
               <>
@@ -1520,12 +1520,12 @@ function CarteAdmin() {
         </form>
 
         {/* Accès démo (discret) */}
-        <div className="mt-6 border-t border-[#C9A961]/15 pt-4">
+        <div className="mt-6 border-t border-[#0D4FA5]/15 pt-4">
           <button
             type="button"
             onClick={demoAdmin}
             disabled={demoLoading || isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/40 transition-colors hover:text-[#C9A961] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/40 transition-colors hover:text-[#0D4FA5] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {demoLoading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -1610,7 +1610,7 @@ const TENANT_OPTIONS: readonly TenantOption[] = [
     titre: "Aéroport",
     description: "Infrastructure & ops — wallboard, salle de supervision",
     icon: Plane,
-    accent: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]",
+    accent: "hover:border-[#0D4FA5]/70 hover:bg-[#E8F0FC]",
   },
   {
     value: "airline",
@@ -1618,7 +1618,7 @@ const TENANT_OPTIONS: readonly TenantOption[] = [
     titre: "Compagnie Aérienne",
     description: "Escale & passager — check-in, embarquement, litiges bagages",
     icon: Plane,
-    accent: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]",
+    accent: "hover:border-[#0D4FA5]/70 hover:bg-[#E8F0FC]",
   },
   {
     value: "vip_lounge",
@@ -1626,7 +1626,7 @@ const TENANT_OPTIONS: readonly TenantOption[] = [
     titre: "Salon VIP",
     description: "Luxe & discrétion — buffet, douches, conciergerie",
     icon: Wine,
-    accent: "hover:border-[#C9A961]/70 hover:bg-[#f7efe9]",
+    accent: "hover:border-[#0D4FA5]/70 hover:bg-[#E8F0FC]",
   },
   {
     value: "city",
@@ -1634,7 +1634,7 @@ const TENANT_OPTIONS: readonly TenantOption[] = [
     titre: "Ville Connectée",
     description: "Établissements publics — plaques QR citoyennes, Aminata",
     icon: Building2,
-    accent: "hover:border-[#C9A961]/60 hover:bg-[#C9A961]/5",
+    accent: "hover:border-[#0D4FA5]/60 hover:bg-[#0D4FA5]/5",
   },
   {
     value: "classic",
@@ -1642,7 +1642,7 @@ const TENANT_OPTIONS: readonly TenantOption[] = [
     titre: "Commerce classique",
     description: "Restaurant, hôtel, etc. — dashboard FeedVoice standard",
     icon: Store,
-    accent: "hover:border-stone-400 hover:bg-[#f7efe9]",
+    accent: "hover:border-stone-400 hover:bg-[#E8F0FC]",
   },
 ] as const
 
@@ -1721,7 +1721,7 @@ export function TenantSelectionStep() {
         {/* Titre */}
         <div className="space-y-2 text-center">
           <h2 className="text-3xl font-bold tracking-[-0.02em] text-[#1A1A1A]">
-            Quel type d&apos;établissement <em className="italic text-[#C9A961]">gérez-vous</em> ?
+            Quel type d&apos;établissement <em className="italic text-[#0D4FA5]">gérez-vous</em> ?
           </h2>
           <p className="text-sm text-stone-500">
             Votre tableau de bord sera adapté à votre activité. Vous pourrez le modifier
@@ -1742,21 +1742,21 @@ export function TenantSelectionStep() {
                 disabled={submitting}
                 aria-pressed={actif}
                 className={`group relative flex flex-col items-start gap-3 rounded-2xl border-2 border-[#d5d3d4] bg-white p-6 text-left transition-all hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-70 ${opt.accent} ${
-                  actif ? "border-[#C9A961] ring-2 ring-[#C9A961]/20" : ""
+                  actif ? "border-[#0D4FA5] ring-2 ring-[#0D4FA5]/20" : ""
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <span className="text-3xl" aria-hidden>
                     {opt.emoji}
                   </span>
-                  <Icon className="h-6 w-6 text-stone-400 transition-colors group-hover:text-[#C9A961]" aria-hidden />
+                  <Icon className="h-6 w-6 text-stone-400 transition-colors group-hover:text-[#0D4FA5]" aria-hidden />
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-lg font-bold text-[#1A1A1A]">{opt.titre}</h3>
                   <p className="text-sm leading-snug text-stone-500">{opt.description}</p>
                 </div>
                 {actif && submitting && (
-                  <Loader2 className="absolute right-4 top-4 h-4 w-4 animate-spin text-[#C9A961]" aria-hidden />
+                  <Loader2 className="absolute right-4 top-4 h-4 w-4 animate-spin text-[#0D4FA5]" aria-hidden />
                 )}
               </button>
             )

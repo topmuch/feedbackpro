@@ -16,16 +16,15 @@
 //   4. MULTI-SECTEUR : 5 sections alternées (image / texte) — ordre
 //      Airport, Commerce, Ville, VIP, Airline — chacune avec mockup
 //      CSS + 3 features à coches, parité visuelle stricte.
-//   5. STATS : bandeau anthracite, 4 compteurs animés (5 secteurs,
+//   5. STATS : bandeau bleu, 4 compteurs animés (5 secteurs,
 //      10+ modules, 24/7 supervision, 53 communes couvertes).
 //   6. COMMENT ÇA MARCHE : 3 étapes génériques pour tous secteurs.
 //   7. TÉMOIGNAGES : 3 cartes blanches couvrant Airport, Commerce, Ville.
-//   8. PRICING : 2 offres sector-agnostic (Standard / Premium).
-//   9. CTA FINAL : dégradé subtil or/bleu sur blanc.
-//  10. FOOTER complet : logo + 4 colonnes + barre copyright.
+//   8. CTA FINAL : dégradé subtil bleu sur blanc.
+//   9. FOOTER complet : logo + 4 colonnes + barre copyright.
 //
-// Design : blanc #FFFFFF, alternance #FAFAFA, anthracite #1A1A1A
-// pour les stats. Accent royal blue #0D4FA5 (CTA primaires) + bleu
+// Design : blanc #FFFFFF, alternance #FAFAFA, bleu #0D4FA5 pour les
+// bandeaux et stats. Accent royal blue #0D4FA5 (CTA primaires) + bleu
 // #0026A3 (accents secondaires). Titres en Playfair Display (serif),
 // corps en Inter. Mockups 100 % CSS (divs + gradients + bordures),
 // aucune image externe hormis le logo BrandMark. Animations scroll
@@ -92,8 +91,8 @@ const FH_CSS = `
   --gold-deep: #0A3D82;
   --blue: #0D4FA5;
   --blue-soft: #E8F0FC;
-  --anthracite: #1A1A1A;
-  --anthracite-soft: #2C2C2C;
+  --anthracite: #0D4FA5;
+  --anthracite-soft: #0A3D82;
   --ink: #1A1A1A;
   --ink-soft: #4A4A4A;
   --paper: #FFFFFF;
@@ -192,7 +191,7 @@ const FH_CSS = `
 .fh-nav-login:hover { color: var(--gold); }
 .fh-btn-primary {
   background: var(--gold);
-  color: var(--ink);
+  color: #fff;
   padding: 0.75rem 1.4rem;
   border-radius: 8px;
   border: none;
@@ -372,7 +371,7 @@ const FH_CSS = `
 .fh-phone {
   width: 300px;
   height: 600px;
-  background: var(--ink);
+  background: var(--anthracite);
   border-radius: 42px;
   padding: 10px;
   box-shadow:
@@ -386,7 +385,7 @@ const FH_CSS = `
   top: 18px; left: 50%;
   transform: translateX(-50%);
   width: 110px; height: 26px;
-  background: var(--ink);
+  background: var(--anthracite);
   border-radius: 0 0 18px 18px;
   z-index: 3;
 }
@@ -448,7 +447,7 @@ const FH_CSS = `
   width: 100%; height: 100%;
 }
 .fh-qr-cell { background: transparent; }
-.fh-qr-cell.fh-qr-on { background: var(--ink); }
+.fh-qr-cell.fh-qr-on { background: var(--anthracite); }
 .fh-qr-scanline {
   position: absolute;
   left: 8px; right: 8px;
@@ -580,8 +579,8 @@ const FH_CSS = `
   position: relative;
 }
 .fh-hero-split-screen.fh-dark {
-  background: linear-gradient(180deg, #0F172A 0%, #1A1A1A 100%);
-  border-color: #2C2C2C;
+  background: linear-gradient(180deg, #0D4FA5 0%, #0A3D82 100%);
+  border-color: #0A3D82;
 }
 
 /* Mini airport wallboard (top) */
@@ -651,7 +650,7 @@ const FH_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, var(--ink) 0%, var(--anthracite-soft) 100%);
+  background: linear-gradient(135deg, var(--anthracite) 0%, var(--anthracite-soft) 100%);
   color: #fff;
 }
 .fh-hero-mini-city-title {
@@ -662,7 +661,7 @@ const FH_CSS = `
 .fh-hero-mini-city-tag {
   font-size: 0.55rem;
   background: var(--gold);
-  color: var(--ink);
+  color: #fff;
   padding: 0.12rem 0.45rem;
   border-radius: 16px;
   font-weight: 700;
@@ -840,7 +839,7 @@ const FH_CSS = `
 /* ============================================ */
 .fh-section { padding: 6rem 1.5rem; }
 .fh-section.fh-alt { background: var(--paper-alt); }
-.fh-section.fh-dark { background: var(--ink); color: #fff; }
+.fh-section.fh-dark { background: var(--anthracite); color: #fff; }
 .fh-container { max-width: 1280px; margin: 0 auto; }
 .fh-eyebrow {
   font-size: 0.75rem;
@@ -977,7 +976,7 @@ const FH_CSS = `
 }
 .fh-mock-ville-head {
   padding: 0.85rem 1rem;
-  background: linear-gradient(135deg, var(--ink) 0%, var(--anthracite-soft) 100%);
+  background: linear-gradient(135deg, var(--anthracite) 0%, var(--anthracite-soft) 100%);
   color: #fff;
   display: flex;
   align-items: center;
@@ -993,7 +992,7 @@ const FH_CSS = `
 .fh-mock-ville-head-tag {
   font-size: 0.65rem;
   background: var(--gold);
-  color: var(--ink);
+  color: #fff;
   padding: 0.15rem 0.5rem;
   border-radius: 20px;
   font-weight: 700;
@@ -1038,10 +1037,10 @@ const FH_CSS = `
 /* ============================================ */
 .fh-mock-airport {
   width: 100%;
-  background: linear-gradient(180deg, #0F172A 0%, #1A1A1A 100%);
+  background: linear-gradient(180deg, #0D4FA5 0%, #0A3D82 100%);
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid #2C2C2C;
+  border: 1px solid #0A3D82;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
 }
 .fh-mock-airport-head {
@@ -1146,7 +1145,7 @@ const FH_CSS = `
 /* ============================================ */
 .fh-mock-vip {
   width: 100%;
-  background: linear-gradient(160deg, #1A1A1A 0%, #2A2118 100%);
+  background: linear-gradient(160deg, #0D4FA5 0%, #0A3D82 100%);
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(13, 79, 165, 0.3);
@@ -1404,7 +1403,7 @@ const FH_CSS = `
 /* STATS (dark)                                 */
 /* ============================================ */
 .fh-stats {
-  background: var(--ink);
+  background: var(--anthracite);
   color: #fff;
   padding: 5rem 1.5rem;
   position: relative;
@@ -1496,7 +1495,7 @@ const FH_CSS = `
   position: absolute;
   top: -8px; right: -8px;
   width: 28px; height: 28px;
-  background: var(--ink);
+  background: var(--anthracite);
   color: #fff;
   border-radius: 50%;
   display: flex;
@@ -1596,108 +1595,6 @@ const FH_CSS = `
 }
 
 /* ============================================ */
-/* PRICING                                      */
-/* ============================================ */
-.fh-pricing {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.75rem;
-  margin-top: 3.5rem;
-  max-width: 880px;
-  margin-left: auto;
-  margin-right: auto;
-}
-.fh-price-card {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 2.25rem;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-.fh-price-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06);
-}
-.fh-price-card.fh-featured {
-  border: 2px solid var(--gold);
-  box-shadow: 0 16px 40px rgba(13, 79, 165, 0.15);
-}
-.fh-price-badge {
-  position: absolute;
-  top: -12px; left: 50%;
-  transform: translateX(-50%);
-  background: var(--gold);
-  color: var(--ink);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 0.3rem 1rem;
-  border-radius: 20px;
-}
-.fh-price-name {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.4rem;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0 0 0.4rem;
-}
-.fh-price-desc {
-  font-size: 0.88rem;
-  color: var(--ink-soft);
-  margin: 0 0 1.5rem;
-}
-.fh-price-amount {
-  display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  margin-bottom: 1.75rem;
-}
-.fh-price-value {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 2.4rem;
-  font-weight: 700;
-  color: var(--ink);
-  line-height: 1;
-}
-.fh-price-period { font-size: 0.9rem; color: var(--ink-soft); font-weight: 500; }
-.fh-price-features {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 2rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  flex: 1;
-}
-.fh-price-feature {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  font-size: 0.9rem;
-  color: var(--ink);
-  line-height: 1.5;
-}
-.fh-price-check {
-  width: 20px; height: 20px;
-  background: rgba(13, 79, 165, 0.15);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--gold-deep);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.fh-price-cta {
-  width: 100%;
-  justify-content: center;
-}
-
-/* ============================================ */
 /* FINAL CTA                                    */
 /* ============================================ */
 .fh-cta {
@@ -1756,7 +1653,7 @@ const FH_CSS = `
 /* FOOTER                                       */
 /* ============================================ */
 .fh-footer {
-  background: var(--ink);
+  background: var(--anthracite);
   color: rgba(255, 255, 255, 0.85);
   padding: 4.5rem 1.5rem 2rem;
 }
@@ -1864,7 +1761,6 @@ const FH_CSS = `
   .fh-steps { grid-template-columns: 1fr; gap: 2.5rem; }
   .fh-steps::before { display: none; }
   .fh-testimonials { grid-template-columns: 1fr; }
-  .fh-pricing { grid-template-columns: 1fr; }
   .fh-footer-grid { grid-template-columns: 1fr 1fr; }
   .fh-footer-brand-block { grid-column: 1 / -1; max-width: none; }
 }
@@ -1888,7 +1784,6 @@ const FH_CSS = `
   .fh-hero-badge-float { display: none; }
   .fh-hero-split-label { display: none; }
   .fh-hero-split { max-width: 320px; }
-  .fh-price-card { padding: 1.75rem; }
 }
 
 @media print {
@@ -2065,44 +1960,6 @@ const TESTIMONIALS: {
     role: "Maire adjointe · Mairie de Dakar",
     sector: "Ville Connectée",
     text: "Avec FeedVoice, nos citoyens signalent les incidents en scannant un QR code. Le taux de résolution a doublé et le dialogue avec les quartiers s'est densifié.",
-  },
-]
-
-/** Offres de pricing — sector-agnostic, valables pour les 5 secteurs. */
-const PRICING: {
-  name: string
-  desc: string
-  price: string
-  period?: string
-  features: string[]
-  featured?: boolean
-}[] = [
-  {
-    name: "Standard",
-    desc: "Pour démarrer et tester la valeur, dans n'importe quel secteur.",
-    price: "Gratuit",
-    features: [
-      "QR codes illimités",
-      "Collecte de feedback structurée",
-      "Tableau de bord en ligne",
-      "1 établissement",
-      "Support communauté",
-    ],
-  },
-  {
-    name: "Premium",
-    desc: "Pour les structures qui veulent piloter, sur tous secteurs.",
-    price: "10 000 FCFA",
-    period: "/mois",
-    featured: true,
-    features: [
-      "Tout Standard, inclus",
-      "IA vocale — analyse & priorisation des retours",
-      "Alertes WhatsApp instantanées",
-      "Wallboard TV — supervision ops",
-      "Multi-sites illimités",
-      "Personnalisation sectorielle complète",
-    ],
   },
 ]
 
@@ -2636,7 +2493,6 @@ export function LandingAccueilPremium({
             <button className="fh-nav-link" onClick={() => scrollToId("fh-secteurs")}>Secteurs</button>
             <button className="fh-nav-link" onClick={() => scrollToId("fh-stats")}>Résultats</button>
             <button className="fh-nav-link" onClick={() => scrollToId("fh-process")}>Comment ça marche</button>
-            <button className="fh-nav-link" onClick={() => scrollToId("fh-pricing")}>Tarifs</button>
           </div>
           <div className="fh-nav-right">
             <button className="fh-nav-login" onClick={onLogin}>Se connecter</button>
@@ -2886,55 +2742,6 @@ export function LandingAccueilPremium({
         </div>
       </section>
 
-      {/* ==================== PRICING ==================== */}
-      <section className="fh-section fh-alt" id="fh-pricing">
-        <div className="fh-container">
-          <div className="fh-head-center">
-            <div className="fh-eyebrow">Tarifs</div>
-            <h2 className="fh-h2 fh-serif">
-              Des offres pour <em>chaque besoin</em>
-            </h2>
-            <p className="fh-lead">
-              Commencez gratuitement, passez à Premium quand vous voulez piloter.
-              Sans engagement.
-            </p>
-          </div>
-
-          <div className="fh-pricing">
-            {PRICING.map((p, i) => (
-              <Reveal key={p.name} delay={i * 0.1}>
-                <div className={`fh-price-card ${p.featured ? "fh-featured" : ""}`}>
-                  {p.featured && <span className="fh-price-badge">Le plus choisi</span>}
-                  <h3 className="fh-price-name fh-serif">{p.name}</h3>
-                  <p className="fh-price-desc">{p.desc}</p>
-                  <div className="fh-price-amount">
-                    <span className="fh-price-value">{p.price}</span>
-                    {p.period && <span className="fh-price-period">{p.period}</span>}
-                  </div>
-                  <ul className="fh-price-features">
-                    {p.features.map((f) => (
-                      <li className="fh-price-feature" key={f}>
-                        <span className="fh-price-check" aria-hidden>
-                          <Check size={12} strokeWidth={3} />
-                        </span>
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    className={`fh-price-cta ${p.featured ? "fh-btn-primary" : "fh-btn-secondary"}`}
-                    onClick={handleDemo}
-                  >
-                    Demander une démo
-                    <ArrowRight size={16} aria-hidden />
-                  </button>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ==================== CTA FINAL ==================== */}
       <section className="fh-cta" id="fh-demo">
         <div className="fh-cta-inner">
@@ -2978,7 +2785,6 @@ export function LandingAccueilPremium({
               <ul className="fh-footer-links">
                 <li><button onClick={() => scrollToId("fh-secteurs")}>Secteurs</button></li>
                 <li><button onClick={() => scrollToId("fh-process")}>Comment ça marche</button></li>
-                <li><button onClick={() => scrollToId("fh-pricing")}>Tarifs</button></li>
                 <li><button onClick={onLogin}>Se connecter</button></li>
               </ul>
             </div>
