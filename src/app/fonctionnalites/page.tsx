@@ -137,12 +137,6 @@ export default function FonctionnalitesPage() {
                 Un QR code, une IA, un rapport chaque matin. FeedVoice transforme ces 7 frustrations
                 en 3 priorités actionnables.
               </p>
-              <a
-                href="/?auth=register"
-                className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-white underline-offset-2 hover:underline"
-              >
-                Essayer gratuitement →
-              </a>
             </article>
           </div>
         </div>

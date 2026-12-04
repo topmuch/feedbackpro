@@ -9,12 +9,12 @@
 //   - /feedvoice/logo-white@2x.png  → blanc, 450×114
 //
 // Échelle harmonisée (une seule doctrine, partout) :
-//   - h-6 (24px) : barres de navigation, headers sticky, footers
-//   - h-7 (28px) : panneaux d'authentification, sidebar admin
-//   - h-8+       : écrans centrés (login), logos d'accueil
+//   - h-12 (48px) : barres de navigation, headers sticky, footers
+//   - h-14 (56px) : panneaux d'authentification, sidebar admin
+//   - h-16+      : écrans centrés (login), logos d'accueil
 //   - Wordmark héro (landing) : via className libre
 //
-// Utilisation : <BrandMark /> · <BrandMark tone="white" className="h-7" />
+// Utilisation : <BrandMark /> · <BrandMark tone="white" className="h-14" />
 // ============================================================
 
 const SOURCES = {
@@ -24,7 +24,7 @@ const SOURCES = {
 
 export function BrandMark({
   tone = "ink",
-  className = "h-6",
+  className = "h-12",
 }: {
   tone?: "ink" | "white"
   /** Classe de hauteur Tailwind (h-5/h-6/h-7/h-8…) ou libre */

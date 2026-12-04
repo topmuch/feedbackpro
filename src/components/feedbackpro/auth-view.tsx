@@ -338,7 +338,7 @@ export function SectorSelectionView() {
             className="mb-5 inline-flex items-center"
             aria-label="FeedVoice — Retour à l'accueil"
           >
-            <BrandMark className="h-7" />
+            <BrandMark className="h-14" />
           </button>
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#0D4FA5]">
             FeedVoice
@@ -607,7 +607,7 @@ function PanneauVisuelEtab() {
 
       {/* ---------- En-tête : logo sur carte claire ---------- */}
       <div className="relative flex items-center gap-3">
-        <BrandMark tone="white" className="h-7" />
+        <BrandMark tone="white" className="h-14" />
       </div>
 
       {/* ---------- Centre : tagline + témoignage + secteurs ---------- */}
@@ -697,7 +697,7 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
             className="flex items-center"
             aria-label="FeedVoice — Retour à l'accueil"
           >
-            <BrandMark className="h-7" />
+            <BrandMark className="h-14" />
           </button>
         )}
 
@@ -740,7 +740,7 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
               className="flex items-center gap-2"
               aria-label="Retour à l'accueil"
             >
-              <BrandMark className="h-6" />
+              <BrandMark className="h-12" />
             </button>
             <button
               type="button"
@@ -1434,7 +1434,7 @@ function CarteAdmin() {
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
             Espace SuperAdmin
           </span>
-          <BrandMark tone="white" className="h-7 opacity-90" />
+          <BrandMark tone="white" className="h-14 opacity-90" />
         </div>
 
         <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-5" noValidate>
@@ -1697,7 +1697,7 @@ export function TenantSelectionStep() {
             className="flex items-center gap-2"
             aria-label="Se déconnecter"
           >
-            <BrandMark className="h-6" />
+            <BrandMark className="h-12" />
           </button>
           <button
             type="button"

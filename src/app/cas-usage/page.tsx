@@ -49,7 +49,7 @@ export default function CasUsagePage() {
       <MarketingCTA
         titre="Votre secteur n'est pas dans la liste ?"
         sousTitre="FeedVoice s'adapte à tout commerce avec un point de contact physique client. Contactez-nous pour un déploiement sur-mesure."
-        bouton="Demander une démo"
+        bouton="Se connecter"
       />
     </MarketingLayout>
   )

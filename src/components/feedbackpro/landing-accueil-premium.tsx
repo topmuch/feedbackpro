@@ -148,7 +148,7 @@ const FH_CSS = `
   align-items: center;
   min-height: 44px;
 }
-.fh-nav-logo img { height: 28px; width: auto; display: block; }
+.fh-nav-logo img { height: 56px; width: auto; display: block; }
 .fh-nav-links { display: flex; gap: 2rem; align-items: center; }
 .fh-nav-link {
   color: var(--ink-soft);
@@ -1674,7 +1674,7 @@ const FH_CSS = `
   margin-bottom: 1rem;
   min-height: 44px;
 }
-.fh-footer-logo img { height: 28px; width: auto; display: block; }
+.fh-footer-logo img { height: 56px; width: auto; display: block; }
 .fh-footer-desc {
   font-size: 0.9rem;
   line-height: 1.65;
@@ -2448,21 +2448,12 @@ function AirlineMockup() {
 export function LandingAccueilPremium({
   navigate,
   onLogin,
-  onSignup,
 }: {
   navigate: (p: NavTarget) => void
   onLogin: () => void
-  /** Optionnel : action d'inscription. Repli → page contact (demande démo). */
-  onSignup?: () => void
 }) {
   const [scrolled, setScrolled] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
-
-  // "Demander une démo" → onSignup si fourni, sinon page contact.
-  const handleDemo = () => {
-    if (onSignup) onSignup()
-    else navigate("contact")
-  }
 
   // Nav : ombre au scroll
   useEffect(() => {
@@ -2487,7 +2478,7 @@ export function LandingAccueilPremium({
       <nav className={`fh-nav ${scrolled ? "fh-scrolled" : ""}`} aria-label="Navigation principale">
         <div className="fh-nav-container">
           <button className="fh-nav-logo" onClick={scrollTop} aria-label="FeedVoice — Retour en haut">
-            <BrandMark className="h-7" />
+            <BrandMark className="h-14" />
           </button>
           <div className="fh-nav-links">
             <button className="fh-nav-link" onClick={() => scrollToId("fh-secteurs")}>Secteurs</button>
@@ -2737,7 +2728,7 @@ export function LandingAccueilPremium({
       </section>
 
       {/* ==================== CTA FINAL ==================== */}
-      <section className="fh-cta" id="fh-demo">
+      <section className="fh-cta" id="fh-cta">
         <div className="fh-cta-inner">
           <h2 className="fh-cta-title fh-serif">
             Prêt à <em>connecter</em> vos usagers ?
@@ -2761,7 +2752,7 @@ export function LandingAccueilPremium({
           <div className="fh-footer-grid">
             <div className="fh-footer-brand-block">
               <button className="fh-footer-logo" onClick={scrollTop} aria-label="FeedVoice — Retour en haut">
-                <BrandMark tone="white" className="h-7" />
+                <BrandMark tone="white" className="h-14" />
               </button>
               <p className="fh-footer-desc">
                 La plateforme qui connecte vos usagers. QR codes intelligents,

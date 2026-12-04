@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic"
 // ============================================================
 
 import type { Metadata } from "next"
-import Link from "next/link"
 import { Mail, MapPin, Phone, ArrowRight, ExternalLink } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MarketingLayout } from "@/components/feedbackpro/marketing-shell"
@@ -68,7 +67,7 @@ export default function ContactPage() {
             Contactez <span className="bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] bg-clip-text text-transparent">FeedVoice</span>
           </h1>
           <p className="mt-4 text-lg text-gray-600">
-            Une question, une démo, un partenariat ? Notre équipe vous répond sous 72 heures ouvrées.
+            Une question, un partenariat ? Notre équipe vous répond sous 72 heures ouvrées.
           </p>
         </div>
       </section>
@@ -176,25 +175,6 @@ export default function ContactPage() {
         </div>
       </section>
 
-      {/* ---------- CTA secondaire ---------- */}
-      <section className="border-t border-gray-100 bg-gray-50/50 py-14">
-        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-          <h2 className="text-2xl font-bold tracking-tight text-gray-900">
-            Préférez-vous tester le produit ?
-          </h2>
-          <p className="mt-3 text-sm text-gray-600">
-            Démarrez un essai gratuit de 14 jours, sans carte bancaire. Vous recevrez votre premier
-            rapport d&apos;audit dès demain matin.
-          </p>
-          <Link
-            href="/?auth=register"
-            className="mt-5 inline-flex h-12 items-center gap-2 rounded-md bg-gradient-to-br from-[#0D4FA5] to-[#0D4FA5] px-6 text-base font-semibold text-white shadow-sm hover:opacity-90"
-          >
-            Essayer gratuitement
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </section>
     </MarketingLayout>
   )
 }

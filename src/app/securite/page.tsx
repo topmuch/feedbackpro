@@ -220,8 +220,8 @@ export default function SecuritePage() {
 
       <MarketingCTA
         titre="Prêt à essayer en toute confiance"
-        sousTitre="Créez votre compte, testez avec des données fictives via la démo sandbox, et gardez la main sur vos données à tout moment."
-        bouton="Explorer la démo sécurisée"
+        sousTitre="Créez votre compte, testez avec des données fictives, et gardez la main sur vos données à tout moment."
+        bouton="Se connecter"
       />
     </MarketingLayout>
   )
