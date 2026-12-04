@@ -6,7 +6,7 @@
 // Landing multi-secteur équilibrée (5 secteurs traités à parité) :
 // Airport, Commerce, Ville Connectée, VIP Lounge, Airline.
 //
-//   1. NAV fixe verre blanc (scrolled -> ombre), Se connecter + CTA démo.
+//   1. NAV fixe verre blanc (scrolled -> ombre), Se connecter + Contact.
 //   2. HERO plein viewport : titre Playfair + 2 CTA + mockup SPLIT
 //      (3 mini-écrans empilés représentant Airport / Ville / Commerce)
 //      pour afficher immédiatement la nature multi-secteur.
@@ -2495,11 +2495,8 @@ export function LandingAccueilPremium({
             <button className="fh-nav-link" onClick={() => scrollToId("fh-process")}>Comment ça marche</button>
           </div>
           <div className="fh-nav-right">
+            <button className="fh-nav-link" onClick={() => navigate("contact")}>Contact</button>
             <button className="fh-nav-login" onClick={onLogin}>Se connecter</button>
-            <button className="fh-btn-primary" onClick={handleDemo}>
-              Demander une démo
-              <ArrowRight size={16} aria-hidden />
-            </button>
           </div>
         </div>
       </nav>
@@ -2524,12 +2521,9 @@ export function LandingAccueilPremium({
             </p>
 
             <div className="fh-hero-ctas">
-              <button className="fh-btn-primary" onClick={handleDemo}>
-                Demander une démo
-                <ArrowRight size={18} aria-hidden />
-              </button>
-              <button className="fh-btn-secondary" onClick={onLogin}>
+              <button className="fh-btn-primary" onClick={onLogin}>
                 Se connecter
+                <ArrowRight size={18} aria-hidden />
               </button>
             </div>
 
@@ -2643,8 +2637,8 @@ export function LandingAccueilPremium({
                         </li>
                       ))}
                     </ul>
-                    <button className="fh-sector-link" onClick={handleDemo}>
-                      Demander une démo
+                    <button className="fh-sector-link" onClick={onLogin}>
+                      Se connecter
                       <ArrowRight size={16} aria-hidden />
                     </button>
                   </div>
@@ -2749,16 +2743,13 @@ export function LandingAccueilPremium({
             Prêt à <em>connecter</em> vos usagers ?
           </h2>
           <p className="fh-cta-sub">
-            Démo personnalisée avec votre équipe. Configuration adaptée à votre
-            secteur en 24h. Sans carte bancaire.
+            Rejoignez les équipes qui pilotent leur relation usager en temps réel.
+            Configuration adaptée à votre secteur en 24h. Sans carte bancaire.
           </p>
           <div className="fh-cta-row">
-            <button className="fh-btn-primary" onClick={handleDemo}>
-              Demander une démo
-              <ArrowRight size={18} aria-hidden />
-            </button>
-            <button className="fh-cta-link" onClick={onLogin}>
+            <button className="fh-btn-primary" onClick={onLogin}>
               Se connecter
+              <ArrowRight size={18} aria-hidden />
             </button>
           </div>
         </div>
@@ -2792,11 +2783,11 @@ export function LandingAccueilPremium({
             <div>
               <div className="fh-footer-title">Secteurs</div>
               <ul className="fh-footer-links">
-                <li><button onClick={handleDemo}>Ville Connectée</button></li>
+                <li><button onClick={() => navigate("restaurant")}>Ville Connectée</button></li>
                 <li><button onClick={() => navigate("aeroport")}>Airport</button></li>
-                <li><button onClick={handleDemo}>VIP Lounge</button></li>
+                <li><button onClick={() => navigate("restaurant")}>VIP Lounge</button></li>
                 <li><button onClick={() => navigate("restaurant")}>Commerce</button></li>
-                <li><button onClick={handleDemo}>Airline</button></li>
+                <li><button onClick={() => navigate("restaurant")}>Airline</button></li>
               </ul>
             </div>
 
@@ -2806,7 +2797,7 @@ export function LandingAccueilPremium({
                 <li><button onClick={() => navigate("apropos")}>À propos</button></li>
                 <li><button onClick={() => navigate("apropos")}>Équipe</button></li>
                 <li><button onClick={() => navigate("contact")}>Contact</button></li>
-                <li><button onClick={handleDemo}>Demander une démo</button></li>
+                <li><button onClick={onLogin}>Se connecter</button></li>
               </ul>
             </div>
 

@@ -443,10 +443,10 @@ export function AdminDashboard() {
       {/* ---------- Pastilles décoratives floues (vert + indigo) ---------- */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div className="absolute -left-32 -top-24 h-[28rem] w-[28rem] rounded-full bg-[#4CC96B]/15 blur-3xl" />
-        <div className="absolute -right-24 -top-16 h-[24rem] w-[24rem] rounded-full bg-[#000d10]/10 blur-3xl" />
+        <div className="absolute -right-24 -top-16 h-[24rem] w-[24rem] rounded-full bg-[#0D4FA5]/10 blur-3xl" />
       </div>
       {/* ---------- Sidebar détachée (desktop lg+) ---------- */}
-      <aside className="fixed inset-y-4 left-4 z-40 hidden w-64 flex-col rounded-none bg-[#000d10] text-white shadow-[0_10px_30px_rgba(0,0,0,0.06)] lg:flex">
+      <aside className="fixed inset-y-4 left-4 z-40 hidden w-64 flex-col rounded-none bg-[#0D4FA5] text-white shadow-[0_10px_30px_rgba(0,0,0,0.06)] lg:flex">
         <ContenuSidebarAdmin
           ongletActif={onglet}
           onNaviguer={naviguer}
@@ -461,7 +461,7 @@ export function AdminDashboard() {
         <div className="flex h-14 items-center justify-between gap-3 rounded-2xl bg-card px-4 shadow-[0_10px_30px_rgba(0,0,0,0.06)] sm:h-16 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Sheet open={menuOuvert} onOpenChange={setMenuOuvert}>
-              <SheetContent side="left" className="h-full w-72 border-0 bg-[#000d10] p-0 text-white" aria-describedby={undefined}>
+              <SheetContent side="left" className="h-full w-72 border-0 bg-[#0D4FA5] p-0 text-white" aria-describedby={undefined}>
                 <SheetTitle className="sr-only">{t("common.navigationAdmin")}</SheetTitle>
                 <ContenuSidebarAdmin
                   ongletActif={onglet}
@@ -4958,7 +4958,7 @@ function SecteursTab() {
             emoji="✈️"
             titre="Aéroport"
             description="Infrastructure & ops — wallboard, salle de supervision"
-            accent="border-[#000d10]/30 bg-[#000d10]/5"
+            accent="border-[#0D4FA5]/30 bg-[#0D4FA5]/5"
           />
           <TenantZonesSection
             tenant="airline"

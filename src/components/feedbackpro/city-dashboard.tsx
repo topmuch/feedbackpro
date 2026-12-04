@@ -101,6 +101,7 @@ import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
 import { composeQrPremium, qrServerUrl } from '@/lib/qr-premium'
 import { CityWallboardTab } from '@/components/feedbackpro/city-wallboard-tab'
+import { BrandMark } from '@/components/feedbackpro/brand-mark'
 import { DAKAR_REGION, ALL_COMMUNES } from '@/lib/city-seed-data'
 import type { CommuneSeed } from '@/lib/city-seed-data'
 
@@ -449,13 +450,13 @@ const NAV_SECTIONS: readonly NavSection[] = [
 ] as const
 
 // ---------------------------------------------------------------
-// Palette design — bleu wallboard (#0026A3) + jaune accent (#FFD700)
+// Palette design — bleu wallboard (#0D4FA5) + jaune accent (#FFD700)
 // ---------------------------------------------------------------
 
 const COLOR_RED = '#DC2626'
 const COLOR_ORANGE = '#F97316'
-const COLOR_BLUE = '#0026A3'
-const COLOR_BLUE_HOVER = '#1E40AF'
+const COLOR_BLUE = '#0D4FA5'
+const COLOR_BLUE_HOVER = '#0A3D82'
 const COLOR_GREEN = '#059669'
 const COLOR_GOLD = '#FFD700'
 const COLOR_PURPLE = '#6B4C9A'
@@ -1048,12 +1049,17 @@ export default function CityDashboard() {
       {/* ---------- SIDEBAR ---------- */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col bg-[#0026A3] text-white transition-transform duration-300 lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-30 flex w-[280px] flex-col bg-[#0D4FA5] text-white transition-transform duration-300 lg:translate-x-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        {/* Logo */}
-        <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
+        {/* Logo FeedVoice — en haut de la sidebar (visible sur fond bleu) */}
+        <div className="flex shrink-0 items-center px-5 pt-5">
+          <BrandMark tone="white" className="h-7" />
+        </div>
+
+        {/* Bloc ville (logo + nom) */}
+        <div className="flex items-center gap-2.5 px-5 pb-4 pt-3">
           {cityLogoUrl ? (
             <img src={cityLogoUrl} alt="Logo ville" className="h-8 w-8 rounded-lg object-cover" />
           ) : (
@@ -1190,7 +1196,7 @@ export default function CityDashboard() {
         {/* Header */}
         <header
           className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-[#FFD700]/30 px-4 backdrop-blur sm:px-6 lg:px-8"
-          style={{ backgroundColor: '#0026A3' }}
+          style={{ backgroundColor: '#0D4FA5' }}
         >
           <div className="ml-10 flex items-center gap-3 lg:ml-0">
             <div className="flex items-center gap-2">
@@ -1229,7 +1235,7 @@ export default function CityDashboard() {
               className={cn(
                 "border-white/20 bg-transparent transition",
                 soundOn
-                  ? "border-[#FFD700]/60 bg-[#FFD700] text-[#0026A3] hover:bg-[#FFD700]/85"
+                  ? "border-[#FFD700]/60 bg-[#FFD700] text-[#0D4FA5] hover:bg-[#FFD700]/85"
                   : "text-white hover:bg-white/10 hover:text-white",
               )}
             >
@@ -1251,7 +1257,7 @@ export default function CityDashboard() {
             <Button
               size="sm"
               onClick={handleExport}
-              className="bg-[#FFD700] text-[#0026A3] hover:bg-[#FFD700]/85"
+              className="bg-[#FFD700] text-[#0D4FA5] hover:bg-[#FFD700]/85"
             >
               <Download className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Exporter rapport</span>
@@ -1304,7 +1310,7 @@ export default function CityDashboard() {
           {/* ====== VUE PARAMÈTRES ====== */}
           {activeNav === 'settings' && (
             <div className="mx-auto max-w-2xl space-y-5">
-              <h2 className="text-xl font-bold text-[#0026A3]" style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}>
+              <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}>
                 Paramètres · Ville Connectée
               </h2>
 
@@ -1387,8 +1393,8 @@ export default function CityDashboard() {
                     className={cn(
                       'rounded-xl border-2 p-4 text-left transition-all',
                       qrTheme === 'signaletique'
-                        ? 'border-[#0026A3] bg-[#0026A3]/5 ring-2 ring-[#0026A3]/20'
-                        : 'border-[#EAE5DC] hover:border-[#0026A3]/30',
+                        ? 'border-[#0D4FA5] bg-[#0D4FA5]/5 ring-2 ring-[#0D4FA5]/20'
+                        : 'border-[#EAE5DC] hover:border-[#0D4FA5]/30',
                     )}
                   >
                     <div className="mb-2 flex h-16 overflow-hidden rounded-lg bg-white">
@@ -1408,12 +1414,12 @@ export default function CityDashboard() {
                     className={cn(
                       'rounded-xl border-2 p-4 text-left transition-all',
                       qrTheme === 'modern'
-                        ? 'border-[#0026A3] bg-[#0026A3]/5 ring-2 ring-[#0026A3]/20'
-                        : 'border-[#EAE5DC] hover:border-[#0026A3]/30',
+                        ? 'border-[#0D4FA5] bg-[#0D4FA5]/5 ring-2 ring-[#0D4FA5]/20'
+                        : 'border-[#EAE5DC] hover:border-[#0D4FA5]/30',
                     )}
                   >
                     <div className="mb-2 flex h-16 overflow-hidden rounded-lg" style={{ background: '#FFFBEB' }}>
-                      <div className="flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #1E3A8A 0%, #1E40AF 100%)', width: '40%' }}>
+                      <div className="flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #1E3A8A 0%, #0A3D82 100%)', width: '40%' }}>
                         <span className="text-lg">👋</span>
                       </div>
                       <div className="flex flex-1 flex-col gap-1 p-2">
@@ -1584,17 +1590,17 @@ export default function CityDashboard() {
           {/* ---------- HEADER SIMPLE ---------- */}
           <div className="mb-5 flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-bold text-[#0026A3]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+              <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
                 Vue d&apos;ensemble
               </h2>
               <p className="text-xs text-[#1A1A1A]/50">Supervision temps réel · Dakar</p>
             </div>
-            <div className="flex items-center gap-2 rounded-lg bg-[#0026A3]/5 px-3 py-1.5">
+            <div className="flex items-center gap-2 rounded-lg bg-[#0D4FA5]/5 px-3 py-1.5">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#059669] opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-[#059669]" />
               </span>
-              <span className="text-xs font-medium text-[#0026A3]">En direct</span>
+              <span className="text-xs font-medium text-[#0D4FA5]">En direct</span>
               <span className="ml-1 text-[10px] tabular-nums text-[#1A1A1A]/50" suppressHydrationWarning>{clock}</span>
             </div>
           </div>
@@ -1616,7 +1622,7 @@ export default function CityDashboard() {
               <p className="text-[9px] opacity-60">En cours</p>
             </div>
             {/* Plaques — BLEU */}
-            <div className="rounded-2xl p-4 text-white shadow-md" style={{ background: '#0026A3' }}>
+            <div className="rounded-2xl p-4 text-white shadow-md" style={{ background: '#0D4FA5' }}>
               <MapPin className="size-6 opacity-80" />
               <p className="mt-2 text-3xl font-bold">{platesActive}</p>
               <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80">Plaques QR</p>
@@ -1648,8 +1654,8 @@ export default function CityDashboard() {
           {/* ---------- INCIDENTS RÉCENTS (liste simple) ---------- */}
           <div className="rounded-2xl border border-[#EAE5DC] bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-2">
-              <Activity className="size-4 text-[#0026A3]" />
-              <h3 className="text-sm font-bold text-[#0026A3]">Incidents récents</h3>
+              <Activity className="size-4 text-[#0D4FA5]" />
+              <h3 className="text-sm font-bold text-[#0D4FA5]">Incidents récents</h3>
               <span className="ml-auto text-xs text-[#1A1A1A]/40">{incidents.length} total</span>
             </div>
             <div className="space-y-2">
@@ -1960,14 +1966,14 @@ type PanelProps = {
 function Panel({ title, icon: Icon, subtitle, accent, children }: PanelProps) {
   return (
     <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+      <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
         <div className="flex items-center gap-2">
           <Icon
             className="h-4 w-4"
             style={{ color: accent ?? COLOR_ANTHRACITE }}
           />
           <h3
-            className="text-sm font-bold text-[#0026A3]"
+            className="text-sm font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}
           >
             {title}
@@ -2603,7 +2609,7 @@ function PlatesManagementView({
     <div className="space-y-5">
       {/* Header + actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
           Plaques QR · {stats.total} au total
         </h2>
         <div className="flex items-center gap-2">
@@ -2616,7 +2622,7 @@ function PlatesManagementView({
           >
             <Map className="h-4 w-4 mr-1.5" /> Pré-charger une ville
           </Button>
-          <Button size="sm" onClick={() => setShowBatchDialog(true)} className="bg-[#0026A3] text-white hover:bg-[#1E40AF]">
+          <Button size="sm" onClick={() => setShowBatchDialog(true)} className="bg-[#0D4FA5] text-white hover:bg-[#0A3D82]">
             <Plus className="h-4 w-4 mr-1" /> Générer un lot
           </Button>
         </div>
@@ -2665,7 +2671,7 @@ function PlatesManagementView({
                 key={z.zone}
                 onClick={() => setSelectedZone(z.zone)}
                 className="group flex items-center gap-4 rounded-2xl p-4 shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]"
-                style={{ background: '#0026A3', borderRadius: '16px', color: '#FFFFFF' }}
+                style={{ background: '#0D4FA5', borderRadius: '16px', color: '#FFFFFF' }}
               >
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-2xl" style={{ background: 'rgba(255,255,255,0.18)' }}>
                   📍
@@ -2679,7 +2685,7 @@ function PlatesManagementView({
                   </p>
                 </div>
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform group-hover:translate-x-1" style={{ background: '#FFFFFF' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0026A3" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0D4FA5" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <polyline points="9 18 15 12 9 6" />
                   </svg>
                 </div>
@@ -2701,14 +2707,14 @@ function PlatesManagementView({
           {selectedZone && (
             <button
               onClick={() => setSelectedZone(null)}
-              className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0026A3] shadow-sm transition hover:shadow-md"
+              className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0D4FA5] shadow-sm transition hover:shadow-md"
             >
               <ArrowLeft className="size-4" />
               Retour aux zones
             </button>
           )}
           {selectedZone && (
-            <h3 className="text-lg font-bold text-[#0026A3]" style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}>
+            <h3 className="text-lg font-bold text-[#0D4FA5]" style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}>
               Zone {selectedZone} · {filtered.length} plaque{filtered.length > 1 ? 's' : ''}
             </h3>
           )}
@@ -2739,7 +2745,7 @@ function PlatesManagementView({
                       href={`${origin}/?cityPlate=${p.qrToken}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-[#0026A3] underline hover:text-[#001F7A]"
+                      className="text-xs text-[#0D4FA5] underline hover:text-[#001F7A]"
                     >
                       /?cityPlate={p.qrToken.slice(0, 12)}…
                     </a>
@@ -2811,7 +2817,7 @@ function PlatesManagementView({
             <p className="mt-2 text-xs text-[#1A1A1A]/50">Maximum 500 par lot. Les numéros continuent à partir du dernier existant.</p>
             <div className="mt-6 flex justify-end gap-3">
               <Button variant="outline" onClick={() => setShowBatchDialog(false)}>Annuler</Button>
-              <Button onClick={handleGenerateBatch} disabled={generating} className="bg-[#0026A3] text-white hover:bg-[#1E40AF]">
+              <Button onClick={handleGenerateBatch} disabled={generating} className="bg-[#0D4FA5] text-white hover:bg-[#0A3D82]">
                 {generating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
                 {generating ? 'Génération…' : `Générer ${batchCount} plaques`}
               </Button>
@@ -2918,8 +2924,8 @@ function PlatesManagementView({
               {/* ====== Chef de Quartier (contact lié à la plaque) ====== */}
               <div className="rounded-xl border border-[#EAE5DC] bg-[#FAFAF7]/60 p-4">
                 <div className="mb-3 flex items-center gap-2">
-                  <UserCheck className="h-4 w-4 text-[#0026A3]" />
-                  <h4 className="text-sm font-bold uppercase tracking-wide text-[#0026A3]">
+                  <UserCheck className="h-4 w-4 text-[#0D4FA5]" />
+                  <h4 className="text-sm font-bold uppercase tracking-wide text-[#0D4FA5]">
                     Chef de Quartier
                   </h4>
                 </div>
@@ -3035,9 +3041,9 @@ function incidentStatusInfo(status: string): {
     case 'pending':
       return { label: 'En attente', bg: 'bg-[#F97316]/12 text-[#F97316]', color: COLOR_ORANGE }
     case 'assigned':
-      return { label: 'Assigné', bg: 'bg-[#0026A3]/12 text-[#0026A3]', color: COLOR_BLUE }
+      return { label: 'Assigné', bg: 'bg-[#0D4FA5]/12 text-[#0D4FA5]', color: COLOR_BLUE }
     case 'in_progress':
-      return { label: 'En cours', bg: 'bg-[#0026A3]/12 text-[#0026A3]', color: COLOR_BLUE }
+      return { label: 'En cours', bg: 'bg-[#0D4FA5]/12 text-[#0D4FA5]', color: COLOR_BLUE }
     case 'resolved':
       return { label: 'Résolu', bg: 'bg-[#059669]/12 text-[#059669]', color: COLOR_GREEN }
     default:
@@ -3243,7 +3249,7 @@ function IncidentCard({ inc, accent, onUpdateStatus }: IncidentCardProps) {
               {incidentEmoji(inc.type, inc.category)}
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#0026A3]">
+              <p className="truncate text-sm font-bold text-[#0D4FA5]">
                 {inc.category ?? incidentTypeLabel(inc.type)}
               </p>
               <p className="text-[10px] uppercase tracking-wider text-[#1A1A1A]/45">
@@ -3282,7 +3288,7 @@ function IncidentCard({ inc, accent, onUpdateStatus }: IncidentCardProps) {
             {/* Badge "Pris en charge le …" */}
             {inc.arrivedAt && (
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="gap-1 bg-[#0026A3]/12 text-[10px] text-[#0026A3]">
+                <Badge className="gap-1 bg-[#0D4FA5]/12 text-[10px] text-[#0D4FA5]">
                   <Clock className="h-3 w-3" />
                   Pris en charge le {formatDateTime(inc.arrivedAt)}
                 </Badge>
@@ -3333,7 +3339,7 @@ function IncidentCard({ inc, accent, onUpdateStatus }: IncidentCardProps) {
                 size="sm"
                 onClick={() => handleChange('in_progress')}
                 disabled={pending}
-                className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+                className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
               >
                 {pending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3437,7 +3443,7 @@ function EmergenciesView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Urgences citoyennes
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -3454,7 +3460,7 @@ function EmergenciesView({
         {[
           { key: 'all', label: 'Tous', value: counts.all, color: 'bg-[#EAE5DC] text-[#1A1A1A]' },
           { key: 'pending', label: 'En attente', value: counts.pending, color: 'bg-[#F97316]/12 text-[#F97316]' },
-          { key: 'assigned', label: 'Assignées', value: counts.assigned, color: 'bg-[#0026A3]/12 text-[#0026A3]' },
+          { key: 'assigned', label: 'Assignées', value: counts.assigned, color: 'bg-[#0D4FA5]/12 text-[#0D4FA5]' },
           { key: 'resolved', label: 'Résolues', value: counts.resolved, color: 'bg-[#059669]/12 text-[#059669]' },
         ].map((s) => (
           <button
@@ -3557,7 +3563,7 @@ function ReportsView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Signalements citoyens
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -3645,7 +3651,7 @@ function ReportGroup({
   return (
     <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
       <div
-        className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3"
+        className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3"
         style={{ borderLeft: `4px solid ${color}` }}
       >
         <div className="flex items-center gap-2">
@@ -3653,7 +3659,7 @@ function ReportGroup({
             {icon}
           </span>
           <h3
-            className="text-sm font-bold text-[#0026A3]"
+            className="text-sm font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Georgia, "Playfair Display", serif' }}
           >
             {title}
@@ -3849,8 +3855,8 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
     win.document.write(
       `<html><head><title>Historique des signalements</title>` +
         `<style>body{font-family:Arial;padding:20px} table{width:100%;border-collapse:collapse} ` +
-        `th,td{border:1px solid #ddd;padding:8px;text-align:left} th{background:#0026A3;color:white} ` +
-        `.header{background:#0026A3;color:white;padding:15px;border-radius:8px;margin-bottom:20px} ` +
+        `th,td{border:1px solid #ddd;padding:8px;text-align:left} th{background:#0D4FA5;color:white} ` +
+        `.header{background:#0D4FA5;color:white;padding:15px;border-radius:8px;margin-bottom:20px} ` +
         `h1{margin:0}</style></head><body>` +
         `<div class="header"><h1>Historique des signalements</h1>` +
         `<p>Période: ${periodLabel} | ${filtered.length} incidents | ${new Date().toLocaleString('fr-FR')}</p></div>` +
@@ -3870,7 +3876,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
       {/* ---------- Titre + actions export ---------- */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Historique des signalements
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -3883,7 +3889,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
             size="sm"
             onClick={exportCSV}
             disabled={filtered.length === 0}
-            className="gap-1.5 rounded-lg border-[#EAE5DC] text-[#0026A3] hover:bg-[#0026A3]/5"
+            className="gap-1.5 rounded-lg border-[#EAE5DC] text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
           >
             <Download className="h-4 w-4" />
             Exporter CSV
@@ -3892,7 +3898,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
             size="sm"
             onClick={exportPDF}
             disabled={filtered.length === 0}
-            className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+            className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
           >
             <FileBarChart className="h-4 w-4" />
             Exporter PDF
@@ -3915,8 +3921,8 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
               className={cn(
                 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition',
                 active
-                  ? 'bg-[#0026A3] text-white shadow-sm'
-                  : 'border border-[#EAE5DC] bg-white text-[#1A1A1A]/70 hover:border-[#0026A3]/40 hover:text-[#0026A3]',
+                  ? 'bg-[#0D4FA5] text-white shadow-sm'
+                  : 'border border-[#EAE5DC] bg-white text-[#1A1A1A]/70 hover:border-[#0D4FA5]/40 hover:text-[#0D4FA5]',
               )}
             >
               {p.label}
@@ -3925,7 +3931,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
                   'rounded-full px-1.5 py-0.5 text-[10px] font-bold',
                   active
                     ? 'bg-white/20 text-white'
-                    : 'bg-[#0026A3]/10 text-[#0026A3]',
+                    : 'bg-[#0D4FA5]/10 text-[#0D4FA5]',
                 )}
               >
                 {count}
@@ -3938,7 +3944,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
       {/* ---------- Stats synthétiques ---------- */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-[#EAE5DC] bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-[#0026A3]">
+          <div className="flex items-center gap-2 text-[#0D4FA5]">
             <Bell className="h-4 w-4" />
             <span className="text-[10px] font-semibold uppercase tracking-wide">
               Total période
@@ -3971,7 +3977,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
           </p>
         </div>
         <div className="rounded-2xl border border-[#EAE5DC] bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-[#0026A3]">
+          <div className="flex items-center gap-2 text-[#0D4FA5]">
             <Clock className="h-4 w-4" />
             <span className="text-[10px] font-semibold uppercase tracking-wide">
               Temps moyen résolution
@@ -3985,10 +3991,10 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
 
       {/* ---------- Tableau des incidents ---------- */}
       <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-[#EAE5DC] bg-[#0026A3]/5 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[#EAE5DC] bg-[#0D4FA5]/5 px-4 py-3">
           <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-[#0026A3]" />
-            <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+            <Calendar className="h-4 w-4 text-[#0D4FA5]" />
+            <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
               {filtered.length} incident{filtered.length > 1 ? 's' : ''} — {periodLabel}
             </h3>
           </div>
@@ -4010,7 +4016,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
         ) : (
           <div className="max-h-[60vh] overflow-auto">
             <table className="w-full border-collapse text-left text-sm">
-              <thead className="sticky top-0 z-10 bg-[#0026A3] text-white">
+              <thead className="sticky top-0 z-10 bg-[#0D4FA5] text-white">
                 <tr>
                   <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide">
                     Date / Heure
@@ -4282,7 +4288,7 @@ function ArtisansView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Artisans vérifiés
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -4314,7 +4320,7 @@ function ArtisansView({
       {/* Formulaire d'ajout */}
       {showForm && (
         <div className="rounded-2xl border-2 border-[#059669]/20 bg-white p-5 shadow-sm">
-          <h3 className="mb-4 text-sm font-bold text-[#0026A3]">
+          <h3 className="mb-4 text-sm font-bold text-[#0D4FA5]">
             Ajouter un artisan
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -4394,9 +4400,9 @@ function ArtisansView({
                   type="checkbox"
                   checked={form.verified}
                   onChange={(e) => setForm((f) => ({ ...f, verified: e.target.checked }))}
-                  className="h-4 w-4 rounded border-[#EAE5DC] accent-[#0026A3]"
+                  className="h-4 w-4 rounded border-[#EAE5DC] accent-[#0D4FA5]"
                 />
-                <Check className="h-3.5 w-3.5 text-[#0026A3]" />
+                <Check className="h-3.5 w-3.5 text-[#0D4FA5]" />
                 Vérifié
               </label>
               <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#1A1A1A]">
@@ -4443,7 +4449,7 @@ function ArtisansView({
       <div className="flex flex-wrap gap-2 text-xs">
         {[
           { key: 'all' as const, label: 'Tous', value: stats.total, color: 'bg-[#EAE5DC] text-[#1A1A1A]' },
-          { key: 'verified' as const, label: 'Vérifiés', value: stats.verified, color: 'bg-[#0026A3]/12 text-[#0026A3]' },
+          { key: 'verified' as const, label: 'Vérifiés', value: stats.verified, color: 'bg-[#0D4FA5]/12 text-[#0D4FA5]' },
           { key: 'premium' as const, label: 'Premium', value: stats.premium, color: 'bg-[#FFD700]/15 text-[#B8964F]' },
         ].map((s) => (
           <button
@@ -4524,7 +4530,7 @@ function ArtisansView({
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {a.verified && (
-                        <Badge className="bg-[#0026A3]/12 text-[#0026A3] text-[10px]">
+                        <Badge className="bg-[#0D4FA5]/12 text-[#0D4FA5] text-[10px]">
                           <Check className="mr-0.5 h-2.5 w-2.5" /> Vérifié
                         </Badge>
                       )}
@@ -5125,7 +5131,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Commerces
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -5152,12 +5158,12 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
           {/* ============== Section 1 : En attente de validation ============== */}
           <section className="overflow-hidden rounded-2xl border border-[#F97316]/30 bg-white shadow-sm">
             <div
-              className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3"
+              className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3"
               style={{ borderLeft: '4px solid #F97316' }}
             >
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-[#F97316]" />
-                <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+                <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
                   En attente de validation
                 </h3>
               </div>
@@ -5194,10 +5200,10 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
 
           {/* ============== Section 2 : Commerces actifs ============== */}
           <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
               <div className="flex items-center gap-2">
                 <ShoppingBag className="h-4 w-4 text-[#059669]" />
-                <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+                <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
                   Commerces actifs
                 </h3>
               </div>
@@ -5251,9 +5257,9 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
 
           {/* ============== Panneau : Premium activation ============== */}
           <section className="overflow-hidden rounded-2xl border border-[#FFD700]/30 bg-gradient-to-br from-white to-[#FFD700]/5 shadow-sm">
-            <div className="flex items-center gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+            <div className="flex items-center gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
               <Sparkles className="h-4 w-4 text-[#FFD700]" />
-              <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+              <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
                 Activation Premium
               </h3>
               <Badge className="ml-auto bg-[#FFD700]/15 text-[#B8964F]">
@@ -5288,7 +5294,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {(b.premiumFeatures ?? []).includes('menu') && (
-                          <Badge className="bg-[#0026A3]/12 text-[10px] text-[#0026A3]">
+                          <Badge className="bg-[#0D4FA5]/12 text-[10px] text-[#0D4FA5]">
                             <Utensils className="mr-0.5 h-2.5 w-2.5" /> Menu
                           </Badge>
                         )}
@@ -5364,9 +5370,9 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
               <button
                 type="button"
                 onClick={() => handleActivatePremiumWithFeature('menu')}
-                className="flex w-full items-center gap-3 rounded-xl border-2 border-[#EAE5DC] bg-white p-3 text-left transition hover:border-[#0026A3] hover:bg-[#0026A3]/5"
+                className="flex w-full items-center gap-3 rounded-xl border-2 border-[#EAE5DC] bg-white p-3 text-left transition hover:border-[#0D4FA5] hover:bg-[#0D4FA5]/5"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0026A3]/12 text-[#0026A3]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0D4FA5]/12 text-[#0D4FA5]">
                   <Utensils className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -5541,7 +5547,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                         loading="lazy"
                       />
                     ) : (
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0026A3]/12 text-[#0026A3]">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0D4FA5]/12 text-[#0D4FA5]">
                         <Utensils className="h-4 w-4" />
                       </span>
                     )}
@@ -5683,7 +5689,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                     <button
                       type="button"
                       onClick={() => menuFileRefs.current[idx]?.click()}
-                      className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EAE5DC] bg-white transition hover:border-[#0026A3] hover:shadow-md"
+                      className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-[#EAE5DC] bg-white transition hover:border-[#0D4FA5] hover:shadow-md"
                       aria-label={`Photo du plat ${idx + 1}`}
                     >
                       {item.photo ? (
@@ -5724,7 +5730,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                           onChange={(e) => updateMenuItem(idx, { name: e.target.value })}
                           placeholder="ex : Thiéboudienne au poisson"
                           maxLength={80}
-                          className="mt-0.5 w-full rounded-lg border border-[#EAE5DC] bg-white px-2.5 py-1.5 text-sm focus:border-[#0026A3] focus:outline-none focus:ring-1 focus:ring-[#0026A3]/20"
+                          className="mt-0.5 w-full rounded-lg border border-[#EAE5DC] bg-white px-2.5 py-1.5 text-sm focus:border-[#0D4FA5] focus:outline-none focus:ring-1 focus:ring-[#0D4FA5]/20"
                         />
                       </div>
                       <div>
@@ -5743,7 +5749,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                             })
                           }
                           placeholder="2500"
-                          className="mt-0.5 w-full rounded-lg border border-[#EAE5DC] bg-white px-2.5 py-1.5 text-sm tabular-nums focus:border-[#0026A3] focus:outline-none focus:ring-1 focus:ring-[#0026A3]/20"
+                          className="mt-0.5 w-full rounded-lg border border-[#EAE5DC] bg-white px-2.5 py-1.5 text-sm tabular-nums focus:border-[#0D4FA5] focus:outline-none focus:ring-1 focus:ring-[#0D4FA5]/20"
                         />
                       </div>
                     </div>
@@ -5769,7 +5775,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                 variant="outline"
                 onClick={addMenuItem}
                 disabled={savingMenu || menuItems.length >= 10}
-                className="border-[#0026A3]/30 text-[#0026A3] hover:bg-[#0026A3]/5"
+                className="border-[#0D4FA5]/30 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
               >
                 <Plus className="mr-1 h-3.5 w-3.5" /> Ajouter un plat
               </Button>
@@ -5789,7 +5795,7 @@ function BusinessManagementView({ onRefresh }: { onRefresh?: () => Promise<void>
                 size="sm"
                 onClick={handleSaveMenu}
                 disabled={savingMenu}
-                className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+                className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
               >
                 {savingMenu ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -6373,7 +6379,7 @@ function BusinessCard({
                   size="sm"
                   variant="outline"
                   onClick={onViewMenu}
-                  className="border-[#0026A3]/30 text-[#0026A3] hover:bg-[#0026A3]/5"
+                  className="border-[#0D4FA5]/30 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
                 >
                   <Utensils className="mr-1 h-3.5 w-3.5" /> Menu ({(b.menu ?? []).length})
                 </Button>
@@ -6394,7 +6400,7 @@ function BusinessCard({
                 <Button
                   size="sm"
                   onClick={() => handleAction(onEditMenu)}
-                  className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+                  className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
                   aria-label={`Éditer le menu de ${b.name}`}
                 >
                   <Utensils className="h-3.5 w-3.5" />
@@ -6548,7 +6554,7 @@ function taxReportStatusInfo(status: string): { label: string; bg: string; color
     case 'reported':
       return { label: 'Signalé', bg: 'bg-[#F97316]/12 text-[#F97316]', color: COLOR_ORANGE }
     case 'verified':
-      return { label: 'Vérifié', bg: 'bg-[#0026A3]/12 text-[#0026A3]', color: COLOR_BLUE }
+      return { label: 'Vérifié', bg: 'bg-[#0D4FA5]/12 text-[#0D4FA5]', color: COLOR_BLUE }
     case 'tax_collected':
       return { label: 'Taxe encaissée', bg: 'bg-[#059669]/12 text-[#059669]', color: COLOR_GREEN }
     case 'rewarded':
@@ -6712,7 +6718,7 @@ function TaxReportsView() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Rapports fiscaux citoyens
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -6729,7 +6735,7 @@ function TaxReportsView() {
         {[
           { key: 'all', label: 'Tous', value: counts.all, color: 'bg-[#EAE5DC] text-[#1A1A1A]' },
           { key: 'reported', label: 'Signalés', value: counts.reported, color: 'bg-[#F97316]/12 text-[#F97316]' },
-          { key: 'verified', label: 'Vérifiés', value: counts.verified, color: 'bg-[#0026A3]/12 text-[#0026A3]' },
+          { key: 'verified', label: 'Vérifiés', value: counts.verified, color: 'bg-[#0D4FA5]/12 text-[#0D4FA5]' },
           { key: 'tax_collected', label: 'Encaissés', value: counts.tax_collected, color: 'bg-[#059669]/12 text-[#059669]' },
           { key: 'rewarded', label: 'Récompensés', value: counts.rewarded, color: 'bg-[#FFD700]/15 text-[#B8964F]' },
         ].map((s) => (
@@ -7100,7 +7106,7 @@ function TaxReportCard({
               size="sm"
               onClick={() => handleAction(onValidate)}
               disabled={pending}
-              className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+              className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
             >
               {pending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -7410,7 +7416,7 @@ function MairieDynamicView() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
           Mairie dynamique
         </h2>
         <p className="text-xs text-[#1A1A1A]/55">
@@ -7464,9 +7470,9 @@ function MairieDynamicView() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Horaires éditables */}
         <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-          <div className="flex items-center gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+          <div className="flex items-center gap-2 border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
             <Clock className="h-4 w-4 text-[#1A1A1A]" />
-            <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+            <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
               Horaires d&apos;ouverture
             </h3>
             <Badge variant="outline" className="ml-auto border-[#EAE5DC] text-[10px] text-[#1A1A1A]/60">
@@ -7507,17 +7513,17 @@ function MairieDynamicView() {
 
         {/* Services éditables */}
         <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
             <div className="flex items-center gap-2">
               <Landmark className="h-4 w-4 text-[#1A1A1A]" />
-              <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+              <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
                 Services municipaux
               </h3>
             </div>
             <Button
               size="sm"
               onClick={openAddService}
-              className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+              className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
             >
               <Plus className="h-3.5 w-3.5" /> Ajouter un service
             </Button>
@@ -7636,10 +7642,10 @@ function MairieDynamicView() {
 
       {/* Annonces éditables */}
       <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-[#FFD700]" />
-            <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+            <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
               Annonces récentes
             </h3>
           </div>
@@ -7818,7 +7824,7 @@ function RevenueView({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
           Revenus artisans
         </h2>
         <p className="text-xs text-[#1A1A1A]/55">
@@ -7880,7 +7886,7 @@ function RevenueView({
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-[#059669]" />
-            <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+            <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
               Tendance mensuelle
             </h3>
           </div>
@@ -7923,10 +7929,10 @@ function RevenueView({
 
       {/* Top artisans */}
       <section className="overflow-hidden rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0026A3]/5 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[#EAE5DC] border-l-4 border-l-[#FFD700] bg-[#0D4FA5]/5 px-4 py-3">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-[#FFD700]" />
-            <h3 className="text-sm font-bold text-[#0026A3]" style={SERIF}>
+            <h3 className="text-sm font-bold text-[#0D4FA5]" style={SERIF}>
               Top artisans contributeurs
             </h3>
           </div>
@@ -8134,7 +8140,7 @@ function PlatesMapView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Carte des plaques
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -8640,7 +8646,7 @@ function AnnouncementsView() {
       {/* Header + bouton créer */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
             Annonces vocales
           </h2>
           <p className="text-sm text-[#1A1A1A]/60">
@@ -8659,7 +8665,7 @@ function AnnouncementsView() {
       {/* Formulaire de création */}
       {showForm && (
         <div className="rounded-2xl border-2 border-[#6B4C9A]/20 bg-white p-5 shadow-sm">
-          <h3 className="mb-4 text-sm font-bold text-[#0026A3]">Créer une annonce</h3>
+          <h3 className="mb-4 text-sm font-bold text-[#0D4FA5]">Créer une annonce</h3>
           <div className="space-y-3">
             {/* Titre */}
             <div>
@@ -8935,7 +8941,7 @@ function TransportView() {
 
   const typeColor = (t: Transport['type']) =>
     t === 'bus'
-      ? { bg: 'bg-[#0026A3]/12 text-[#0026A3]', color: COLOR_BLUE, emoji: '🚌' }
+      ? { bg: 'bg-[#0D4FA5]/12 text-[#0D4FA5]', color: COLOR_BLUE, emoji: '🚌' }
       : t === 'train'
         ? { bg: 'bg-[#6B4C9A]/12 text-[#6B4C9A]', color: COLOR_PURPLE, emoji: '🚆' }
         : { bg: 'bg-[#FFD700]/15 text-[#B8964F]', color: COLOR_GOLD, emoji: '🚕' }
@@ -8946,7 +8952,7 @@ function TransportView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Transports urbains
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -8956,7 +8962,7 @@ function TransportView() {
         <Button
           size="sm"
           onClick={() => setShowForm((v) => !v)}
-          className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+          className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
         >
           {showForm ? (
             <>
@@ -8972,9 +8978,9 @@ function TransportView() {
 
       {/* Formulaire d'ajout */}
       {showForm && (
-        <div className="rounded-2xl border-2 border-[#0026A3]/20 bg-white p-5 shadow-sm">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#0026A3]">
-            <Bus className="h-4 w-4 text-[#0026A3]" /> Ajouter une ligne de transport
+        <div className="rounded-2xl border-2 border-[#0D4FA5]/20 bg-white p-5 shadow-sm">
+          <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#0D4FA5]">
+            <Bus className="h-4 w-4 text-[#0D4FA5]" /> Ajouter une ligne de transport
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -8984,7 +8990,7 @@ function TransportView() {
                 value={form.line}
                 onChange={(e) => setForm((f) => ({ ...f, line: e.target.value }))}
                 placeholder="ex : Bus 25, TER Dakar-AIBD, Taxi collectif Médina"
-                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/15"
+                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0D4FA5] focus:outline-none focus:ring-2 focus:ring-[#0D4FA5]/15"
               />
             </div>
             <div>
@@ -8994,7 +9000,7 @@ function TransportView() {
                 value={form.destination}
                 onChange={(e) => setForm((f) => ({ ...f, destination: e.target.value }))}
                 placeholder="ex : Plateau → Pikine"
-                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/15"
+                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0D4FA5] focus:outline-none focus:ring-2 focus:ring-[#0D4FA5]/15"
               />
             </div>
             <div className="sm:col-span-2">
@@ -9004,7 +9010,7 @@ function TransportView() {
                 value={form.schedule}
                 onChange={(e) => setForm((f) => ({ ...f, schedule: e.target.value }))}
                 placeholder="ex : Toutes les 15 min · 6h - 22h"
-                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0026A3] focus:outline-none focus:ring-2 focus:ring-[#0026A3]/15"
+                className="mt-1 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2 text-sm focus:border-[#0D4FA5] focus:outline-none focus:ring-2 focus:ring-[#0D4FA5]/15"
               />
             </div>
             <div className="sm:col-span-2">
@@ -9018,8 +9024,8 @@ function TransportView() {
                     className={cn(
                       'flex-1 rounded-xl border-2 px-3 py-2 text-sm font-medium capitalize transition',
                       form.type === t
-                        ? 'border-[#0026A3] bg-[#0026A3]/8 text-[#0026A3]'
-                        : 'border-[#EAE5DC] bg-white text-[#1A1A1A]/60 hover:border-[#0026A3]/40',
+                        ? 'border-[#0D4FA5] bg-[#0D4FA5]/8 text-[#0D4FA5]'
+                        : 'border-[#EAE5DC] bg-white text-[#1A1A1A]/60 hover:border-[#0D4FA5]/40',
                     )}
                   >
                     {t === 'bus' ? '🚌 Bus' : t === 'train' ? '🚆 Train' : '🚕 Taxi'}
@@ -9040,7 +9046,7 @@ function TransportView() {
             <Button
               size="sm"
               onClick={handleAdd}
-              className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+              className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
             >
               <Plus className="h-4 w-4" /> Ajouter
             </Button>
@@ -9279,7 +9285,7 @@ function TeamsView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={SERIF}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={SERIF}>
             Équipes terrain
           </h2>
           <p className="text-xs text-[#1A1A1A]/55">
@@ -9306,7 +9312,7 @@ function TeamsView() {
       {/* Formulaire d'ajout */}
       {showForm && (
         <div className="rounded-2xl border-2 border-[#059669]/20 bg-white p-5 shadow-sm">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#0026A3]">
+          <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#0D4FA5]">
             <Users2 className="h-4 w-4 text-[#059669]" /> Ajouter un membre d&apos;équipe
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -9477,7 +9483,7 @@ function TeamsView() {
                 <button
                   type="button"
                   onClick={() => setQrModalMember(tm)}
-                  className="group mb-3 flex w-full items-center gap-3 rounded-lg border border-[#EAE5DC] bg-[#FAFAF7] p-2 text-left transition hover:border-[#0026A3] hover:bg-[#0026A3]/3"
+                  className="group mb-3 flex w-full items-center gap-3 rounded-lg border border-[#EAE5DC] bg-[#FAFAF7] p-2 text-left transition hover:border-[#0D4FA5] hover:bg-[#0D4FA5]/3"
                   aria-label={`Afficher le QR PWA de ${tm.name}`}
                   title="Cliquez pour agrandir le QR PWA"
                 >
@@ -9488,13 +9494,13 @@ function TeamsView() {
                     loading="lazy"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1 text-xs font-bold text-[#0026A3]">
+                    <p className="flex items-center gap-1 text-xs font-bold text-[#0D4FA5]">
                       <QrCode className="h-3.5 w-3.5" /> PWA Staff
                     </p>
                     <p className="mt-0.5 truncate text-[11px] text-[#1A1A1A]/55">
                       Flashez pour ouvrir l&apos;app staff de {tm.name.split(' ')[0]}
                     </p>
-                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#0026A3]/70 group-hover:underline">
+                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#0D4FA5]/70 group-hover:underline">
                       Agrandir →
                     </span>
                   </div>
@@ -9511,7 +9517,7 @@ function TeamsView() {
                   <button
                     type="button"
                     onClick={() => setQrModalMember(tm)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0026A3]/12 px-3 py-2 text-xs font-semibold text-[#0026A3] transition hover:bg-[#0026A3] hover:text-white"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0D4FA5]/12 px-3 py-2 text-xs font-semibold text-[#0D4FA5] transition hover:bg-[#0D4FA5] hover:text-white"
                     aria-label={`QR PWA de ${tm.name}`}
                     title="Afficher le QR PWA"
                   >
@@ -9608,8 +9614,8 @@ function TeamsView() {
                 </span>
               </div>
 
-              <div className="flex w-full items-center gap-2 rounded-lg bg-[#0026A3]/5 p-2">
-                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#0026A3]/70">
+              <div className="flex w-full items-center gap-2 rounded-lg bg-[#0D4FA5]/5 p-2">
+                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#0D4FA5]/70">
                   Lien PWA
                 </span>
                 <code className="min-w-0 flex-1 truncate text-[11px] text-[#1A1A1A]/70">
@@ -9625,7 +9631,7 @@ function TeamsView() {
                 download={`qr-pwa-${qrModalMember.name
                   .toLowerCase()
                   .replace(/\s+/g, '-')}.png`}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0026A3] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1E40AF]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D4FA5] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0A3D82]"
               >
                 <Download className="h-4 w-4" /> Télécharger
               </a>
@@ -9725,7 +9731,7 @@ function TarifsView() {
   }
 
   const tierCards: { key: keyof PricingTiers; icon: typeof Tag; color: string; target: string }[] = [
-    { key: 'menu', icon: Utensils, color: '#0026A3', target: 'Restaurants' },
+    { key: 'menu', icon: Utensils, color: '#0D4FA5', target: 'Restaurants' },
     { key: 'priceGrid', icon: Wrench, color: '#00A651', target: 'Artisans' },
     { key: 'sponsored', icon: Sparkles, color: '#FFD700', target: 'Tous commerces' },
   ]
@@ -9735,7 +9741,7 @@ function TarifsView() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#0026A3]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
             Tarifs Premium
           </h2>
           <p className="text-sm text-[#1A1A1A]/60">
@@ -9942,8 +9948,8 @@ function ServicePhoneRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-[#0026A3]/10 bg-white p-3 shadow-sm">
-      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0026A3]">
+    <div className="rounded-xl border border-[#0D4FA5]/10 bg-white p-3 shadow-sm">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0D4FA5]">
         {label}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
@@ -9974,7 +9980,7 @@ function ServicePhoneField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+        className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
       />
     </div>
   )
@@ -10125,7 +10131,7 @@ function QrCodeConfigView() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h2
-            className="text-xl font-bold text-[#0026A3]"
+            className="text-xl font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             QR Code citoyen
@@ -10137,7 +10143,7 @@ function QrCodeConfigView() {
         <Button
           onClick={handleSave}
           disabled={saving}
-          className="gap-2 rounded-xl bg-[#0026A3] text-white hover:bg-[#FFD700] hover:text-[#1A1A1A]"
+          className="gap-2 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#FFD700] hover:text-[#1A1A1A]"
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           {saving ? 'Enregistrement…' : 'Enregistrer'}
@@ -10145,7 +10151,7 @@ function QrCodeConfigView() {
       </div>
 
       {/* Aperçu en-tête QR */}
-      <div className="rounded-2xl bg-[#0026A3] p-5 text-white">
+      <div className="rounded-2xl bg-[#0D4FA5] p-5 text-white">
         <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#FFD700]">
           <QrCode className="size-4" />
           Aperçu de l'en-tête QR
@@ -10160,9 +10166,9 @@ function QrCodeConfigView() {
       </div>
 
       {/* Carte : Titre + Sous-titre */}
-      <div className="rounded-2xl border border-[#0026A3]/15 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-[#0D4FA5]/15 bg-white p-5 shadow-sm">
         <h3
-          className="mb-4 text-base font-bold text-[#0026A3]"
+          className="mb-4 text-base font-bold text-[#0D4FA5]"
           style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
         >
           Message d'accueil
@@ -10178,7 +10184,7 @@ function QrCodeConfigView() {
               maxLength={200}
               onChange={(e) => setQrTitle(e.target.value)}
               placeholder="Bonjour, je suis Aminata."
-              className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+              className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
             />
             <p className="mt-1 text-xs text-[#1A1A1A]/50">
               {qrTitle.length}/200 — salutation principale affichée en en-tête.
@@ -10194,7 +10200,7 @@ function QrCodeConfigView() {
               maxLength={300}
               onChange={(e) => setQrSubtitle(e.target.value)}
               placeholder="Je suis là pour vous aider dans votre quartier."
-              className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+              className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
             />
             <p className="mt-1 text-xs text-[#1A1A1A]/50">
               {qrSubtitle.length}/300 — phrase affichée sous le titre.
@@ -10204,9 +10210,9 @@ function QrCodeConfigView() {
       </div>
 
       {/* Carte : Assistante vocale (nom personnalisable) */}
-      <div className="rounded-2xl border border-[#0026A3]/15 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-[#0D4FA5]/15 bg-white p-5 shadow-sm">
         <h3
-          className="mb-1 text-base font-bold text-[#0026A3]"
+          className="mb-1 text-base font-bold text-[#0D4FA5]"
           style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
         >
           Assistante vocale
@@ -10224,7 +10230,7 @@ function QrCodeConfigView() {
             maxLength={30}
             onChange={(e) => setAminataName(e.target.value)}
             placeholder="Aminata, Marianne, Marie, Amina…"
-            className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+            className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
           />
           <p className="mt-1 text-xs text-[#1A1A1A]/50">
             {aminataName.length}/30 — par défaut « Aminata ». Sera mis en
@@ -10234,11 +10240,11 @@ function QrCodeConfigView() {
       </div>
 
       {/* Carte : Services municipaux */}
-      <div className="rounded-2xl border border-[#0026A3]/15 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-[#0D4FA5]/15 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h3
-              className="text-base font-bold text-[#0026A3]"
+              className="text-base font-bold text-[#0D4FA5]"
               style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
             >
               Services municipaux
@@ -10250,7 +10256,7 @@ function QrCodeConfigView() {
           <Button
             onClick={addService}
             disabled={mairieServices.length >= 20}
-            className="gap-2 rounded-xl bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+            className="gap-2 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
           >
             <Plus className="size-4" />
             Ajouter un service
@@ -10258,7 +10264,7 @@ function QrCodeConfigView() {
         </div>
 
         {mairieServices.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#0026A3]/25 bg-[#0026A3]/5 p-6 text-center">
+          <div className="rounded-xl border border-dashed border-[#0D4FA5]/25 bg-[#0D4FA5]/5 p-6 text-center">
             <p className="text-sm text-[#1A1A1A]/60">
               Aucun service configuré. Cliquez sur « Ajouter un service » pour commencer.
             </p>
@@ -10268,7 +10274,7 @@ function QrCodeConfigView() {
             {mairieServices.map((service, index) => (
               <div
                 key={index}
-                className="rounded-xl border border-[#0026A3]/10 bg-white p-3 shadow-sm"
+                className="rounded-xl border border-[#0D4FA5]/10 bg-white p-3 shadow-sm"
               >
                 <div className="flex items-center gap-3">
                   <div className="grid flex-1 gap-3 sm:grid-cols-2">
@@ -10280,7 +10286,7 @@ function QrCodeConfigView() {
                         value={service.label}
                         onChange={(e) => updateService(index, 'label', e.target.value)}
                         placeholder="Ex : État civil"
-                        className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+                        className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
                       />
                     </div>
                     <div>
@@ -10291,7 +10297,7 @@ function QrCodeConfigView() {
                         value={service.phone}
                         onChange={(e) => updateService(index, 'phone', e.target.value)}
                         placeholder="Ex : +221 33 800 00 00"
-                        className="border-[#0026A3]/20 focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+                        className="border-[#0D4FA5]/20 focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
                       />
                     </div>
                   </div>
@@ -10317,10 +10323,10 @@ function QrCodeConfigView() {
           UrgenceView de la PWA citoyenne. Les services d'urgence (Police /
           Pompiers / SAMU) n'ont qu'un numéro — pré-rempli avec les numéros
           nationaux 17 / 18 / 1515. */}
-      <div className="rounded-2xl border border-[#0026A3]/15 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-[#0D4FA5]/15 bg-white p-5 shadow-sm">
         <div className="mb-1">
           <h3
-            className="text-base font-bold text-[#0026A3]"
+            className="text-base font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             Téléphones &amp; Services
@@ -10483,7 +10489,7 @@ function QrCodeConfigView() {
         <Button
           onClick={handleSave}
           disabled={saving}
-          className="gap-2 rounded-xl bg-[#0026A3] px-6 text-white hover:bg-[#FFD700] hover:text-[#1A1A1A]"
+          className="gap-2 rounded-xl bg-[#0D4FA5] px-6 text-white hover:bg-[#FFD700] hover:text-[#1A1A1A]"
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           {saving ? 'Enregistrement…' : 'Enregistrer'}
@@ -10694,7 +10700,7 @@ function AppointmentsView() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2
-            className="text-xl font-bold text-[#0026A3]"
+            className="text-xl font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             Rendez-vous
@@ -10928,7 +10934,7 @@ function AppointmentsView() {
                         size="sm"
                         onClick={() => updateStatus(a.id, 'completed')}
                         disabled={busy}
-                        className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+                        className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
                       >
                         {busy ? (
                           <Loader2 className="size-3.5 animate-spin" />
@@ -10971,13 +10977,13 @@ function AppointmentsView() {
                       }}
                       placeholder="marie@mairie.sn"
                       disabled={busyAssign}
-                      className="h-9 min-w-[220px] flex-1 border-[#0026A3]/20 text-sm focus:border-[#0026A3] focus-visible:ring-[#0026A3]/30"
+                      className="h-9 min-w-[220px] flex-1 border-[#0D4FA5]/20 text-sm focus:border-[#0D4FA5] focus-visible:ring-[#0D4FA5]/30"
                     />
                     <Button
                       size="sm"
                       onClick={() => assignRdv(a.id, assignValue)}
                       disabled={busyAssign || !assignValue.trim()}
-                      className="gap-1.5 rounded-lg bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+                      className="gap-1.5 rounded-lg bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
                     >
                       {busyAssign ? (
                         <Loader2 className="size-3.5 animate-spin" />
@@ -11007,7 +11013,7 @@ function AppointmentsView() {
 //   - Top 10 staff par nombre d'incidents
 //   - Note SLA : 2h urgences / 48h signalements
 //   - Export CSV de la table SLA
-// Couleurs : bleu #0026A3, jaune #FFD700, rouge #E30613 (dépassements)
+// Couleurs : bleu #0D4FA5, jaune #FFD700, rouge #E30613 (dépassements)
 // ============================================================
 
 type SlaBucket = {
@@ -11042,7 +11048,7 @@ type SlaResponse = {
 
 const SLA_RED = '#E30613'
 const SLA_YELLOW = '#FFD700'
-const SLA_BLUE = '#0026A3'
+const SLA_BLUE = '#0D4FA5'
 
 /** Formatte un nombre de minutes en "1 h 12" / "45 min" / "—" */
 function fmtMin(min: number | null | undefined): string {
@@ -11197,11 +11203,11 @@ function SlaView() {
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-28 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
           ))}
         </div>
-        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
-        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
       </div>
     )
   }
@@ -11230,7 +11236,7 @@ function SlaView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
-            className="text-xl font-bold text-[#0026A3]"
+            className="text-xl font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             SLA &amp; Performance
@@ -11245,7 +11251,7 @@ function SlaView() {
           size="sm"
           onClick={exportCSV}
           disabled={o.total === 0}
-          className="gap-1.5 rounded-lg border-[#EAE5DC] text-[#0026A3] hover:bg-[#0026A3]/5"
+          className="gap-1.5 rounded-lg border-[#EAE5DC] text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
         >
           <Download className="h-4 w-4" /> Exporter CSV
         </Button>
@@ -11253,16 +11259,16 @@ function SlaView() {
 
       {/* ---------- KPI cards (4) ---------- */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border-2 border-[#0026A3]/15 bg-white p-4 shadow-sm">
+        <div className="rounded-2xl border-2 border-[#0D4FA5]/15 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-[#0026A3]/10 p-2">
-              <Bell className="size-4 text-[#0026A3]" />
+            <span className="rounded-lg bg-[#0D4FA5]/10 p-2">
+              <Bell className="size-4 text-[#0D4FA5]" />
             </span>
             <span className="text-xs font-semibold text-[#1A1A1A]/60">
               Incidents 30 j
             </span>
           </div>
-          <p className="mt-3 text-2xl font-bold text-[#0026A3] tabular-nums">
+          <p className="mt-3 text-2xl font-bold text-[#0D4FA5] tabular-nums">
             {o.total}
           </p>
         </div>
@@ -11324,11 +11330,11 @@ function SlaView() {
 
       {/* ---------- Par service ---------- */}
       <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
-        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">Par service</h3>
+        <h3 className="mb-3 text-sm font-bold text-[#0D4FA5]">Par service</h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse">
             <thead>
-              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+              <tr className="border-b-2 border-[#0D4FA5]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
                 <th className="px-3 py-2">Service</th>
                 <th className="px-3 py-2 text-center">Nb</th>
                 <th className="px-3 py-2 text-center">Temps moyen</th>
@@ -11354,11 +11360,11 @@ function SlaView() {
 
       {/* ---------- Par catégorie ---------- */}
       <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
-        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">Par catégorie</h3>
+        <h3 className="mb-3 text-sm font-bold text-[#0D4FA5]">Par catégorie</h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse">
             <thead>
-              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+              <tr className="border-b-2 border-[#0D4FA5]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
                 <th className="px-3 py-2">Catégorie</th>
                 <th className="px-3 py-2 text-center">Nb</th>
                 <th className="px-3 py-2 text-center">Temps moyen</th>
@@ -11384,13 +11390,13 @@ function SlaView() {
 
       {/* ---------- Performance par agent (top 10) ---------- */}
       <div className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm">
-        <h3 className="mb-3 text-sm font-bold text-[#0026A3]">
+        <h3 className="mb-3 text-sm font-bold text-[#0D4FA5]">
           Performance par agent (top 10)
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse">
             <thead>
-              <tr className="border-b-2 border-[#0026A3]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
+              <tr className="border-b-2 border-[#0D4FA5]/20 text-left text-xs font-bold uppercase text-[#1A1A1A]/50">
                 <th className="px-3 py-2">Agent</th>
                 <th className="px-3 py-2 text-center">Nb</th>
                 <th className="px-3 py-2 text-center">Temps moyen</th>
@@ -11627,10 +11633,10 @@ function ChefsQuartierView() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-12 animate-pulse rounded-xl bg-[#0026A3]/5" />
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+            <div key={i} className="h-32 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
           ))}
         </div>
       </div>
@@ -11657,7 +11663,7 @@ function ChefsQuartierView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
-            className="text-xl font-bold text-[#0026A3]"
+            className="text-xl font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             Chefs de Quartier
@@ -11666,16 +11672,16 @@ function ChefsQuartierView() {
             Annuaire des {totalCommunes} communes de la région de Dakar.
           </p>
         </div>
-        <div className="min-w-[220px] flex-1 rounded-xl border-2 border-[#0026A3]/15 bg-white px-3 py-2 sm:max-w-xs">
+        <div className="min-w-[220px] flex-1 rounded-xl border-2 border-[#0D4FA5]/15 bg-white px-3 py-2 sm:max-w-xs">
           <div className="mb-1 flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#0026A3]">Progression</span>
+            <span className="font-semibold text-[#0D4FA5]">Progression</span>
             <span className="tabular-nums text-[#1A1A1A]/70">
               {configuredCount} / {totalCommunes} communes
             </span>
           </div>
           <Progress
             value={totalCommunes > 0 ? (configuredCount / totalCommunes) * 100 : 0}
-            className="h-2 bg-[#0026A3]/15"
+            className="h-2 bg-[#0D4FA5]/15"
           />
         </div>
       </div>
@@ -11688,11 +11694,11 @@ function ChefsQuartierView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher une commune…"
-            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0026A3]"
+            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0D4FA5]"
           />
         </div>
         <Select value={deptFilter} onValueChange={setDeptFilter}>
-          <SelectTrigger className="w-[200px] border-[#EAE5DC] focus:ring-[#0026A3]/30">
+          <SelectTrigger className="w-[200px] border-[#EAE5DC] focus:ring-[#0D4FA5]/30">
             <SelectValue placeholder="Tous les départements" />
           </SelectTrigger>
           <SelectContent>
@@ -11722,9 +11728,9 @@ function ChefsQuartierView() {
               className="rounded-2xl border-2 border-[#EAE5DC] bg-white p-4 shadow-sm"
             >
               <div className="mb-3 flex items-center gap-2">
-                <Landmark className="size-4 text-[#0026A3]" />
-                <h3 className="text-sm font-bold text-[#0026A3]">{dept.department}</h3>
-                <Badge variant="outline" className="ml-1 border-[#0026A3]/20 text-[#0026A3]">
+                <Landmark className="size-4 text-[#0D4FA5]" />
+                <h3 className="text-sm font-bold text-[#0D4FA5]">{dept.department}</h3>
+                <Badge variant="outline" className="ml-1 border-[#0D4FA5]/20 text-[#0D4FA5]">
                   {dept.communes.length} communes
                 </Badge>
               </div>
@@ -11752,7 +11758,7 @@ function ChefsQuartierView() {
                             size="sm"
                             variant="ghost"
                             onClick={() => openEdit(chef)}
-                            className="h-7 px-2 text-[#0026A3] hover:bg-[#0026A3]/5"
+                            className="h-7 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
                           >
                             <Pencil className="size-3.5" />
                           </Button>
@@ -11760,7 +11766,7 @@ function ChefsQuartierView() {
                           <Button
                             size="sm"
                             onClick={() => openAdd(c)}
-                            className="h-7 gap-1 rounded-lg bg-[#0026A3] px-2 text-white hover:bg-[#1E40AF]"
+                            className="h-7 gap-1 rounded-lg bg-[#0D4FA5] px-2 text-white hover:bg-[#0A3D82]"
                           >
                             <Plus className="size-3.5" />
                             Ajouter
@@ -11777,7 +11783,7 @@ function ChefsQuartierView() {
                           {chef.phone && telUrl && (
                             <a
                               href={telUrl}
-                              className="flex items-center gap-1.5 text-[#0026A3] hover:underline"
+                              className="flex items-center gap-1.5 text-[#0D4FA5] hover:underline"
                             >
                               <Phone className="size-3" />
                               {chef.phone}
@@ -11809,7 +11815,7 @@ function ChefsQuartierView() {
                           {chef.email && (
                             <a
                               href={`mailto:${chef.email}`}
-                              className="flex items-center gap-1.5 text-[#0026A3] hover:underline"
+                              className="flex items-center gap-1.5 text-[#0D4FA5] hover:underline"
                             >
                               <Mail className="size-3" />
                               <span className="truncate">{chef.email}</span>
@@ -11832,7 +11838,7 @@ function ChefsQuartierView() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle className="text-[#0026A3]">
+            <DialogTitle className="text-[#0D4FA5]">
               {chefsByCode[editingCommune?.code ?? ''] ? 'Éditer le chef' : 'Ajouter un chef'}
             </DialogTitle>
             <DialogDescription>
@@ -11852,7 +11858,7 @@ function ChefsQuartierView() {
                 value={form.chefName}
                 onChange={(e) => setForm((f) => ({ ...f, chefName: e.target.value }))}
                 placeholder="Ex : Mamadou Diop"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -11865,7 +11871,7 @@ function ChefsQuartierView() {
                   value={form.phone}
                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   placeholder="77 123 45 67"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
               <div className="grid gap-1.5">
@@ -11877,7 +11883,7 @@ function ChefsQuartierView() {
                   value={form.whatsapp}
                   onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))}
                   placeholder="+221 77 123 45 67"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
             </div>
@@ -11891,7 +11897,7 @@ function ChefsQuartierView() {
                 value={form.email}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                 placeholder="chef.quartier@mairie.sn"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
             <div className="grid gap-1.5">
@@ -11903,7 +11909,7 @@ function ChefsQuartierView() {
                 value={form.hours}
                 onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))}
                 placeholder="Lun-Ven 8h-16h"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
             <div className="grid gap-1.5">
@@ -11915,7 +11921,7 @@ function ChefsQuartierView() {
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 placeholder="Ex : Place du Marché, Médina"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
           </div>
@@ -11932,7 +11938,7 @@ function ChefsQuartierView() {
             <Button
               onClick={handleSave}
               disabled={saving}
-              className="gap-1.5 bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+              className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
             >
               {saving ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -12191,13 +12197,13 @@ function HealthProvidersView() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-12 animate-pulse rounded-xl bg-[#0026A3]/5" />
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
           ))}
         </div>
-        <div className="h-64 animate-pulse rounded-2xl bg-[#0026A3]/5" />
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
       </div>
     )
   }
@@ -12222,7 +12228,7 @@ function HealthProvidersView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2
-            className="text-xl font-bold text-[#0026A3]"
+            className="text-xl font-bold text-[#0D4FA5]"
             style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
           >
             Santé
@@ -12233,7 +12239,7 @@ function HealthProvidersView() {
         </div>
         <Button
           onClick={openAdd}
-          className="gap-1.5 rounded-xl bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+          className="gap-1.5 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
         >
           <Plus className="size-4" /> Ajouter
         </Button>
@@ -12243,10 +12249,10 @@ function HealthProvidersView() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
           <div className="flex items-center gap-2">
-            <HeartPulse className="size-4 text-[#0026A3]" />
+            <HeartPulse className="size-4 text-[#0D4FA5]" />
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Total</p>
           </div>
-          <p className="mt-1 text-2xl font-bold text-[#0026A3]">{stats.total}</p>
+          <p className="mt-1 text-2xl font-bold text-[#0D4FA5]">{stats.total}</p>
         </div>
         <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
           <div className="flex items-center gap-2">
@@ -12270,13 +12276,13 @@ function HealthProvidersView() {
           <div className="flex items-center gap-2">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Centres</p>
           </div>
-          <p className="mt-1 text-2xl font-bold text-[#0026A3]">{stats.centre_sante}</p>
+          <p className="mt-1 text-2xl font-bold text-[#0D4FA5]">{stats.centre_sante}</p>
         </div>
       </div>
 
       {/* ---------- Filtres par type (tabs) + recherche ---------- */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-[#0026A3]/5 p-1">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
           {HEALTH_TYPE_FILTERS.map((f) => (
             <button
               key={f.value}
@@ -12284,7 +12290,7 @@ function HealthProvidersView() {
               className={cn(
                 'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
                 typeFilter === f.value
-                  ? 'bg-[#0026A3] text-white shadow-sm'
+                  ? 'bg-[#0D4FA5] text-white shadow-sm'
                   : 'text-[#1A1A1A]/70 hover:bg-white',
               )}
             >
@@ -12298,7 +12304,7 @@ function HealthProvidersView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Rechercher par nom, quartier, téléphone…"
-            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0026A3]"
+            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0D4FA5]"
           />
         </div>
       </div>
@@ -12346,7 +12352,7 @@ function HealthProvidersView() {
                           p.type === 'pharmacie' && 'bg-[#059669]/12 text-[#059669]',
                           p.type === 'medecin' && 'bg-[#6B4C9A]/12 text-[#6B4C9A]',
                           p.type === 'clinique' && 'bg-[#F97316]/12 text-[#F97316]',
-                          p.type === 'centre_sante' && 'bg-[#0026A3]/12 text-[#0026A3]',
+                          p.type === 'centre_sante' && 'bg-[#0D4FA5]/12 text-[#0D4FA5]',
                         )}
                       >
                         {HEALTH_TYPE_LABELS[p.type] ?? p.type}
@@ -12354,7 +12360,7 @@ function HealthProvidersView() {
                     </td>
                     <td className="px-4 py-3">
                       {p.phone && telUrl ? (
-                        <a href={telUrl} className="flex items-center gap-1.5 text-xs text-[#0026A3] hover:underline">
+                        <a href={telUrl} className="flex items-center gap-1.5 text-xs text-[#0D4FA5] hover:underline">
                           <Phone className="size-3" />
                           {p.phone}
                         </a>
@@ -12399,7 +12405,7 @@ function HealthProvidersView() {
                           size="sm"
                           variant="ghost"
                           onClick={() => openEdit(p)}
-                          className="h-8 gap-1 px-2 text-[#0026A3] hover:bg-[#0026A3]/5"
+                          className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
                         >
                           <Pencil className="size-3.5" /> Éditer
                         </Button>
@@ -12428,7 +12434,7 @@ function HealthProvidersView() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
-            <DialogTitle className="text-[#0026A3]">
+            <DialogTitle className="text-[#0D4FA5]">
               {editingId ? 'Éditer l\u2019établissement' : 'Ajouter un établissement de santé'}
             </DialogTitle>
             <DialogDescription>
@@ -12448,7 +12454,7 @@ function HealthProvidersView() {
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="ex : Pharmacie Dieuppeul"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
 
@@ -12461,7 +12467,7 @@ function HealthProvidersView() {
                   value={form.type}
                   onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}
                 >
-                  <SelectTrigger id="hp-type" className="border-[#d5d3d4] focus:ring-[#0026A3]/30">
+                  <SelectTrigger id="hp-type" className="border-[#d5d3d4] focus:ring-[#0D4FA5]/30">
                     <SelectValue placeholder="Sélectionner…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -12481,7 +12487,7 @@ function HealthProvidersView() {
                   value={form.specialty}
                   onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))}
                   placeholder="ex : Généraliste, Cardiologue"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
             </div>
@@ -12497,7 +12503,7 @@ function HealthProvidersView() {
                   value={form.phone}
                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                   placeholder="77 123 45 67"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
               <div className="grid gap-1.5">
@@ -12510,7 +12516,7 @@ function HealthProvidersView() {
                   value={form.whatsapp}
                   onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))}
                   placeholder="+221 77 123 45 67"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
             </div>
@@ -12525,7 +12531,7 @@ function HealthProvidersView() {
                   value={form.district}
                   onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
                   placeholder="ex : Plateau, Médina…"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
               <div className="grid gap-1.5">
@@ -12537,7 +12543,7 @@ function HealthProvidersView() {
                   value={form.hours}
                   onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))}
                   placeholder="ex : Lun-Sam 8h-22h"
-                  className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
                 />
               </div>
             </div>
@@ -12551,7 +12557,7 @@ function HealthProvidersView() {
                 value={form.address}
                 onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                 placeholder="ex : Avenue Léopold Sédar Senghor"
-                className="border-[#d5d3d4] focus-visible:border-[#0026A3]"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
               />
             </div>
 
@@ -12565,7 +12571,7 @@ function HealthProvidersView() {
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value.slice(0, 300) }))}
                 placeholder="Services proposés, gardes 24h/24, spécialités…"
                 rows={2}
-                className="w-full rounded-md border border-[#d5d3d4] bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-[#0026A3] focus-visible:ring-[3px] focus-visible:ring-[#0026A3]/20"
+                className="w-full rounded-md border border-[#d5d3d4] bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-[#0D4FA5] focus-visible:ring-[3px] focus-visible:ring-[#0D4FA5]/20"
               />
             </div>
 
@@ -12594,7 +12600,7 @@ function HealthProvidersView() {
             <Button
               onClick={handleSave}
               disabled={saving}
-              className="gap-1.5 bg-[#0026A3] text-white hover:bg-[#1E40AF]"
+              className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
             >
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
               {saving ? 'Enregistrement…' : editingId ? 'Mettre à jour' : 'Créer'}
@@ -12716,7 +12722,7 @@ function MairieConfigCard() {
   if (loading) {
     return (
       <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
-        <Loader2 className="h-5 w-5 animate-spin text-[#0026A3]" />
+        <Loader2 className="h-5 w-5 animate-spin text-[#0D4FA5]" />
       </div>
     )
   }
@@ -12806,7 +12812,7 @@ function MairieConfigCard() {
         <Button
           onClick={handleSave}
           disabled={saving}
-          className="bg-[#0026A3] text-white hover:bg-[#001F7A]"
+          className="bg-[#0D4FA5] text-white hover:bg-[#001F7A]"
         >
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
           Enregistrer les coordonnées

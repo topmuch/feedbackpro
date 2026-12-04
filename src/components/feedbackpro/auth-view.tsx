@@ -332,6 +332,14 @@ export function SectorSelectionView() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Retour à l&apos;accueil
           </button>
+          <button
+            type="button"
+            onClick={retourAccueil}
+            className="mb-5 inline-flex items-center"
+            aria-label="FeedVoice — Retour à l'accueil"
+          >
+            <BrandMark className="h-7" />
+          </button>
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#0D4FA5]">
             FeedVoice
           </p>
@@ -679,9 +687,23 @@ function PanneauForm({ sectorConfig }: { sectorConfig?: SectorConfig } = {}) {
       style={{ ["--fbp-accent" as string]: accent } as React.CSSProperties}
     >
       <div className="w-full max-w-md space-y-8">
+        {/* Logo FeedVoice — visible en haut du panneau formulaire pour
+            les pages sectorisées (le panneau visuel gauche est caché
+            sur mobile et n'affiche pas le logo sur la colonne droite). */}
+        {sectorConfig && (
+          <button
+            type="button"
+            onClick={() => retourLanding(setView)}
+            className="flex items-center"
+            aria-label="FeedVoice — Retour à l'accueil"
+          >
+            <BrandMark className="h-7" />
+          </button>
+        )}
+
         {/* Badge secteur — pilule discrète avec emoji + nom (mobile + desktop) */}
         {sectorConfig && (
-          <div className="space-y-3">
+          <div className="space-y-3 -mt-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3.5 py-1.5">
               <span className="text-sm" aria-hidden>
                 {sectorConfig.emoji}
@@ -983,21 +1005,6 @@ function ConnexionForm({ accent = "#0D4FA5" }: { accent?: string }) {
           Mot de passe oublié ?
         </a>
       </div>
-
-      {/* Essayer la démo — ghost button (outline) */}
-      <button
-        type="button"
-        onClick={() => demoRapide("pro")}
-        disabled={!!demoLoading || isSubmitting}
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition-all hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {demoLoading === "pro" ? (
-          <Loader2 className="h-4 w-4 animate-spin" style={{ color: accent }} aria-hidden />
-        ) : (
-          <Building2 className="h-4 w-4" style={{ color: accent }} aria-hidden />
-        )}
-        Essayer la démo
-      </button>
 
       {/* ---------- Lien bascule vers l'inscription ---------- */}
       <p className="text-center text-sm text-gray-500">
@@ -1427,7 +1434,7 @@ function CarteAdmin() {
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
             Espace SuperAdmin
           </span>
-          <BrandMark tone="white" className="h-6 opacity-90" />
+          <BrandMark tone="white" className="h-7 opacity-90" />
         </div>
 
         <form onSubmit={handleSubmit(aLaSoumission)} className="space-y-5" noValidate>
@@ -1518,23 +1525,6 @@ function CarteAdmin() {
             )}
           </button>
         </form>
-
-        {/* Accès démo (discret) */}
-        <div className="mt-6 border-t border-[#0D4FA5]/15 pt-4">
-          <button
-            type="button"
-            onClick={demoAdmin}
-            disabled={demoLoading || isSubmitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white/40 transition-colors hover:text-[#0D4FA5] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {demoLoading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            )}
-            Pré-remplir l&apos;accès démo SuperAdmin
-          </button>
-        </div>
       </div>
 
       {/* Mention bas de carte */}
