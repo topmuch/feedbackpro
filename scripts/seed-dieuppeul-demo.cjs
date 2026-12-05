@@ -54,22 +54,17 @@ async function main() {
 
   const mairieId = plate.mairieId || null
 
-  // 2. Vérifier si les businesses Dieuppeul existent déjà
+  // 2. Vérifier si les businesses Dieuppeul existent déjà (toutes variantes de district)
   const existing = await db.cityArtisan.count({
-    where: { district: 'Dieuppeul' },
+    where: { district: { contains: 'Dieupp' } },
   })
   if (existing > 0) {
-    // SYNCHRONISER les GPS des businesses existants (ils peuvent avoir de mauvaises coords)
+    // SYNCHRONISER les GPS + district de TOUS les businesses Dieuppeul existants
     const synced = await db.cityArtisan.updateMany({
-      where: { district: 'Dieuppeul' },
-      data: { lat: DIEUPPEUL_LAT, lng: DIEUPPEUL_LNG, mairieId, status: 'approved', verified: true },
+      where: { district: { contains: 'Dieupp' } },
+      data: { district: 'Dieuppeul', lat: DIEUPPEUL_LAT, lng: DIEUPPEUL_LNG, mairieId, status: 'approved', verified: true, active: true },
     })
-    // Aussi synchroniser les businesses Dieuppeul-Derklé (ancien nom de district)
-    const synced2 = await db.cityArtisan.updateMany({
-      where: { district: 'Dieuppeul-Derklé' },
-      data: { district: 'Dieuppeul', lat: DIEUPPEUL_LAT, lng: DIEUPPEUL_LNG, mairieId, status: 'approved', verified: true },
-    })
-    console.log(`✓ ${existing} commerce(s) Dieuppeul — GPS synchronisés (${synced.count}+${synced2.count})`)
+    console.log(`✓ ${existing} commerce(s) Dieuppeul — GPS + district synchronisés (${synced.count} updated)`)
     return
   }
 
