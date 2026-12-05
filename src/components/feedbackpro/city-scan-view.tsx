@@ -6605,24 +6605,39 @@ function BusinessCard({
 
       {/* Menu (premium restaurant) */}
       {business.isPremium && menuItems && menuItems.length > 0 && (
-        <div className="mt-3 rounded-xl bg-[#FF6B00]/5 px-3 py-2">
-          <p className="text-xs font-bold text-[#FF6B00]">🍽️ Menu</p>
-          <ul className="mt-1 space-y-1.5">
+        <div className="mt-3 space-y-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#FF6B00]">🍽️ Menu</p>
+          {/* Grille 2 colonnes de cartes produit avec grande image */}
+          <div className="grid grid-cols-2 gap-3">
             {menuItems.map((item, idx) => (
-              <li key={idx} className="flex items-center gap-2 text-xs">
-                {item.photoUrl && (
-                  <img
-                    src={item.photoUrl}
-                    alt={item.name}
-                    className="size-16 shrink-0 rounded-lg object-cover"
-                    loading="lazy"
-                  />
+              <div key={idx} className="overflow-hidden rounded-2xl bg-white shadow-md border border-[#EAE5DC]">
+                {/* Grande image produit (45-50% de la carte) */}
+                {item.photoUrl ? (
+                  <div className="relative h-32 w-full overflow-hidden">
+                    <img
+                      src={item.photoUrl}
+                      alt={item.name}
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex h-32 w-full items-center justify-center bg-[#FF6B00]/8">
+                    <Utensils className="size-8 text-[#FF6B00]/30" />
+                  </div>
                 )}
-                <span className="flex-1 text-[#1A1A1A]/80">{item.name}</span>
-                <span className="font-bold text-[#1A1A1A]">{typeof item.price === 'number' ? `${item.price.toLocaleString('fr-FR')} FCFA` : item.price}</span>
-              </li>
+                {/* Corps : titre + prix */}
+                <div className="p-2.5">
+                  <p className="text-sm font-bold leading-tight text-[#1A1A1A] line-clamp-2">{item.name}</p>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="text-sm font-extrabold text-[#FF6B00]">
+                      {typeof item.price === 'number' ? `${item.price.toLocaleString('fr-FR')} FCFA` : item.price}
+                    </span>
+                  </div>
+                </div>
+              </div>
             ))}
-          </ul>
+          </div>
         </div>
       )}
 
