@@ -518,6 +518,8 @@ type ModuleConfig = {
   desc: string
   sub: string
   color: string
+  /** Modules cachés en Mode Nuit (19h-07h). false = toujours visible. */
+  hideAtNight?: boolean
 }
 
 const MODULES: ReadonlyArray<ModuleConfig> = [
@@ -536,6 +538,7 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     desc: 'Voirie · Éclairage · Eau · Propreté',
     sub: 'Routage automatique',
     color: COLORS.orange,
+    // Gardé la nuit avec message "traité demain" — pas hideAtNight
   },
   {
     id: 'tax_fraud',
@@ -544,6 +547,7 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     desc: 'Camion · Conteneur · Chantier',
     sub: 'ANTI-FRAUDE IA · Récompense',
     color: '#8B0000',
+    hideAtNight: true,
   },
   {
     id: 'mairie',
@@ -552,6 +556,7 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     desc: 'Horaires · Services · Annonces',
     sub: "Selon l'heure du jour",
     color: COLORS.purple,
+    hideAtNight: true,
   },
   {
     id: 'artisans',
@@ -600,6 +605,7 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     desc: 'Établissements · Soutien · Formation',
     sub: 'AUTOUR DE VOUS',
     color: COLORS.blue,
+    hideAtNight: true,
   },
 ]
 
@@ -1664,6 +1670,14 @@ export function CityScanView({
   // --- Horloge mairie dynamique ---
   const currentHour = useCurrentHour()
 
+  // --- Mode Nuit (19h-07h) : QR Chameleon ---
+  // Certains modules (hideAtNight=true) disparaissent. "Signaler un incident"
+  // reste visible avec un message "traité demain". Un badge lune s'affiche.
+  const isNightMode = currentHour >= 19 || currentHour < 7
+  const visibleModules = isNightMode
+    ? MODULES.filter((m) => !m.hideAtNight)
+    : MODULES
+
   // --- QR premium côté citoyen ---
   const [premiumQrUrl, setPremiumQrUrl] = useState<string | null>(null)
 
@@ -2256,6 +2270,7 @@ export function CityScanView({
     // 06h-18h → "Bonjour", 18h-06h → "Bonsoir" (Task 4).
     const welcomeName = qrConfig?.aminataName ?? 'Aminata'
     const welcomeIsEvening = currentHour >= 18 || currentHour < 6
+    const welcomeIsNightMode = isNightMode
     const welcomeText = `${welcomeIsEvening ? 'Bonsoir' : 'Bonjour'}, je suis ${welcomeName}, votre guide. Vous êtes à ${plate.label}${
       plate.district ? `, quartier ${plate.district}` : ''
     }. Cliquez sur les rubriques ci-dessous pour accéder aux services.`
@@ -2344,6 +2359,16 @@ export function CityScanView({
             <p className="mb-6 text-sm font-bold uppercase tracking-wider text-[#0026A3]">
               {t('welcome_subtitle')}
             </p>
+
+            {/* Badge Mode Nuit (19h-07h) — QR Chameleon */}
+            {welcomeIsNightMode && (
+              <div className="mb-6 flex items-center justify-center gap-2 rounded-xl bg-[#0D4FA5]/10 px-4 py-2.5">
+                <Moon className="size-4 text-[#0D4FA5]" />
+                <span className="text-xs font-bold uppercase tracking-wide text-[#0D4FA5]">
+                  Mode Nuit — Services restreints
+                </span>
+              </div>
+            )}
 
             {/* Carte lieu — tuile bleue signalétique */}
             <div
@@ -2510,6 +2535,7 @@ export function CityScanView({
               setGpsConsent={setGpsConsent}
               gpsLoading={gpsLoading}
               submitting={submitting}
+              isNightMode={isNightMode}
               onSubmit={handleSubmitIncident}
             />
           )}
@@ -2944,7 +2970,7 @@ function MainView({
 
       {/* === PANNEAUX SIGNALÉTIQUES === */}
       <main className="mt-3 flex flex-col gap-3">
-        {(showMoreServices ? MODULES : MODULES.slice(0, 4)).map((mod) => {
+        {(showMoreServices ? visibleModules : visibleModules.slice(0, 4)).map((mod) => {
           // Couleurs du module depuis la config du thème
           const modStyle = tc.modules[mod.id]
           const isInverted = modStyle.textColor === '#FFFFFF'
@@ -3712,6 +3738,7 @@ function SignalementView({
   gpsLoading,
   submitting,
   onSubmit,
+  isNightMode = false,
 }: {
   category: string | null
   setCategory: (v: string | null) => void
@@ -3721,6 +3748,7 @@ function SignalementView({
   setGpsConsent: (v: boolean) => void
   gpsLoading: boolean
   submitting: boolean
+  isNightMode?: boolean
   onSubmit: (payload: {
     type: string
     category?: string
@@ -3740,8 +3768,10 @@ function SignalementView({
       description: description.trim() || undefined,
       confirmation: {
         emoji: '🟠',
-        title: 'Signalement transmis',
-        service: `${selected.service} notifié`,
+        title: isNightMode ? 'Signalement enregistré' : 'Signalement transmis',
+        service: isNightMode
+          ? `${selected.service} — Traité dès 8h demain matin`
+          : `${selected.service} notifié`,
         gpsSent: false,
         timestamp: new Date().toISOString(),
       },
@@ -3750,6 +3780,15 @@ function SignalementView({
 
   return (
     <div className="space-y-5">
+      {/* Banner Mode Nuit — signalement traité demain */}
+      {isNightMode && (
+        <div className="flex items-center gap-2 rounded-xl bg-[#0D4FA5]/10 px-4 py-3">
+          <Moon className="size-4 shrink-0 text-[#0D4FA5]" />
+          <p className="text-xs font-medium text-[#0D4FA5]">
+            Mode Nuit — Votre signalement sera <strong>traité dès 8h demain matin</strong>. Pour une urgence, utilisez le module Urgence & Sécurité (SOS).
+          </p>
+        </div>
+      )}
       {/* === Cartes catégories (style page d'accueil) ===
           null = liste des cartes catégories. non-null = formulaire + retour.
           Les ids correspondent à ceux de CATEGORIES — cliquer sur une carte
