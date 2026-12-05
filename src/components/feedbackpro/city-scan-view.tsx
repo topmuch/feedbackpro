@@ -2694,6 +2694,7 @@ export function CityScanView({
         citizenPhone={citizenPhone}
         onOpenMesSignalements={openMesSignalements}
         onSubscribePush={handleSubscribePush}
+        visibleModules={visibleModules}
       />
       {showCitizenModal && (
         <CitizenRegistrationModal
@@ -2726,6 +2727,7 @@ function MainView({
   citizenPhone,
   onOpenMesSignalements,
   onSubscribePush,
+  visibleModules,
 }: {
   plate: CityPlate
   onOpenModule: (id: ModuleId) => void
@@ -2751,6 +2753,8 @@ function MainView({
   onOpenMesSignalements?: () => void
   /** Abonne l'appareil aux push notifications (citoyen). */
   onSubscribePush?: () => void
+  /** Modules visibles (filtrés par Mode Nuit si actif). */
+  visibleModules: ReadonlyArray<ModuleConfig>
 }) {
   const isNight = currentHour >= 22 || currentHour < 6
   // --- Salutation adaptée à l'heure (Task 4) ---
