@@ -59,7 +59,17 @@ async function main() {
     where: { district: 'Dieuppeul' },
   })
   if (existing > 0) {
-    console.log(`✓ ${existing} commerce(s) Dieuppeul existe(nt) déjà — skip`)
+    // SYNCHRONISER les GPS des businesses existants (ils peuvent avoir de mauvaises coords)
+    const synced = await db.cityArtisan.updateMany({
+      where: { district: 'Dieuppeul' },
+      data: { lat: DIEUPPEUL_LAT, lng: DIEUPPEUL_LNG, mairieId, status: 'approved', verified: true },
+    })
+    // Aussi synchroniser les businesses Dieuppeul-Derklé (ancien nom de district)
+    const synced2 = await db.cityArtisan.updateMany({
+      where: { district: 'Dieuppeul-Derklé' },
+      data: { district: 'Dieuppeul', lat: DIEUPPEUL_LAT, lng: DIEUPPEUL_LNG, mairieId, status: 'approved', verified: true },
+    })
+    console.log(`✓ ${existing} commerce(s) Dieuppeul — GPS synchronisés (${synced.count}+${synced2.count})`)
     return
   }
 
