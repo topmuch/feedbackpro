@@ -417,7 +417,8 @@ export async function GET(req: NextRequest) {
   }
 
   if (district && district.trim().length > 0) {
-    where.district = district.trim()
+    // contains au lieu d'égalité stricte — "Dieuppeul" matche "Dieuppeul-Derklé"
+    where.district = { contains: district.trim() }
   }
 
   // Scoping par mairieId si la session mairie est disponible.

@@ -1951,12 +1951,14 @@ export function CityScanView({
     ;(async () => {
       try {
         const params = new URLSearchParams()
+        // TOUJOURS passer le district (filtre principal) + GPS si disponible
+        if (plate?.district) {
+          params.set('district', plate.district)
+        }
         if (plate?.lat != null && plate?.lng != null) {
           params.set('lat', String(plate.lat))
           params.set('lng', String(plate.lng))
-          params.set('radius', '500')
-        } else if (plate?.district) {
-          params.set('district', plate.district)
+          params.set('radius', '5000')
         }
         if (selectedCategory !== 'all') {
           params.set('category', selectedCategory)
