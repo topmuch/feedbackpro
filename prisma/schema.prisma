@@ -2334,3 +2334,116 @@ model CityOrder {
   @@index([citizenPhone])
   @@index([status])
 }
+
+// ============================================================
+// Ville Connectée — Agenda Citoyen (événements du quartier)
+// ------------------------------------------------------------
+// Créé par les associations/citoyens depuis le QR code.
+// Le citoyen voit les infos + bouton contact (pas d'inscription).
+// ============================================================
+
+model CityEvent {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  plateId       String?
+  qrToken       String?
+  title         String                          // "Concert de tam-tam Place de l'Indépendance"
+  type          String                          // culturel | sportif | associatif | marche | festival
+  description   String?
+  eventDate     DateTime                        // date/heure de l'événement
+  endDate       DateTime?                       // optionnel: fin de l'événement
+  location      String?                         // lieu textuel
+  lat           Float?
+  lng           Float?
+  district      String?                         // quartier (filtre par plaque)
+  organizerName String                          // nom de l'association/citoyen
+  organizerPhone String                        // téléphone contact
+  status        String   @default("active")     // active | cancelled | expired
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([district])
+  @@index([type])
+  @@index([status])
+  @@index([eventDate])
+}
+
+// ============================================================
+// Ville Connectée — Objets trouvés/perdus
+// ------------------------------------------------------------
+// Le citoyen déclare un objet perdu ou trouvé.
+// Dépôt: le citoyen dépose l'objet dans une boutique/commerce
+// aux alentours de la plaque, OU à la mairie.
+// Non réclamé après 30 jours → déposé à la mairie.
+// ============================================================
+
+model CityLostFound {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  plateId       String?
+  qrToken       String?
+  type          String                          // lost | found
+  itemCategory  String                          // identite | telephone | cles | portefeuille | autre
+  title         String                          // "iPhone 12 noir trouvé"
+  description   String?                         // pas de photo (confidentialité)
+  district      String?
+  lat           Float?
+  lng           Float?
+  depositLocation String?                       // "Boutique Alizé, Rue 10" ou "Mairie"
+  depositType   String   @default("commerce")   // commerce | mairie
+  contactPhone  String                          // téléphone du déclarant
+  status        String   @default("active")     // active | returned | expired
+  matchedWith   String?                         // ID de l'objet correspondant (matching)
+  expiresAt     DateTime?                       // 30 jours après création
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([district])
+  @@index([type])
+  @@index([itemCategory])
+  @@index([status])
+}
+
+// ============================================================
+// Ville Connectée — Autorisations & Événements (Mairie)
+// ------------------------------------------------------------
+// Demande simplifiée en ligne pour organiser une cérémonie,
+// un événement sportif, ou occuper temporairement la voie publique.
+// Paiement à la mairie. Permis PDF généré. Délai réponse: 24h.
+// ============================================================
+
+model CityAuthorization {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  plateId       String?
+  qrToken       String?
+  permitNumber  String   @unique                // "AUT-2026-0001"
+  type          String                          // ceremony | sportif | voie_publique | marche_temporaire
+  title         String                          // "Cérémonie familiale - Mariage"
+  description   String?
+  eventDate     DateTime                        // date de l'événement
+  endDate       DateTime?                       // optionnel
+  location      String?                         // lieu textuel
+  lat           Float?
+  lng           Float?
+  district      String?
+  applicantName String                          // nom du demandeur
+  applicantPhone String                        // téléphone
+  applicantEmail String?                       // email optionnel
+  status        String   @default("pending")    // pending | approved | rejected
+  reviewedBy    String?                         // userId mairie
+  reviewedAt    DateTime?
+  permitUrl     String?                         // URL du PDF généré
+  amount        Int      @default(0)            // montant à payer (FCFA)
+  paidAt        DateTime?                       // date de paiement à la mairie
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([status])
+  @@index([type])
+  @@index([permitNumber])
+  @@index([eventDate])
+}

@@ -103,6 +103,9 @@ import {
   HardHat,
   Scissors,
   Baby,
+  Footprints,
+  FileCheck,
+  Search,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -509,7 +512,7 @@ function AminataFilterChip({
 // Configuration des 5 modules (banner d'accueil Aminata)
 // ============================================================
 
-type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles'
+type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets'
 
 type ModuleConfig = {
   id: ModuleId
@@ -607,6 +610,24 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     color: COLORS.blue,
     hideAtNight: true,
   },
+  {
+    id: 'agenda',
+    emoji: '📅',
+    title: 'AGENDA CITOYEN',
+    desc: 'Événements culturels, sportifs, associatifs',
+    sub: 'VOTRE QUARTIER EN ACTION',
+    color: '#7C3AED',
+    // Toujours visible — utile 24h/24 (informations événementielles).
+  },
+  {
+    id: 'objets',
+    emoji: '🔍',
+    title: 'OBJETS TROUVÉS',
+    desc: 'Perdu ou trouvé dans le quartier',
+    sub: 'SOLIDARITÉ',
+    color: '#059669',
+    // Toujours visible — utile 24h/24 (perte / restitution).
+  },
 ]
 
 // ============================================================
@@ -658,6 +679,8 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       sante:        { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       quartier_ads: { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       ecoles:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
+      agenda:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
+      objets:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
     },
   },
   modern: {
@@ -682,6 +705,8 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       sante:        { bg: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       quartier_ads: { bg: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       ecoles:       { bg: 'linear-gradient(135deg, #6B4C9A 0%, #4A3570 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
+      agenda:       { bg: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
+      objets:       { bg: 'linear-gradient(135deg, #10B981 0%, #047857 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
     },
   },
 }
@@ -1021,6 +1046,8 @@ const TRANSLATIONS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
     module_annonces: 'ANNONCES MUNICIPALES',
     module_quartier_ads: 'ANNONCES DU QUARTIER',
     module_ecoles: 'ÉCOLES & COURS',
+    module_agenda: 'AGENDA CITOYEN',
+    module_objets: 'OBJETS TROUVÉS',
     sos_button: 'SOS',
     mes_signalements: 'Mes signalements',
     mes_signalements_desc: 'Voir l\'historique de vos signalements',
@@ -1049,6 +1076,8 @@ const TRANSLATIONS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
     module_annonces: 'YÉLLANU MAIRIE',
     module_quartier_ads: 'YÉLLANU SA-KER',
     module_ecoles: 'KARANG AK KURS',
+    module_agenda: 'AJENDA SA-KER',
+    module_objets: 'BARAB BU JEEX',
     sos_button: 'TÉLÉL',
     mes_signalements: 'Sañi làax yi',
     mes_signalements_desc: 'Xool sa làax yi bu nëkk',
@@ -1077,6 +1106,8 @@ const TRANSLATIONS: Readonly<Record<Lang, Readonly<Record<string, string>>>> = {
     module_annonces: 'CITY ANNOUNCEMENTS',
     module_quartier_ads: 'NEIGHBORHOOD ADS',
     module_ecoles: 'SCHOOLS & CLASSES',
+    module_agenda: 'CITIZEN AGENDA',
+    module_objets: 'LOST & FOUND',
     sos_button: 'SOS',
     mes_signalements: 'My reports',
     mes_signalements_desc: 'See your past reports history',
@@ -1123,6 +1154,8 @@ const MODULE_TITLE_KEYS: Record<ModuleId, string> = {
   annonces: 'module_annonces',
   quartier_ads: 'module_quartier_ads',
   ecoles: 'module_ecoles',
+  agenda: 'module_agenda',
+  objets: 'module_objets',
   orientation: 'module_itineraire', // alias (l'ancien module orientation reuse le label itineraire)
 }
 
@@ -2594,6 +2627,8 @@ export function CityScanView({
             <QuartierAdsView plate={plate} citizenPhone={citizenPhone} toast={toast} />
           )}
           {activeModule === 'ecoles' && <SchoolsView plate={plate} />}
+          {activeModule === 'agenda' && <AgendaView plate={plate} />}
+          {activeModule === 'objets' && <LostFoundView plate={plate} />}
         </SubViewShell>
 
         {/* Overlay d'inscription citoyenne (SOS silencieux / école) */}
@@ -6984,7 +7019,7 @@ function ServiceBackButton({ label, onClick }: { label: string; onClick: () => v
 // Onglets de la Mairie dynamique — barre horizontale scrollable.
 // L'ordre correspond à la spec Task 4 (1 à 8).
 const MAIRIE_TABS: ReadonlyArray<{
-  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier'
+  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations'
   label: string
   icon: React.ComponentType<{ className?: string }>
   bg: string
@@ -6998,6 +7033,7 @@ const MAIRIE_TABS: ReadonlyArray<{
   { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF', emoji: '🏦', desc: 'Taxe habitation, foncier, patentes', sub: 'PAIEMENTS' },
   { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp,      bg: '#7C3AED', text: '#FFFFFF', emoji: '✍️', desc: 'Authentification de documents', sub: 'SIGNATURES OFFICIELLES' },
   { id: 'urbanisme',     label: 'Urbanisme',                     icon: Building2,  bg: '#DC2626', text: '#FFFFFF', emoji: '🏗️', desc: 'Permis construire, certificats', sub: 'PLANS & PERMIS' },
+  { id: 'autorisations', label: 'Autorisations & Événements',    icon: FileCheck,  bg: '#059669', text: '#FFFFFF', emoji: '📋', desc: 'Organiser une cérémonie, événement sportif, occupation de voie', sub: 'PERMIS EN LIGNE' },
   { id: 'secretariat',   label: 'Secrétariat',                   icon: Phone,      bg: '#1A1A1A', text: '#FFFFFF', emoji: '📞', desc: 'Courrier, réclamations, renseignements', sub: 'CONTACT GÉNÉRAL' },
   { id: 'rdv',           label: 'Rendez-vous Maire',             icon: Calendar,   bg: '#FFD700', text: '#1A1A1A', emoji: '📅', desc: 'Demander un rendez-vous', sub: 'PRISE DE RDV' },
   { id: 'chef-quartier', label: 'Chef de quartier',              icon: UserCheck,  bg: '#0EA5E9', text: '#FFFFFF', emoji: '👤', desc: 'Contacter votre chef de quartier', sub: 'REPRÉSENTANT LOCAL' },
@@ -7050,7 +7086,7 @@ function MairieView({
   // null = liste des services (cartes style page d'accueil).
   // Non-null = page d'infos du service sélectionné (avec bouton retour).
   const [activeMairieTab, setActiveMairieTab] = useState<
-    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | null
+    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | null
   >(null)
 
   // --- Onglet « Annonces municipales » : fetch paresseux ---
@@ -7691,8 +7727,586 @@ function MairieView({
           )}
         </section>
       )}
+
+      {/* === Onglet : Autorisations & Événements === */}
+      {activeMairieTab === 'autorisations' && (
+        <AutorisationsView plate={plate} />
+      )}
         </div>
       )}
+    </div>
+  )
+}
+
+// ============================================================
+// AutorisationsView — Demande + suivi des permis municipaux
+// ------------------------------------------------------------
+// Onglet intégré à la MairieView. Permet au citoyen de :
+//   1. Demander une autorisation (cérémonie / sportif / voie publique /
+//      marché temporaire) → POST /api/city/authorizations.
+//      Le montant est calculé côté UI selon le type (miroir des tarifs
+//      côté serveur) et affiché avant l'envoi. Paiement à la mairie,
+//      réponse sous 24h.
+//   2. Suivre une demande existante par numéro de téléphone →
+//      GET /api/city/authorizations?phone=… → liste les demandes avec
+//      statut (pending/approved/rejected), n° de permis et montant.
+//      Si approuvé + payé → lien de téléchargement du permis.
+// ============================================================
+
+type CityAuthorization = {
+  id: string
+  permitNumber: string
+  type: string // ceremony | sportif | voie_publique | marche_temporaire
+  title: string
+  description: string | null
+  eventDate: string
+  location: string | null
+  district: string | null
+  applicantName: string
+  applicantPhone: string
+  applicantEmail: string | null
+  status: string // pending | approved | rejected
+  amount: number
+  paidAt: string | null
+  permitUrl: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+const AUTHORIZATION_TYPES: ReadonlyArray<{
+  id: string
+  label: string
+  emoji: string
+  amount: number
+  desc: string
+}> = [
+  { id: 'ceremony',          label: 'Cérémonie familiale',     emoji: '🎊', amount: 5000,  desc: 'Mariage, baptême, anniversaire…' },
+  { id: 'sportif',           label: 'Événement sportif',       emoji: '⚽', amount: 10000, desc: 'Tournoi, course, match…' },
+  { id: 'voie_publique',     label: 'Occupation voie publique', emoji: '🚧', amount: 15000, desc: 'Trottoir, place, rue…' },
+  { id: 'marche_temporaire', label: 'Marché temporaire',       emoji: '🏪', amount: 20000, desc: 'Stand, foraine, exposition…' },
+]
+
+function authorizationTypeLabel(type: string): string {
+  return AUTHORIZATION_TYPES.find((t) => t.id === type)?.label ?? type
+}
+
+function authorizationTypeEmoji(type: string): string {
+  return AUTHORIZATION_TYPES.find((t) => t.id === type)?.emoji ?? '📋'
+}
+
+function authorizationTypeAmount(type: string): number {
+  return AUTHORIZATION_TYPES.find((t) => t.id === type)?.amount ?? 0
+}
+
+/** Badge coloré selon le statut de l&apos;autorisation. */
+function authorizationStatusBadge(status: string): { label: string; bg: string; text: string } {
+  if (status === 'approved') return { label: 'APPROUVÉ', bg: '#059669', text: '#FFFFFF' }
+  if (status === 'rejected') return { label: 'REFUSÉ',   bg: '#E30613', text: '#FFFFFF' }
+  return { label: 'EN ATTENTE', bg: '#FF6B00', text: '#FFFFFF' }
+}
+
+function AutorisationsView({ plate }: { plate: CityPlate }) {
+  const { toast } = useToast()
+  // --- Formulaire de demande ---
+  const [type, setType] = useState<string>('ceremony')
+  const [title, setTitle] = useState('')
+  const [eventDate, setEventDate] = useState('')
+  const [location, setLocation] = useState('')
+  const [description, setDescription] = useState('')
+  const [applicantName, setApplicantName] = useState('')
+  const [applicantPhone, setApplicantPhone] = useState('')
+  const [applicantEmail, setApplicantEmail] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [permitReference, setPermitReference] = useState<string | null>(null)
+  // --- Suivi de demande ---
+  const [trackPhone, setTrackPhone] = useState('')
+  const [tracking, setTracking] = useState(false)
+  const [trackedAuths, setTrackedAuths] = useState<CityAuthorization[]>([])
+  const [trackLoaded, setTrackLoaded] = useState(false)
+
+  const handleSubmit = async () => {
+    if (title.trim().length < 3) {
+      toast({ title: 'Titre requis', description: 'Indiquez un titre d&apos;au moins 3 caractères.' })
+      return
+    }
+    if (!eventDate) {
+      toast({ title: 'Date requise', description: 'Sélectionnez la date de l&apos;événement.' })
+      return
+    }
+    if (applicantName.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Indiquez votre nom et prénom.' })
+      return
+    }
+    if (applicantPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone.' })
+      return
+    }
+    // VOIX — Aminata confirme la demande DANS le geste utilisateur.
+    try {
+      parler('Votre demande d&apos;autorisation a été envoyée. Réponse sous 24 heures.')
+    } catch {
+      /* ignore — synthèse vocale indisponible */
+    }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/authorizations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type,
+          title: title.trim(),
+          description: description.trim() || null,
+          eventDate,
+          location: location.trim() || null,
+          district: plate.district ?? null,
+          applicantName: applicantName.trim(),
+          applicantPhone: applicantPhone.trim(),
+          applicantEmail: applicantEmail.trim() || null,
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok: boolean
+        data?: { authorization?: { permitNumber?: string } }
+        error?: string
+      } | null
+      if (json?.ok && json.data?.authorization?.permitNumber) {
+        setPermitReference(json.data.authorization.permitNumber)
+      } else {
+        toast({
+          title: 'Envoi impossible',
+          description: json?.error || 'Réessayez dans quelques instants.',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleTrack = async () => {
+    if (trackPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez le numéro utilisé pour la demande.' })
+      return
+    }
+    setTracking(true)
+    setTrackLoaded(false)
+    try {
+      const res = await fetch(
+        `/api/city/authorizations?phone=${encodeURIComponent(trackPhone.trim())}`,
+        { cache: 'no-store' },
+      )
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; data: { authorizations?: CityAuthorization[] } }
+        | { ok: false; error?: string }
+        | null
+      if (json?.ok && Array.isArray(json.data?.authorizations)) {
+        setTrackedAuths(json.data.authorizations)
+      } else {
+        setTrackedAuths([])
+        if (json && !json.ok) {
+          toast({ title: 'Suivi impossible', description: json.error ?? 'Réessayez plus tard.' })
+        }
+      }
+    } catch {
+      setTrackedAuths([])
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setTracking(false)
+      setTrackLoaded(true)
+    }
+  }
+
+  const currentAmount = authorizationTypeAmount(type)
+
+  return (
+    <div className="space-y-4">
+      {/* Bandeau d&apos;introduction */}
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{
+          background: `linear-gradient(135deg, #059669 0%, #047857 100%)`,
+        }}
+      >
+        <div className="mb-2 flex items-center gap-2">
+          <FileCheck className="size-5 text-white/80" />
+          <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">
+            Permis en ligne
+          </h2>
+        </div>
+        <p className="text-xs leading-relaxed text-white/85">
+          Organisez une cérémonie, un événement sportif, une occupation de voie
+          publique ou un marché temporaire. Déposez votre demande en ligne,
+          payez à la mairie et recevez votre permis sous 24h.
+        </p>
+      </section>
+
+      {/* === Confirmation (permis envoyé) === */}
+      {permitReference ? (
+        <section className="rounded-2xl bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Check className="size-5 text-[#059669]" />
+            <p className="text-sm font-bold text-[#059669]" style={TITLE_FONT}>
+              Demande envoyée
+            </p>
+          </div>
+          <div className="mt-3 rounded-xl bg-[#059669]/10 p-3 text-center">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#059669]">
+              N° de suivi
+            </p>
+            <p
+              className="mt-1 text-2xl font-bold tracking-wider text-[#1A1A1A]"
+              style={TITLE_FONT}
+            >
+              {permitReference}
+            </p>
+          </div>
+          <p className="mt-3 text-center text-sm text-[#1A1A1A]/70">
+            Paiement de <span className="font-bold">{currentAmount.toLocaleString('fr-FR')} FCFA</span> à la mairie.
+            Réponse sous 24h.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setPermitReference(null)
+              setTitle('')
+              setEventDate('')
+              setLocation('')
+              setDescription('')
+              setApplicantName('')
+              setApplicantPhone('')
+              setApplicantEmail('')
+            }}
+            className="mt-3 w-full rounded-xl border border-[#059669]/30 py-2.5 text-xs font-bold uppercase tracking-wide text-[#059669] transition hover:bg-[#059669]/5"
+          >
+            Faire une autre demande
+          </button>
+        </section>
+      ) : (
+        /* === Formulaire de demande === */
+        <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="size-4 text-[#059669]" />
+            <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+              Demander une autorisation
+            </h3>
+          </div>
+
+          {/* Type select */}
+          <div>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Type d&apos;autorisation <span className="text-[#E30613]">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {AUTHORIZATION_TYPES.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setType(opt.id)}
+                  className={cn(
+                    'flex flex-col items-start gap-0.5 rounded-xl border-2 px-3 py-2.5 text-left transition-all',
+                    type === opt.id ? 'text-white shadow' : 'bg-white text-[#1A1A1A]/70',
+                  )}
+                  style={
+                    type === opt.id
+                      ? { backgroundColor: '#059669', borderColor: '#059669' }
+                      : { borderColor: '#d5d3d4' }
+                  }
+                >
+                  <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
+                    <span aria-hidden>{opt.emoji}</span>
+                    {opt.label}
+                  </span>
+                  <span
+                    className="text-[10px] opacity-80"
+                    style={{ color: type === opt.id ? '#FFFFFF' : '#1A1A1A' }}
+                  >
+                    {opt.desc}
+                  </span>
+                  <span className="mt-0.5 text-[11px] font-extrabold">
+                    {opt.amount.toLocaleString('fr-FR')} FCFA
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Montant mis en avant + note */}
+          <div className="rounded-xl bg-[#059669]/10 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#059669]">
+                Montant à payer
+              </span>
+              <span className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                {currentAmount.toLocaleString('fr-FR')} FCFA
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-[#1A1A1A]/60">
+              Paiement à la mairie. Réponse sous 24h.
+            </p>
+          </div>
+
+          {/* Titre */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Titre <span className="text-[#E30613]">*</span>
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ex : Mariage de Aminata Diop, Tournoi de foot…"
+              maxLength={120}
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Date */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Date et heure <span className="text-[#E30613]">*</span>
+            </label>
+            <input
+              type="datetime-local"
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Lieu */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Lieu
+            </label>
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Ex : Place de l&apos;Indépendance, terrain de foot…"
+              maxLength={120}
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Description
+            </label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Détails de l&apos;événement, nombre de participants, équipements…"
+              rows={3}
+              maxLength={800}
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Demandeur — nom */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Nom et prénom <span className="text-[#E30613]">*</span>
+            </label>
+            <input
+              type="text"
+              value={applicantName}
+              onChange={(e) => setApplicantName(e.target.value)}
+              placeholder="Ex : Aminata Diop"
+              maxLength={80}
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Demandeur — téléphone */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Téléphone <span className="text-[#E30613]">*</span>
+            </label>
+            <input
+              type="tel"
+              value={applicantPhone}
+              onChange={(e) => setApplicantPhone(e.target.value)}
+              placeholder="Ex : 77 123 45 67"
+              maxLength={20}
+              autoComplete="tel"
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Demandeur — email (optionnel) */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/70">
+              Email <span className="text-[#1A1A1A]/40">(optionnel)</span>
+            </label>
+            <input
+              type="email"
+              value={applicantEmail}
+              onChange={(e) => setApplicantEmail(e.target.value)}
+              placeholder="Ex : aminata.diop@email.com"
+              maxLength={100}
+              autoComplete="email"
+              className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Submit */}
+          <Button
+            onClick={handleSubmit}
+            disabled={submitting}
+            className="w-full rounded-xl bg-[#059669] py-4 text-sm font-bold uppercase tracking-wide text-white transition hover:bg-[#047857]"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Envoi en cours…
+              </>
+            ) : (
+              <>
+                <Send className="size-4" />
+                Envoyer la demande
+              </>
+            )}
+          </Button>
+        </section>
+      )}
+
+      {/* === Suivre ma demande === */}
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Search className="size-4 text-[#059669]" />
+          <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+            Suivre ma demande
+          </h3>
+        </div>
+        <p className="text-xs text-[#1A1A1A]/60">
+          Entrez le numéro de téléphone utilisé lors de la demande pour consulter
+          le statut de vos autorisations.
+        </p>
+        <div className="flex gap-2">
+          <input
+            type="tel"
+            value={trackPhone}
+            onChange={(e) => setTrackPhone(e.target.value)}
+            placeholder="Ex : 77 123 45 67"
+            maxLength={20}
+            autoComplete="tel"
+            className="flex-1 rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+          <button
+            type="button"
+            onClick={handleTrack}
+            disabled={tracking}
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#047857] disabled:opacity-60"
+          >
+            {tracking ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Search className="size-4" />
+            )}
+            Suivre
+          </button>
+        </div>
+
+        {/* Résultats du suivi */}
+        {trackLoaded && (
+          <div className="mt-2 space-y-2">
+            {trackedAuths.length === 0 ? (
+              <div className="rounded-xl bg-[#FF6B00]/5 p-4 text-center">
+                <FileCheck className="mx-auto size-7 text-[#FF6B00]/50" />
+                <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+                  Aucune demande trouvée pour ce numéro.
+                </p>
+                <p className="mt-1 text-xs text-[#1A1A1A]/60">
+                  Vérifiez le numéro saisi ou déposez une nouvelle demande ci-dessus.
+                </p>
+              </div>
+            ) : (
+              trackedAuths.map((auth) => {
+                const badge = authorizationStatusBadge(auth.status)
+                const isApproved = auth.status === 'approved'
+                return (
+                  <article
+                    key={auth.id}
+                    className="relative overflow-hidden rounded-xl bg-[#FAFAF7] p-3"
+                    style={{ borderLeft: `4px solid ${badge.bg}` }}
+                  >
+                    {/* En-tête : n° permis + badge statut */}
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]/45">
+                          N° de permis
+                        </p>
+                        <p className="truncate font-mono text-xs font-bold text-[#1A1A1A]">
+                          {auth.permitNumber}
+                        </p>
+                      </div>
+                      <span
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                        style={{ backgroundColor: badge.bg, color: badge.text }}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+
+                    {/* Titre + type */}
+                    <p className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                      {auth.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#1A1A1A]/60">
+                      <span aria-hidden>{authorizationTypeEmoji(auth.type)}</span>{' '}
+                      {authorizationTypeLabel(auth.type)}
+                    </p>
+
+                    {/* Montant */}
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-xs text-[#1A1A1A]/55">Montant</span>
+                      <span className="text-sm font-bold text-[#1A1A1A]">
+                        {auth.amount.toLocaleString('fr-FR')} FCFA
+                      </span>
+                    </div>
+
+                    {/* Si approuvé : lien permis + paiement */}
+                    {isApproved && (
+                      <div className="mt-3 rounded-lg bg-[#059669]/10 p-2.5">
+                        <p className="text-xs font-semibold text-[#059669]">
+                          ✓ Permis approuvé
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[#1A1A1A]/70">
+                          {auth.paidAt
+                            ? 'Payé — permis disponible :'
+                            : `Réglez ${auth.amount.toLocaleString('fr-FR')} FCFA à la mairie pour récupérer votre permis.`}
+                        </p>
+                        {auth.permitUrl && auth.paidAt && (
+                          <a
+                            href={auth.permitUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#047857]"
+                          >
+                            <FileText className="size-3.5" />
+                            Télécharger le permis
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Si refusé : note */}
+                    {auth.status === 'rejected' && (
+                      <p className="mt-2 text-[11px] text-[#E30613]">
+                        Pour plus d&apos;informations, contactez le secrétariat de la mairie.
+                      </p>
+                    )}
+                  </article>
+                )
+              })
+            )}
+          </div>
+        )}
+      </section>
     </div>
   )
 }
@@ -8340,18 +8954,37 @@ function ItineraireView({ plate }: { plate: CityPlate }) {
     plate.lat != null && plate.lng != null ? { lat: plate.lat, lng: plate.lng } : null,
   )
 
-  /** Construit l'URL Google Maps directions vers une destination. */
-  const buildDirectionsUrl = (dest: Destination): string => {
+  /**
+   * Lance la navigation piétonne Google Maps vers une destination.
+   * L'origine est forcée sur la position GPS de la plaque (plate.lat/lng)
+   * — cela permet à un citoyen arrivant sur la plaque de lancer immédiatement
+   * le guidage sans avoir à capter sa propre position (souvent refusée ou
+   * imprécise en intérieur). Ouvre Google Maps dans un nouvel onglet et
+   * déclenche l'annonce vocale d'Aminata DANS le geste utilisateur (clic)
+   * — iOS Safari et Chrome mobile exigent ce synchronisme pour speechSynthesis.
+   *
+   * Si la plaque n'a pas de coordonnées GPS, on ouvre Google Maps à la
+   * destination seule (l'utilisateur devra saisir son point de départ).
+   */
+  const launchWalkingNavigation = (dest: Destination) => {
     const params = new URLSearchParams({
       api: '1',
       destination: `${dest.lat},${dest.lng}`,
       travelmode: 'walking',
     })
-    // Origine : position captée via "Je suis ici", sinon GPS de la plaque.
-    if (myPos) {
-      params.set('origin', `${myPos.lat},${myPos.lng}`)
+    if (plate.lat != null && plate.lng != null) {
+      params.set('origin', `${plate.lat},${plate.lng}`)
     }
-    return `https://www.google.com/maps/dir/?${params.toString()}`
+    const url = `https://www.google.com/maps/dir/?${params.toString()}`
+    // VOIX — Aminata confirme dans le geste utilisateur (iOS Safari).
+    try {
+      parler(
+        `Je lance Google Maps pour vous guider à pied jusqu'à ${dest.name}.`,
+      )
+    } catch {
+      /* ignore — synthèse vocale indisponible */
+    }
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   /** Capture la position GPS du citoyen et ouvre Google Maps. */
@@ -8465,27 +9098,1143 @@ function ItineraireView({ plate }: { plate: CityPlate }) {
                   {d.category}
                 </p>
               </div>
-              <a
-                href={buildDirectionsUrl(d)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  // VOIX — Aminata confirme dans le geste utilisateur (iOS Safari).
-                  try {
-                    parler('Itinéraire ouvert dans Google Maps.')
-                  } catch {
-                    /* ignore — synthèse vocale indisponible */
-                  }
-                }}
+              <button
+                type="button"
+                onClick={() => launchWalkingNavigation(d)}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0066CC] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#0055aa]"
               >
-                <Navigation className="size-3.5" />
-                Y aller
-              </a>
+                <Footprints className="size-3.5" />
+                Navigation piétonne
+              </button>
             </li>
           ))}
         </ul>
       </section>
+    </div>
+  )
+}
+
+// ============================================================
+// 6bis. AgendaView — Agenda Citoyen (événements du quartier)
+// ------------------------------------------------------------
+// Module violet #7C3AED. Fetch /api/city/events?district=…
+// Affiche les événements à venir sous forme de cartes (titre, badge type,
+// date, lieu, organisateur + bouton "Contacter" en tel:). Bouton
+// "Publier un événement" → formulaire de création (POST /api/city/events).
+// Pas d'inscription : info + contact uniquement.
+// ============================================================
+
+type CityEvent = {
+  id: string
+  title: string
+  type: string // culturel | sportif | associatif | marche | festival
+  description: string | null
+  eventDate: string
+  endDate: string | null
+  location: string | null
+  district: string | null
+  organizerName: string
+  organizerPhone: string
+  status: string
+  createdAt: string
+}
+
+const EVENT_TYPES: ReadonlyArray<{ id: string; label: string; emoji: string; color: string }> = [
+  { id: 'culturel',   label: 'Culturel',          emoji: '🎭', color: '#7C3AED' },
+  { id: 'sportif',    label: 'Sportif',           emoji: '⚽', color: '#059669' },
+  { id: 'associatif', label: 'Associatif',        emoji: '🤝', color: '#0066CC' },
+  { id: 'marche',     label: 'Marché',            emoji: '🛒', color: '#FF6B00' },
+  { id: 'festival',   label: 'Festival',          emoji: '🎉', color: '#E30613' },
+]
+
+function eventTypeLabel(type: string): string {
+  return EVENT_TYPES.find((t) => t.id === type)?.label ?? type
+}
+
+function eventTypeColor(type: string): string {
+  return EVENT_TYPES.find((t) => t.id === type)?.color ?? '#7C3AED'
+}
+
+function eventTypeEmoji(type: string): string {
+  return EVENT_TYPES.find((t) => t.id === type)?.emoji ?? '📅'
+}
+
+/** Formate une date ISO en "sam. 12 oct. · 18:00" (français compact). */
+function formatEventDate(iso: string): string {
+  try {
+    const d = new Date(iso)
+    return d.toLocaleDateString('fr-FR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+    }) + ' · ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return iso
+  }
+}
+
+function AgendaView({ plate }: { plate: CityPlate }) {
+  const { toast } = useToast()
+  const [events, setEvents] = useState<CityEvent[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+
+  const fetchEvents = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const url = plate.district
+        ? `/api/city/events?district=${encodeURIComponent(plate.district)}`
+        : '/api/city/events'
+      const res = await fetch(url, { cache: 'no-store' })
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; data: { events?: CityEvent[] } }
+        | { ok: false; error?: string }
+        | null
+      if (json?.ok && Array.isArray(json.data?.events)) {
+        setEvents(json.data.events)
+      } else {
+        setEvents([])
+        if (json && !json.ok) setError(json.error ?? 'Service indisponible')
+      }
+    } catch {
+      setError('Connexion impossible. Vérifiez votre réseau.')
+      setEvents([])
+    } finally {
+      setLoading(false)
+    }
+  }, [plate.district])
+
+  useEffect(() => {
+    fetchEvents()
+  }, [fetchEvents])
+
+  if (showForm) {
+    return (
+      <AgendaEventForm
+        plate={plate}
+        onCancel={() => setShowForm(false)}
+        onSuccess={() => {
+          setShowForm(false)
+          fetchEvents()
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Bandeau d'introduction */}
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{
+          background: `linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)`,
+        }}
+      >
+        <div className="mb-2 flex items-center gap-2">
+          <Calendar className="size-5 text-white/80" />
+          <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">
+            Événements de votre quartier
+          </h2>
+        </div>
+        <p className="text-xs leading-relaxed text-white/85">
+          Concerts, tournois, marchés, festivals, actions associatives :
+          tout ce qui se prépare près de chez vous. Contactez directement
+          l&apos;organisateur pour plus d&apos;informations.
+        </p>
+      </section>
+
+      {/* Bouton "Publier un événement" */}
+      <button
+        type="button"
+        onClick={() => setShowForm(true)}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#7C3AED] px-4 py-4 text-sm font-bold uppercase tracking-wide text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#6D28D9]"
+      >
+        <Plus className="size-5" />
+        Publier un événement
+      </button>
+
+      {/* Liste des événements */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-12">
+          <Loader2 className="size-7 animate-spin text-[#7C3AED]" />
+          <p className="text-sm text-[#1A1A1A]/55">Chargement de l&apos;agenda…</p>
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <AlertTriangle className="mx-auto size-8 text-[#E30613]" />
+          <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+            {error}
+          </p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">
+            Réessayez dans quelques instants.
+          </p>
+        </div>
+      ) : events.length === 0 ? (
+        <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+          <span className="text-4xl" aria-hidden>
+            📅
+          </span>
+          <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+            Aucun événement à venir dans votre quartier
+          </p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">
+            Soyez le premier à publier un événement culturel, sportif ou associatif.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Compteur résultats */}
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[#7C3AED]">
+              {events.length} événement{events.length > 1 ? 's' : ''} à venir
+            </span>
+          </div>
+
+          {/* Cartes événements */}
+          {events.map((ev) => {
+            const color = eventTypeColor(ev.type)
+            return (
+              <article
+                key={ev.id}
+                className="relative overflow-hidden rounded-2xl bg-white p-4 shadow-sm"
+                style={{ borderLeft: `4px solid ${color}` }}
+              >
+                {/* En-tête : badge type + date */}
+                <div className="mb-2 flex items-center justify-between">
+                  <span
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ backgroundColor: `${color}15`, color }}
+                  >
+                    <span aria-hidden>{eventTypeEmoji(ev.type)}</span>
+                    {eventTypeLabel(ev.type)}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#1A1A1A]/55">
+                    <Clock className="size-3" />
+                    {formatEventDate(ev.eventDate)}
+                  </span>
+                </div>
+
+                {/* Titre */}
+                <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                  {ev.title}
+                </h3>
+
+                {/* Lieu */}
+                {ev.location && ev.location.trim().length > 0 && (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#1A1A1A]/65">
+                    <MapPin className="size-3" />
+                    {ev.location}
+                  </p>
+                )}
+
+                {/* Description */}
+                {ev.description && ev.description.trim().length > 0 && (
+                  <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#1A1A1A]/75">
+                    {ev.description}
+                  </p>
+                )}
+
+                {/* Organisateur + bouton Contacter */}
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#1A1A1A]/5 pt-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/45">
+                      Organisateur
+                    </p>
+                    <p className="truncate text-xs font-semibold text-[#1A1A1A]">
+                      {ev.organizerName}
+                    </p>
+                  </div>
+                  <a
+                    href={`tel:${ev.organizerPhone}`}
+                    onClick={() => {
+                      // VOIX — Aminata confirme l'appel (geste iOS).
+                      try {
+                        parler(`J'appelle ${ev.organizerName}.`)
+                      } catch {
+                        /* ignore — synthèse vocale indisponible */
+                      }
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#6D28D9]"
+                  >
+                    <Phone className="size-3.5" />
+                    Contacter
+                  </a>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Formulaire de publication d&apos;un événement — POST /api/city/events. */
+function AgendaEventForm({
+  plate,
+  onCancel,
+  onSuccess,
+}: {
+  plate: CityPlate
+  onCancel: () => void
+  onSuccess: () => void
+}) {
+  const { toast } = useToast()
+  const [type, setType] = useState<'culturel' | 'sportif' | 'associatif' | 'marche' | 'festival'>('culturel')
+  const [title, setTitle] = useState('')
+  const [eventDate, setEventDate] = useState('')
+  const [location, setLocation] = useState('')
+  const [description, setDescription] = useState('')
+  const [organizerName, setOrganizerName] = useState('')
+  const [organizerPhone, setOrganizerPhone] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+
+  const handleSubmit = async () => {
+    if (title.trim().length < 3) {
+      toast({ title: 'Titre requis', description: 'Indiquez un titre d&apos;au moins 3 caractères.' })
+      return
+    }
+    if (!eventDate) {
+      toast({ title: 'Date requise', description: 'Sélectionnez la date de l&apos;événement.' })
+      return
+    }
+    if (organizerName.trim().length < 2) {
+      toast({ title: 'Organisateur requis', description: 'Indiquez le nom de l&apos;organisateur.' })
+      return
+    }
+    if (organizerPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone.' })
+      return
+    }
+    // VOIX — Aminata confirme la publication DANS le geste utilisateur.
+    try {
+      parler('Votre événement a été publié.')
+    } catch {
+      /* ignore — synthèse vocale indisponible */
+    }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type,
+          title: title.trim(),
+          description: description.trim() || null,
+          eventDate,
+          location: location.trim() || null,
+          district: plate.district ?? null,
+          organizerName: organizerName.trim(),
+          organizerPhone: organizerPhone.trim(),
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok: boolean
+        error?: string
+      } | null
+      if (json?.ok) {
+        setSubmitted(true)
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Publication impossible.',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (submitted) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-6 text-center">
+        <div
+          className="flex size-20 items-center justify-center rounded-full shadow-lg"
+          style={{ background: '#7C3AED' }}
+        >
+          <Check className="size-10 text-white" />
+        </div>
+        <h2 className="mt-5 text-xl font-bold text-[#7C3AED]" style={TITLE_FONT}>
+          Événement publié !
+        </h2>
+        <p className="mt-2 text-sm text-[#1A1A1A]/70">
+          Votre événement « {title.trim()} » est désormais visible par les
+          citoyens du quartier.
+        </p>
+        <Button
+          onClick={onSuccess}
+          className="mt-6 w-full rounded-xl py-4 text-white"
+          style={{ background: '#7C3AED' }}
+        >
+          Retour à l&apos;agenda
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header avec retour */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onCancel}
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#1A1A1A] shadow-sm"
+        >
+          <ArrowLeft className="size-5" />
+        </button>
+        <div>
+          <h2 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+            Publier un événement
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Plaque #{plate.plateNumber} · {plate.district ?? 'Dakar'}
+          </p>
+        </div>
+      </div>
+
+      {/* Type select */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-2 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Type d&apos;événement <span className="text-[#E30613]">*</span>
+        </label>
+        <div className="grid grid-cols-3 gap-2">
+          {EVENT_TYPES.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setType(opt.id as typeof type)}
+              className={cn(
+                'flex flex-col items-center gap-1 rounded-xl border-2 px-2 py-2.5 text-xs font-bold uppercase tracking-wide transition-all',
+                type === opt.id ? 'text-white shadow' : 'bg-white text-[#1A1A1A]/70',
+              )}
+              style={
+                type === opt.id
+                  ? { backgroundColor: opt.color, borderColor: opt.color }
+                  : { borderColor: '#d5d3d4' }
+              }
+            >
+              <span aria-hidden>{opt.emoji}</span>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Titre */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Titre <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Ex : Concert de fin d&apos;année, Tournoi de foot…"
+          maxLength={120}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Date */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Date et heure <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="datetime-local"
+          value={eventDate}
+          onChange={(e) => setEventDate(e.target.value)}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Lieu */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Lieu
+        </label>
+        <input
+          type="text"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          placeholder="Ex : Place publique, Salle des fêtes…"
+          maxLength={120}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Description */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Description
+        </label>
+        <Textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Programme, tarifs, informations pratiques…"
+          rows={3}
+          maxLength={800}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Organisateur — nom */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Nom de l&apos;organisateur <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="text"
+          value={organizerName}
+          onChange={(e) => setOrganizerName(e.target.value)}
+          placeholder="Ex : Association Joal-Jack, Comité de quartier…"
+          maxLength={80}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Organisateur — téléphone */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Téléphone <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="tel"
+          value={organizerPhone}
+          onChange={(e) => setOrganizerPhone(e.target.value)}
+          placeholder="+221 77 000 00 00"
+          maxLength={20}
+          autoComplete="tel"
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20"
+        />
+      </div>
+
+      {/* Submit */}
+      <Button
+        onClick={handleSubmit}
+        disabled={submitting}
+        className="w-full rounded-xl py-5 text-base font-bold uppercase tracking-wide text-white"
+        style={{ background: '#7C3AED' }}
+      >
+        {submitting ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            Publication…
+          </>
+        ) : (
+          <>
+            <Send className="size-4" />
+            Publier l&apos;événement
+          </>
+        )}
+      </Button>
+    </div>
+  )
+}
+
+// ============================================================
+// 6ter. LostFoundView — Objets trouvés / perdus du quartier
+// ------------------------------------------------------------
+// Module vert #059669. Fetch /api/city/lost-found?district=…
+// Deux sous-onglets « Objets perdus » (type=lost) / « Objets trouvés »
+// (type=found) via ServiceCardList. Bouton "Déclarer un objet" →
+// formulaire de création (POST /api/city/lost-found). Note d&apos;expiration
+// affichée si expiresAt est dans moins de 7 jours (transfert mairie).
+// ============================================================
+
+type CityLostFound = {
+  id: string
+  type: string // lost | found
+  itemCategory: string // identite | telephone | cles | portefeuille | autre
+  title: string
+  description: string | null
+  district: string | null
+  depositLocation: string | null
+  depositType: string // commerce | mairie
+  contactPhone: string
+  status: string
+  expiresAt: string | null
+  createdAt: string
+}
+
+const LOST_FOUND_TABS: ReadonlyArray<ServiceCard> = [
+  { id: 'lost',  label: 'Objets perdus',  emoji: '🔎', desc: 'Vous avez perdu quelque chose', sub: 'DÉCLARATIONS DE PERTE',       bg: '#FF6B00', text: '#FFFFFF' },
+  { id: 'found', label: 'Objets trouvés', emoji: '💎', desc: 'Vous avez trouvé quelque chose', sub: 'OBJETS RÉCUPÉRÉS', bg: '#059669', text: '#FFFFFF' },
+]
+
+const LOST_FOUND_CATEGORIES: ReadonlyArray<{
+  id: string
+  label: string
+  emoji: string
+  color: string
+}> = [
+  { id: 'identite',     label: 'Identité',     emoji: '🪪', color: '#0066CC' },
+  { id: 'telephone',    label: 'Téléphone',    emoji: '📱', color: '#7C3AED' },
+  { id: 'cles',         label: 'Clés',         emoji: '🔑', color: '#FF6B00' },
+  { id: 'portefeuille', label: 'Portefeuille', emoji: '👛', color: '#E30613' },
+  { id: 'autre',        label: 'Autre',        emoji: '📦', color: '#6B7280' },
+]
+
+function lostFoundCategoryLabel(cat: string): string {
+  return LOST_FOUND_CATEGORIES.find((c) => c.id === cat)?.label ?? cat
+}
+
+function lostFoundCategoryColor(cat: string): string {
+  return LOST_FOUND_CATEGORIES.find((c) => c.id === cat)?.color ?? '#059669'
+}
+
+function lostFoundCategoryEmoji(cat: string): string {
+  return LOST_FOUND_CATEGORIES.find((c) => c.id === cat)?.emoji ?? '📦'
+}
+
+/**
+ * Calcule le nombre de jours avant expiration d&apos;un objet.
+ * Retourne null si expiresAt est absent ou déjà dépassé.
+ */
+function daysUntilExpiry(expiresAt: string | null): number | null {
+  if (!expiresAt) return null
+  const diff = new Date(expiresAt).getTime() - Date.now()
+  if (diff <= 0) return null
+  return Math.ceil(diff / (24 * 60 * 60 * 1000))
+}
+
+function LostFoundView({ plate }: { plate: CityPlate }) {
+  const [selectedType, setSelectedType] = useState<string | null>(null)
+  const [items, setItems] = useState<CityLostFound[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+
+  const fetchItems = useCallback(async (type: string) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const params = new URLSearchParams({ type })
+      if (plate.district) params.set('district', plate.district)
+      const res = await fetch(`/api/city/lost-found?${params.toString()}`, {
+        cache: 'no-store',
+      })
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; data: { items?: CityLostFound[] } }
+        | { ok: false; error?: string }
+        | null
+      if (json?.ok && Array.isArray(json.data?.items)) {
+        setItems(json.data.items)
+      } else {
+        setItems([])
+        if (json && !json.ok) setError(json.error ?? 'Service indisponible')
+      }
+    } catch {
+      setError('Connexion impossible. Vérifiez votre réseau.')
+      setItems([])
+    } finally {
+      setLoading(false)
+    }
+  }, [plate.district])
+
+  useEffect(() => {
+    if (selectedType) fetchItems(selectedType)
+  }, [selectedType, fetchItems])
+
+  if (showForm) {
+    return (
+      <LostFoundForm
+        plate={plate}
+        onCancel={() => setShowForm(false)}
+        onSuccess={() => {
+          setShowForm(false)
+          if (selectedType) fetchItems(selectedType)
+        }}
+      />
+    )
+  }
+
+  // Page d&apos;accueil du module : deux cartes (perdus / trouvés) + bouton déclarer.
+  if (!selectedType) {
+    return (
+      <div className="space-y-4">
+        {/* Bandeau d&apos;introduction */}
+        <section
+          className="rounded-2xl p-4 text-white shadow-sm"
+          style={{
+            background: `linear-gradient(135deg, #059669 0%, #047857 100%)`,
+          }}
+        >
+          <div className="mb-2 flex items-center gap-2">
+            <Package className="size-5 text-white/80" />
+            <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">
+              Solidarité du quartier
+            </h2>
+          </div>
+          <p className="text-xs leading-relaxed text-white/85">
+            Vous avez perdu ou trouvé un objet ? Déclarez-le ici pour que vos
+            voisins puissent vous contacter. Les objets trouvés sont conservés
+            30 jours puis transférés à la mairie.
+          </p>
+        </section>
+
+        {/* Bouton "Déclarer un objet" */}
+        <button
+          type="button"
+          onClick={() => setShowForm(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 py-4 text-sm font-bold uppercase tracking-wide text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#047857]"
+        >
+          <Plus className="size-5" />
+          Déclarer un objet
+        </button>
+
+        {/* Deux cartes : perdus / trouvés */}
+        <ServiceCardList
+          cards={LOST_FOUND_TABS}
+          onSelect={(id) => setSelectedType(id)}
+        />
+      </div>
+    )
+  }
+
+  // Page d&apos;une catégorie (perdus OU trouvés)
+  return (
+    <div className="space-y-3">
+      <ServiceBackButton
+        label="Retour aux catégories"
+        onClick={() => setSelectedType(null)}
+      />
+
+      {/* En-tête couleur selon le type */}
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{
+          background:
+            selectedType === 'lost'
+              ? `linear-gradient(135deg, #FF6B00 0%, #EA580C 100%)`
+              : `linear-gradient(135deg, #059669 0%, #047857 100%)`,
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-xl" aria-hidden>
+            {selectedType === 'lost' ? '🔎' : '💎'}
+          </span>
+          <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">
+            {selectedType === 'lost' ? 'Objets perdus' : 'Objets trouvés'}
+          </h2>
+        </div>
+        <p className="mt-1 text-xs text-white/85">
+          {selectedType === 'lost'
+            ? 'Aidez vos voisins à retrouver leurs biens perdus.'
+            : 'Vous avez perdu quelque chose ? Contactez la personne qui l\'a trouvé.'}
+        </p>
+      </section>
+
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-12">
+          <Loader2 className="size-7 animate-spin text-[#059669]" />
+          <p className="text-sm text-[#1A1A1A]/55">Chargement…</p>
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <AlertTriangle className="mx-auto size-8 text-[#E30613]" />
+          <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+            {error}
+          </p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+          <span className="text-4xl" aria-hidden>
+            🔍
+          </span>
+          <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
+            Aucun objet déclaré pour le moment
+          </p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">
+            Soyez le premier à déclarer un objet perdu ou trouvé.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#047857]"
+          >
+            <Plus className="size-3.5" />
+            Déclarer un objet
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Compteur */}
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-[#059669]">
+              {items.length} objet{items.length > 1 ? 's' : ''}
+            </span>
+          </div>
+
+          {items.map((item) => {
+            const catColor = lostFoundCategoryColor(item.itemCategory)
+            const days = daysUntilExpiry(item.expiresAt)
+            const showExpiry = days != null && days <= 7
+            const depositLabel =
+              item.depositType === 'mairie'
+                ? 'Déposé à la mairie'
+                : item.depositLocation
+                  ? `Déposé à : ${item.depositLocation}`
+                  : null
+            return (
+              <article
+                key={item.id}
+                className="relative overflow-hidden rounded-2xl bg-white p-4 shadow-sm"
+                style={{ borderLeft: `4px solid ${catColor}` }}
+              >
+                {/* En-tête : badge catégorie + date relative */}
+                <div className="mb-2 flex items-center justify-between">
+                  <span
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                    style={{ backgroundColor: `${catColor}15`, color: catColor }}
+                  >
+                    <span aria-hidden>{lostFoundCategoryEmoji(item.itemCategory)}</span>
+                    {lostFoundCategoryLabel(item.itemCategory)}
+                  </span>
+                  <span className="text-[10px] font-medium text-[#1A1A1A]/55">
+                    {relTime(item.createdAt)}
+                  </span>
+                </div>
+
+                {/* Titre */}
+                <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+                  {item.title}
+                </h3>
+
+                {/* Description */}
+                {item.description && item.description.trim().length > 0 && (
+                  <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-[#1A1A1A]/75">
+                    {item.description}
+                  </p>
+                )}
+
+                {/* Lieu de dépôt */}
+                {depositLabel && (
+                  <p className="mt-2 inline-flex items-center gap-1 text-xs text-[#1A1A1A]/65">
+                    <MapPin className="size-3" />
+                    {depositLabel}
+                  </p>
+                )}
+
+                {/* Note d&apos;expiration (≤ 7 jours) */}
+                {showExpiry && (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-md bg-[#FF6B00]/10 px-2 py-1 text-[11px] font-semibold text-[#FF6B00]">
+                    <AlertTriangle className="size-3" />
+                    Expire dans {days} jour{days! > 1 ? 's' : ''} — sera déposé à la mairie
+                  </p>
+                )}
+
+                {/* Bouton Contacter */}
+                <div className="mt-3 flex items-center justify-end border-t border-[#1A1A1A]/5 pt-3">
+                  <a
+                    href={`tel:${item.contactPhone}`}
+                    onClick={() => {
+                      // VOIX — Aminata confirme l&apos;appel (geste iOS).
+                      try {
+                        parler('Mise en relation avec le contact.')
+                      } catch {
+                        /* ignore — synthèse vocale indisponible */
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#047857]"
+                  >
+                    <Phone className="size-3.5" />
+                    Contacter
+                  </a>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Formulaire de déclaration d&apos;objet perdu/trouvé — POST /api/city/lost-found. */
+function LostFoundForm({
+  plate,
+  onCancel,
+  onSuccess,
+}: {
+  plate: CityPlate
+  onCancel: () => void
+  onSuccess: () => void
+}) {
+  const { toast } = useToast()
+  const [type, setType] = useState<'lost' | 'found'>('lost')
+  const [itemCategory, setItemCategory] = useState<string>('identite')
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [depositLocation, setDepositLocation] = useState('')
+  const [depositType, setDepositType] = useState<'commerce' | 'mairie'>('commerce')
+  const [contactPhone, setContactPhone] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+
+  const handleSubmit = async () => {
+    if (title.trim().length < 3) {
+      toast({ title: 'Titre requis', description: 'Indiquez un titre d&apos;au moins 3 caractères.' })
+      return
+    }
+    if (contactPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone.' })
+      return
+    }
+    // VOIX — Aminata confirme la déclaration DANS le geste utilisateur.
+    try {
+      parler('Votre déclaration a été enregistrée.')
+    } catch {
+      /* ignore — synthèse vocale indisponible */
+    }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/lost-found', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type,
+          itemCategory,
+          title: title.trim(),
+          description: description.trim() || null,
+          district: plate.district ?? null,
+          depositLocation: depositType === 'mairie' ? null : depositLocation.trim() || null,
+          depositType,
+          contactPhone: contactPhone.trim(),
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok: boolean
+        error?: string
+      } | null
+      if (json?.ok) {
+        setSubmitted(true)
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Déclaration impossible.',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (submitted) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-6 text-center">
+        <div
+          className="flex size-20 items-center justify-center rounded-full shadow-lg"
+          style={{ background: '#059669' }}
+        >
+          <Check className="size-10 text-white" />
+        </div>
+        <h2 className="mt-5 text-xl font-bold text-[#059669]" style={TITLE_FONT}>
+          Déclaration enregistrée !
+        </h2>
+        <p className="mt-2 text-sm text-[#1A1A1A]/70">
+          Votre déclaration « {title.trim()} » est visible par les citoyens du quartier.
+        </p>
+        <Button
+          onClick={onSuccess}
+          className="mt-6 w-full rounded-xl bg-[#059669] py-4 text-white hover:bg-[#047857]"
+        >
+          Retour aux objets
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header avec retour */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onCancel}
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#1A1A1A] shadow-sm"
+        >
+          <ArrowLeft className="size-5" />
+        </button>
+        <div>
+          <h2 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+            Déclarer un objet
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Plaque #{plate.plateNumber} · {plate.district ?? 'Dakar'}
+          </p>
+        </div>
+      </div>
+
+      {/* Type : perdu / trouvé */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-2 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Type de déclaration <span className="text-[#E30613]">*</span>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { id: 'lost',  label: 'Objet perdu',  color: '#FF6B00', emoji: '🔎' },
+              { id: 'found', label: 'Objet trouvé', color: '#059669', emoji: '💎' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setType(opt.id)}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-3 text-sm font-bold uppercase tracking-wide transition-all',
+                type === opt.id ? 'text-white shadow' : 'bg-white text-[#1A1A1A]/70',
+              )}
+              style={
+                type === opt.id
+                  ? { backgroundColor: opt.color, borderColor: opt.color }
+                  : { borderColor: '#d5d3d4' }
+              }
+            >
+              <span aria-hidden>{opt.emoji}</span>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Catégorie */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Catégorie <span className="text-[#E30613]">*</span>
+        </label>
+        <select
+          value={itemCategory}
+          onChange={(e) => setItemCategory(e.target.value)}
+          className="w-full rounded-xl border-2 border-[#d5d3d4] bg-white px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none"
+        >
+          {LOST_FOUND_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>{c.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Titre */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Titre <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Ex : CNI perdue rue 12, iPhone 11 noir trouvé…"
+          maxLength={120}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+        />
+      </div>
+
+      {/* Description */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Description
+        </label>
+        <Textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Couleur, marque, particularités, circonstances…"
+          rows={3}
+          maxLength={500}
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+        />
+      </div>
+
+      {/* Type de dépôt (commerce / mairie) */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-2 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Lieu de dépôt
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { id: 'commerce', label: 'Chez un commerce', emoji: '🏪' },
+              { id: 'mairie',   label: 'À la mairie',       emoji: '🏛️' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setDepositType(opt.id)}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-xs font-bold uppercase tracking-wide transition-all',
+                depositType === opt.id ? 'text-white shadow' : 'bg-white text-[#1A1A1A]/70',
+              )}
+              style={
+                depositType === opt.id
+                  ? { backgroundColor: '#059669', borderColor: '#059669' }
+                  : { borderColor: '#d5d3d4' }
+              }
+            >
+              <span aria-hidden>{opt.emoji}</span>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {depositType === 'commerce' && (
+          <input
+            type="text"
+            value={depositLocation}
+            onChange={(e) => setDepositLocation(e.target.value)}
+            placeholder="Nom du commerce : Ex : Boutique Alizé"
+            maxLength={120}
+            className="mt-3 w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+          />
+        )}
+      </div>
+
+      {/* Téléphone de contact */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <label className="mb-1.5 block text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          Téléphone de contact <span className="text-[#E30613]">*</span>
+        </label>
+        <input
+          type="tel"
+          value={contactPhone}
+          onChange={(e) => setContactPhone(e.target.value)}
+          placeholder="+221 77 000 00 00"
+          maxLength={20}
+          autoComplete="tel"
+          className="w-full rounded-xl border border-[#EAE5DC] bg-[#FAFAF7] px-4 py-3 text-base focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+        />
+        <p className="mt-1 text-xs text-[#1A1A1A]/50">
+          Visible par les citoyens pour vous contacter.
+        </p>
+      </div>
+
+      {/* Submit */}
+      <Button
+        onClick={handleSubmit}
+        disabled={submitting}
+        className="w-full rounded-xl bg-[#059669] py-5 text-base font-bold uppercase tracking-wide text-white hover:bg-[#047857]"
+      >
+        {submitting ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            Enregistrement…
+          </>
+        ) : (
+          <>
+            <Send className="size-4" />
+            Déclarer l&apos;objet
+          </>
+        )}
+      </Button>
     </div>
   )
 }
