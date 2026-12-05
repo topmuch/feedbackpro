@@ -74,6 +74,9 @@ import {
   Pencil,
   ArrowLeft,
   HeartPulse,
+  PartyPopper,
+  DoorOpen,
+  Truck,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -430,6 +433,9 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'mairie-dynamic', label: 'Mairie dynamique', icon: Landmark },
       { id: 'chefs-quartier', label: 'Chefs de Quartier', icon: UserCheck },
       { id: 'sante', label: 'Santé', icon: HeartPulse },
+      { id: 'weekend-deals', label: 'Bons Plans & Sorties', icon: PartyPopper },
+      { id: 'party-halls', label: 'Salles des Fêtes', icon: DoorOpen },
+      { id: 'delivery-drivers', label: 'Livreurs', icon: Truck, badge: 'count' },
     ],
   },
   {
@@ -1527,6 +1533,15 @@ export default function CityDashboard() {
 
           {/* ====== VUE SANTÉ (pharmacies, médecins, cliniques, centres) ====== */}
           {activeNav === 'sante' && <HealthProvidersView />}
+
+          {/* ====== VUE BONS PLANS & SORTIES (week-end) ====== */}
+          {activeNav === 'weekend-deals' && <WeekendDealsView />}
+
+          {/* ====== VUE SALLES DES FÊTES (salles + réservations) ====== */}
+          {activeNav === 'party-halls' && <PartyHallsView />}
+
+          {/* ====== VUE LIVREURS (inscriptions à valider) ====== */}
+          {activeNav === 'delivery-drivers' && <DeliveryDriversView />}
 
           {/* ====== VUE ÉQUIPES TERRAIN ====== */}
           {activeNav === 'teams' && <TeamsView />}
@@ -12818,6 +12833,2076 @@ function MairieConfigCard() {
           Enregistrer les coordonnées
         </Button>
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// WeekendDealsView — Bons Plans & Sorties (agenda week-end)
+// ------------------------------------------------------------
+// CRUD complet sur /api/city/weekend-deals.
+// Citoyens consultent les bons plans via le QR code mairie.
+// ============================================================
+
+type WeekendDeal = {
+  id: string
+  title: string
+  category: string
+  eventDate: string
+  endDate?: string | null
+  description?: string | null
+  location?: string | null
+  district?: string | null
+  city?: string | null
+  lat?: number | null
+  lng?: number | null
+  price: number
+  priceLabel?: string | null
+  imageUrl?: string | null
+  organizerName?: string | null
+  organizerPhone?: string | null
+  website?: string | null
+  isFeatured: boolean
+  status?: string
+  createdAt?: string
+}
+
+type WeekendDealFormState = {
+  title: string
+  category: string
+  eventDate: string
+  endDate: string
+  description: string
+  location: string
+  district: string
+  city: string
+  price: string
+  priceLabel: string
+  imageUrl: string
+  organizerName: string
+  organizerPhone: string
+  website: string
+  isFeatured: boolean
+}
+
+const EMPTY_WEEKEND_FORM: WeekendDealFormState = {
+  title: '',
+  category: 'concert',
+  eventDate: '',
+  endDate: '',
+  description: '',
+  location: '',
+  district: '',
+  city: '',
+  price: '0',
+  priceLabel: '',
+  imageUrl: '',
+  organizerName: '',
+  organizerPhone: '',
+  website: '',
+  isFeatured: false,
+}
+
+const WEEKEND_CATEGORY_LABELS: Record<string, string> = {
+  concert: 'Concert',
+  festival: 'Festival',
+  marche: 'Marché',
+  exposition: 'Exposition',
+  sport: 'Sport',
+  famille: 'Famille',
+  gastronomie: 'Gastronomie',
+  nightlife: 'Nightlife',
+  culture: 'Culture',
+  loisir: 'Loisir',
+}
+
+const WEEKEND_CATEGORY_COLORS: Record<string, string> = {
+  concert: '#7C3AED',
+  festival: '#DB2777',
+  marche: '#F59E0B',
+  exposition: '#0EA5E9',
+  sport: '#059669',
+  famille: '#0D9488',
+  gastronomie: '#DC2626',
+  nightlife: '#6B21A8',
+  culture: '#B45309',
+  loisir: '#0369A1',
+}
+
+const WEEKEND_CATEGORY_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'all', label: 'Toutes' },
+  { value: 'concert', label: 'Concerts' },
+  { value: 'festival', label: 'Festivals' },
+  { value: 'marche', label: 'Marchés' },
+  { value: 'exposition', label: 'Expositions' },
+  { value: 'sport', label: 'Sport' },
+  { value: 'famille', label: 'Famille' },
+  { value: 'gastronomie', label: 'Gastronomie' },
+  { value: 'nightlife', label: 'Nightlife' },
+  { value: 'culture', label: 'Culture' },
+  { value: 'loisir', label: 'Loisir' },
+]
+
+function WeekendDealsView() {
+  const { toast } = useToast()
+  const [deals, setDeals] = useState<WeekendDeal[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [search, setSearch] = useState('')
+
+  // Modal add/edit
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<WeekendDealFormState>(EMPTY_WEEKEND_FORM)
+  const [saving, setSaving] = useState(false)
+
+  // Modal delete confirmation
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingName, setDeletingName] = useState<string>('')
+  const [deleting, setDeleting] = useState(false)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/city/weekend-deals', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) {
+        setDeals(json.data.deals ?? [])
+      } else {
+        setError(json?.error || 'Impossible de charger les bons plans.')
+      }
+    } catch {
+      setError('Erreur réseau lors du chargement.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return deals.filter((d) => {
+      if (categoryFilter !== 'all' && d.category !== categoryFilter) return false
+      if (q) {
+        const hay = `${d.title} ${d.description ?? ''} ${d.location ?? ''} ${d.district ?? ''} ${d.city ?? ''} ${d.organizerName ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [deals, categoryFilter, search])
+
+  const stats = useMemo(() => ({
+    total: deals.length,
+    featured: deals.filter((d) => d.isFeatured).length,
+    free: deals.filter((d) => (d.price ?? 0) === 0).length,
+    paid: deals.filter((d) => (d.price ?? 0) > 0).length,
+  }), [deals])
+
+  const openAdd = () => {
+    setEditingId(null)
+    setForm(EMPTY_WEEKEND_FORM)
+    setModalOpen(true)
+  }
+
+  const openEdit = (d: WeekendDeal) => {
+    setEditingId(d.id)
+    setForm({
+      title: d.title,
+      category: d.category,
+      eventDate: d.eventDate ? new Date(d.eventDate).toISOString().slice(0, 16) : '',
+      endDate: d.endDate ? new Date(d.endDate).toISOString().slice(0, 16) : '',
+      description: d.description ?? '',
+      location: d.location ?? '',
+      district: d.district ?? '',
+      city: d.city ?? '',
+      price: String(d.price ?? 0),
+      priceLabel: d.priceLabel ?? '',
+      imageUrl: d.imageUrl ?? '',
+      organizerName: d.organizerName ?? '',
+      organizerPhone: d.organizerPhone ?? '',
+      website: d.website ?? '',
+      isFeatured: !!d.isFeatured,
+    })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (form.title.trim().length < 2) {
+      toast({ title: 'Champ requis', description: 'Le titre est requis (min. 2 caractères).' })
+      return
+    }
+    if (!WEEKEND_CATEGORY_LABELS[form.category]) {
+      toast({ title: 'Catégorie invalide', description: 'Sélectionnez une catégorie valide.' })
+      return
+    }
+    if (!form.eventDate) {
+      toast({ title: 'Champ requis', description: 'La date de l\u2019événement est obligatoire.' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        title: form.title.trim(),
+        category: form.category,
+        eventDate: form.eventDate,
+        endDate: form.endDate || null,
+        description: form.description.trim() || null,
+        location: form.location.trim() || null,
+        district: form.district.trim() || null,
+        city: form.city.trim() || null,
+        price: Number(form.price) || 0,
+        priceLabel: form.priceLabel.trim() || null,
+        imageUrl: form.imageUrl.trim() || null,
+        organizerName: form.organizerName.trim() || null,
+        organizerPhone: form.organizerPhone.trim() || null,
+        website: form.website.trim() || null,
+        isFeatured: form.isFeatured,
+      }
+      const url = editingId
+        ? `/api/city/weekend-deals/${editingId}`
+        : '/api/city/weekend-deals'
+      const method = editingId ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: editingId ? 'Bon plan mis à jour' : 'Bon plan créé',
+          description: `${form.title.trim()} — ${WEEKEND_CATEGORY_LABELS[form.category]}`,
+        })
+        setModalOpen(false)
+        setEditingId(null)
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Enregistrement impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/city/weekend-deals/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Bon plan supprimé', description: deletingName })
+        setDeletingId(null)
+        setDeletingName('')
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Suppression impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2
+            className="text-xl font-bold text-[#0D4FA5]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            Bons Plans & Sorties
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Agenda loisirs & événements du week-end · {stats.total} bon{stats.total > 1 ? 's' : ''} plan{stats.total > 1 ? 's' : ''}
+          </p>
+        </div>
+        <Button
+          onClick={openAdd}
+          className="gap-1.5 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
+        >
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <PartyPopper className="size-4 text-[#0D4FA5]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Total</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#0D4FA5]">{stats.total}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Star className="size-4 text-[#FFD700]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">À la une</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#B8964F]">{stats.featured}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Tag className="size-4 text-[#059669]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Gratuit</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#059669]">{stats.free}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Wallet className="size-4 text-[#F97316]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Payants</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#F97316]">{stats.paid}</p>
+        </div>
+      </div>
+
+      {/* Filtres catégorie + recherche */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
+          {WEEKEND_CATEGORY_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setCategoryFilter(f.value)}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                categoryFilter === f.value
+                  ? 'bg-[#0D4FA5] text-white shadow-sm'
+                  : 'text-[#1A1A1A]/70 hover:bg-white',
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-[220px] flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#1A1A1A]/40" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher par titre, lieu, organisateur…"
+            className="pl-9 border-[#EAE5DC] focus-visible:border-[#0D4FA5]"
+          />
+        </div>
+      </div>
+
+      {/* Tableau */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+          <PartyPopper className="mx-auto size-10 text-[#1A1A1A]/20" />
+          <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+            {deals.length === 0
+              ? 'Aucun bon plan enregistré. Cliquez sur "Ajouter" pour commencer.'
+              : 'Aucun bon plan ne correspond à votre recherche.'}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+              <tr>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Titre</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Catégorie</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Date</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Lieu</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Prix</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">À la une</th>
+                <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((d) => {
+                const catColor = WEEKEND_CATEGORY_COLORS[d.category] ?? '#6B7280'
+                const dateStr = d.eventDate
+                  ? new Date(d.eventDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+                  : '—'
+                return (
+                  <tr key={d.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                    <td className="px-4 py-3">
+                      <p className="font-bold text-[#1A1A1A]">{d.title}</p>
+                      {d.organizerName && (
+                        <p className="text-xs text-[#1A1A1A]/55">par {d.organizerName}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        className="text-[10px]"
+                        style={{ backgroundColor: `${catColor}1F`, color: catColor }}
+                      >
+                        {WEEKEND_CATEGORY_LABELS[d.category] ?? d.category}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{dateStr}</td>
+                    <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                      {d.location || d.district || d.city ? (
+                        <>
+                          {d.location && <p className="font-medium text-[#1A1A1A]">{d.location}</p>}
+                          {(d.district || d.city) && (
+                            <p className="text-[10px] text-[#1A1A1A]/50">
+                              {[d.district, d.city].filter(Boolean).join(', ')}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[#1A1A1A]/40">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {(d.price ?? 0) === 0 ? (
+                        <Badge className="bg-[#059669]/12 text-[#059669] text-[10px]">Gratuit</Badge>
+                      ) : (
+                        <p className="text-xs font-bold text-[#1A1A1A]">
+                          {Number(d.price).toLocaleString('fr-FR')} FCFA
+                        </p>
+                      )}
+                      {d.priceLabel && (
+                        <p className="text-[10px] text-[#1A1A1A]/50">{d.priceLabel}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {d.isFeatured ? (
+                        <Badge className="bg-[#FFD700]/20 text-[#B8964F] text-[10px]">
+                          <Star className="mr-0.5 size-3" /> À la une
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-[#1A1A1A]/40">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEdit(d)}
+                          className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
+                        >
+                          <Pencil className="size-3.5" /> Éditer
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDeletingId(d.id)
+                            setDeletingName(d.title)
+                          }}
+                          className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                        >
+                          <Trash2 className="size-3.5" /> Supprimer
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Dialog Ajouter / Éditer */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#0D4FA5]">
+              {editingId ? 'Éditer le bon plan' : 'Ajouter un bon plan'}
+            </DialogTitle>
+            <DialogDescription>
+              {editingId
+                ? 'Modifiez les informations de cet événement.'
+                : 'Renseignez les informations du bon plan (visible par les citoyens via le QR code).'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid max-h-[60vh] gap-3 overflow-y-auto py-2 pr-1">
+            <div className="grid gap-1.5">
+              <Label htmlFor="wd-title" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Titre <span className="text-[#E30613]">*</span>
+              </Label>
+              <Input
+                id="wd-title"
+                value={form.title}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                placeholder="ex : Concert jazz au Plateau"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-category" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Catégorie <span className="text-[#E30613]">*</span>
+                </Label>
+                <Select
+                  value={form.category}
+                  onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}
+                >
+                  <SelectTrigger id="wd-category" className="border-[#d5d3d4] focus:ring-[#0D4FA5]/30">
+                    <SelectValue placeholder="Sélectionner…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(WEEKEND_CATEGORY_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-price" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Prix (FCFA)
+                </Label>
+                <Input
+                  id="wd-price"
+                  type="number"
+                  min={0}
+                  value={form.price}
+                  onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                  placeholder="0 = gratuit"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-eventDate" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Date événement <span className="text-[#E30613]">*</span>
+                </Label>
+                <Input
+                  id="wd-eventDate"
+                  type="datetime-local"
+                  value={form.eventDate}
+                  onChange={(e) => setForm((f) => ({ ...f, eventDate: e.target.value }))}
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-endDate" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Date de fin
+                </Label>
+                <Input
+                  id="wd-endDate"
+                  type="datetime-local"
+                  value={form.endDate}
+                  onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-location" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Lieu
+                </Label>
+                <Input
+                  id="wd-location"
+                  value={form.location}
+                  onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                  placeholder="ex : Place de l\u2019Indépendance"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-district" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Quartier
+                </Label>
+                <Input
+                  id="wd-district"
+                  value={form.district}
+                  onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
+                  placeholder="ex : Plateau"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-city" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Ville
+                </Label>
+                <Input
+                  id="wd-city"
+                  value={form.city}
+                  onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  placeholder="ex : Dakar"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-priceLabel" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Libellé prix
+                </Label>
+                <Input
+                  id="wd-priceLabel"
+                  value={form.priceLabel}
+                  onChange={(e) => setForm((f) => ({ ...f, priceLabel: e.target.value }))}
+                  placeholder="ex : Entrée libre, Tarif réduit…"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-organizerName" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Organisateur
+                </Label>
+                <Input
+                  id="wd-organizerName"
+                  value={form.organizerName}
+                  onChange={(e) => setForm((f) => ({ ...f, organizerName: e.target.value }))}
+                  placeholder="Nom de l\u2019organisateur"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-organizerPhone" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Téléphone
+                </Label>
+                <Input
+                  id="wd-organizerPhone"
+                  type="tel"
+                  value={form.organizerPhone}
+                  onChange={(e) => setForm((f) => ({ ...f, organizerPhone: e.target.value }))}
+                  placeholder="77 123 45 67"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-imageUrl" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Image (URL)
+                </Label>
+                <Input
+                  id="wd-imageUrl"
+                  type="url"
+                  value={form.imageUrl}
+                  onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
+                  placeholder="https://…"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="wd-website" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Site web
+                </Label>
+                <Input
+                  id="wd-website"
+                  type="url"
+                  value={form.website}
+                  onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
+                  placeholder="https://…"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="wd-description" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Description (max 800 caractères)
+              </Label>
+              <textarea
+                id="wd-description"
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value.slice(0, 800) }))}
+                placeholder="Programme, artistes, horaires, conditions d\u2019accès…"
+                rows={3}
+                className="w-full rounded-md border border-[#d5d3d4] bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-[#0D4FA5] focus-visible:ring-[3px] focus-visible:ring-[#0D4FA5]/20"
+              />
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-lg border border-[#d5d3d4] bg-[#FAFAF7] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={form.isFeatured}
+                onChange={(e) => setForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                className="size-4 rounded border-[#d5d3d4] accent-[#FFD700]"
+              />
+              <span className="text-xs font-semibold text-[#1A1A1A]">
+                Mettre à la une (affiché en priorité aux citoyens)
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              {saving ? 'Enregistrement…' : editingId ? 'Mettre à jour' : 'Créer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(o) => { if (!o && !deleting) { setDeletingId(null); setDeletingName('') } }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#E30613]">Supprimer le bon plan ?</DialogTitle>
+            <DialogDescription>
+              Êtes-vous sûr de vouloir supprimer <strong className="text-[#1A1A1A]">{deletingName}</strong> ? Cette action est irréversible.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => { setDeletingId(null); setDeletingName('') }}
+              disabled={deleting}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="gap-1.5 bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              {deleting ? 'Suppression…' : 'Supprimer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// PartyHallsView — Salles des Fêtes (CRUD + réservations)
+// ------------------------------------------------------------
+// 2 sous-sections via tabs : "Salles" (CRUD halls) + "Réservations"
+// (gestion des demandes citoyennes approuver/refuser/annuler).
+// ============================================================
+
+type PartyHall = {
+  id: string
+  name: string
+  description?: string | null
+  capacity: number
+  pricePerDay: number
+  pricePerHour: number
+  address?: string | null
+  district?: string | null
+  city?: string | null
+  lat?: number | null
+  lng?: number | null
+  photos?: string | null
+  amenities?: string | null
+  contactPhone?: string | null
+  available: boolean
+  status?: string
+  createdAt?: string
+}
+
+type PartyHallFormState = {
+  name: string
+  description: string
+  capacity: string
+  pricePerDay: string
+  pricePerHour: string
+  address: string
+  district: string
+  city: string
+  contactPhone: string
+  photos: string
+  amenities: string
+  available: boolean
+}
+
+const EMPTY_HALL_FORM: PartyHallFormState = {
+  name: '',
+  description: '',
+  capacity: '100',
+  pricePerDay: '50000',
+  pricePerHour: '0',
+  address: '',
+  district: '',
+  city: '',
+  contactPhone: '',
+  photos: '',
+  amenities: '',
+  available: true,
+}
+
+type PartyHallBooking = {
+  id: string
+  bookingRef: string
+  hallName: string
+  citizenName: string
+  citizenPhone: string
+  citizenEmail?: string | null
+  eventDate: string
+  startTime?: string | null
+  endTime?: string | null
+  eventType: string
+  guestCount: number
+  amount: number
+  status: string
+  createdAt?: string
+}
+
+const BOOKING_STATUS_LABELS: Record<string, string> = {
+  pending: 'En attente',
+  approved: 'Approuvée',
+  rejected: 'Refusée',
+  cancelled: 'Annulée',
+}
+
+const BOOKING_STATUS_COLORS: Record<string, string> = {
+  pending: '#FF6B00',
+  approved: '#059669',
+  rejected: '#DC2626',
+  cancelled: '#6B7280',
+}
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  wedding: 'Mariage',
+  baptism: 'Baptême',
+  birthday: 'Anniversaire',
+  conference: 'Conférence',
+  ceremony: 'Cérémonie',
+  other: 'Autre',
+}
+
+const BOOKING_STATUS_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'all', label: 'Toutes' },
+  { value: 'pending', label: 'En attente' },
+  { value: 'approved', label: 'Approuvées' },
+  { value: 'rejected', label: 'Refusées' },
+  { value: 'cancelled', label: 'Annulées' },
+]
+
+function PartyHallsView() {
+  const { toast } = useToast()
+  const [tab, setTab] = useState<'halls' | 'bookings'>('halls')
+
+  // --- Salles state ---
+  const [halls, setHalls] = useState<PartyHall[]>([])
+  const [loadingHalls, setLoadingHalls] = useState(true)
+  const [errorHalls, setErrorHalls] = useState<string | null>(null)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState<PartyHallFormState>(EMPTY_HALL_FORM)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingName, setDeletingName] = useState<string>('')
+  const [deleting, setDeleting] = useState(false)
+
+  // --- Bookings state ---
+  const [bookings, setBookings] = useState<PartyHallBooking[]>([])
+  const [loadingBookings, setLoadingBookings] = useState(true)
+  const [errorBookings, setErrorBookings] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [bookingBusy, setBookingBusy] = useState<string | null>(null)
+
+  const fetchHalls = useCallback(async () => {
+    setLoadingHalls(true)
+    setErrorHalls(null)
+    try {
+      const res = await fetch('/api/city/party-halls', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setHalls(json.data.halls ?? [])
+      else setErrorHalls(json?.error || 'Impossible de charger les salles.')
+    } catch {
+      setErrorHalls('Erreur réseau lors du chargement.')
+    } finally {
+      setLoadingHalls(false)
+    }
+  }, [])
+
+  const fetchBookings = useCallback(async () => {
+    setLoadingBookings(true)
+    setErrorBookings(null)
+    try {
+      const url = statusFilter !== 'all'
+        ? `/api/city/party-hall-bookings?status=${statusFilter}`
+        : '/api/city/party-hall-bookings'
+      const res = await fetch(url, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setBookings(json.data.bookings ?? [])
+      else setErrorBookings(json?.error || 'Impossible de charger les réservations.')
+    } catch {
+      setErrorBookings('Erreur réseau lors du chargement.')
+    } finally {
+      setLoadingBookings(false)
+    }
+  }, [statusFilter])
+
+  useEffect(() => {
+    fetchHalls()
+  }, [fetchHalls])
+
+  useEffect(() => {
+    if (tab === 'bookings') fetchBookings()
+  }, [tab, fetchBookings])
+
+  const stats = useMemo(() => ({
+    totalHalls: halls.length,
+    available: halls.filter((h) => h.available).length,
+    totalBookings: bookings.length,
+    pending: bookings.filter((b) => b.status === 'pending').length,
+  }), [halls, bookings])
+
+  const openAddHall = () => {
+    setEditingId(null)
+    setForm(EMPTY_HALL_FORM)
+    setModalOpen(true)
+  }
+
+  const openEditHall = (h: PartyHall) => {
+    setEditingId(h.id)
+    setForm({
+      name: h.name,
+      description: h.description ?? '',
+      capacity: String(h.capacity ?? 100),
+      pricePerDay: String(h.pricePerDay ?? 0),
+      pricePerHour: String(h.pricePerHour ?? 0),
+      address: h.address ?? '',
+      district: h.district ?? '',
+      city: h.city ?? '',
+      contactPhone: h.contactPhone ?? '',
+      photos: h.photos ?? '',
+      amenities: h.amenities ?? '',
+      available: !!h.available,
+    })
+    setModalOpen(true)
+  }
+
+  const handleSaveHall = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Champ requis', description: 'Le nom est requis (min. 2 caractères).' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        capacity: Number(form.capacity) || 100,
+        pricePerDay: Number(form.pricePerDay) || 0,
+        pricePerHour: Number(form.pricePerHour) || 0,
+        address: form.address.trim() || null,
+        district: form.district.trim() || null,
+        city: form.city.trim() || null,
+        contactPhone: form.contactPhone.trim() || null,
+        photos: form.photos.trim() || null,
+        amenities: form.amenities.trim() || null,
+        available: form.available,
+      }
+      const url = editingId ? `/api/city/party-halls/${editingId}` : '/api/city/party-halls'
+      const method = editingId ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: editingId ? 'Salle mise à jour' : 'Salle créée',
+          description: form.name.trim(),
+        })
+        setModalOpen(false)
+        setEditingId(null)
+        fetchHalls()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Enregistrement impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDeleteHall = async () => {
+    if (!deletingId) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/city/party-halls/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Salle supprimée', description: deletingName })
+        setDeletingId(null)
+        setDeletingName('')
+        fetchHalls()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Suppression impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const handleBookingAction = async (
+    b: PartyHallBooking,
+    status: 'approved' | 'rejected' | 'cancelled',
+  ) => {
+    setBookingBusy(b.id)
+    try {
+      const res = await fetch(`/api/city/party-hall-bookings/${b.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title:
+            status === 'approved'
+              ? 'Réservation approuvée'
+              : status === 'rejected'
+                ? 'Réservation refusée'
+                : 'Réservation annulée',
+          description: `${b.bookingRef} · ${b.citizenName}`,
+        })
+        fetchBookings()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Action impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setBookingBusy(null)
+    }
+  }
+
+  // --- Loading skeletons ---
+  if (tab === 'halls' && loadingHalls) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+      </div>
+    )
+  }
+
+  if (tab === 'bookings' && loadingBookings) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2
+            className="text-xl font-bold text-[#0D4FA5]"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          >
+            Salles des Fêtes
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/55">
+            Salles municipales & réservations citoyennes · {stats.totalHalls} salle{stats.totalHalls > 1 ? 's' : ''} · {stats.pending} demande{stats.pending > 1 ? 's' : ''} en attente
+          </p>
+        </div>
+        {tab === 'halls' && (
+          <Button
+            onClick={openAddHall}
+            className="gap-1.5 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
+          >
+            <Plus className="size-4" /> Ajouter une salle
+          </Button>
+        )}
+      </div>
+
+      {/* Segmented tabs */}
+      <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
+        <button
+          onClick={() => setTab('halls')}
+          className={cn(
+            'rounded-lg px-4 py-1.5 text-xs font-semibold transition',
+            tab === 'halls' ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          Salles ({stats.totalHalls})
+        </button>
+        <button
+          onClick={() => setTab('bookings')}
+          className={cn(
+            'rounded-lg px-4 py-1.5 text-xs font-semibold transition',
+            tab === 'bookings' ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          Réservations ({stats.totalBookings})
+        </button>
+      </div>
+
+      {/* SALLES TAB */}
+      {tab === 'halls' && (
+        <>
+          {errorHalls && (
+            <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+              <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+              <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+              <p className="mt-1 text-xs text-[#1A1A1A]/60">{errorHalls}</p>
+              <Button onClick={fetchHalls} variant="outline" size="sm" className="mt-4 gap-1.5">
+                <RefreshCw className="size-3.5" /> Réessayer
+              </Button>
+            </div>
+          )}
+          {!errorHalls && halls.length === 0 && (
+            <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+              <DoorOpen className="mx-auto size-10 text-[#1A1A1A]/20" />
+              <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+                Aucune salle enregistrée. Cliquez sur « Ajouter une salle » pour commencer.
+              </p>
+            </div>
+          )}
+          {!errorHalls && halls.length > 0 && (
+            <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Nom</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Capacité</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Prix / jour</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Quartier</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Dispo</th>
+                    <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {halls.map((h) => (
+                    <tr key={h.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#1A1A1A]">{h.name}</p>
+                        {h.amenities && (
+                          <p className="text-[10px] text-[#1A1A1A]/55 line-clamp-1">{h.amenities}</p>
+                        )}
+                        {h.contactPhone && (
+                          <a
+                            href={telHref(h.contactPhone) ?? '#'}
+                            className="mt-0.5 flex items-center gap-1 text-[10px] text-[#0D4FA5] hover:underline"
+                          >
+                            <Phone className="size-3" /> {h.contactPhone}
+                          </a>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{h.capacity} pers.</td>
+                      <td className="px-4 py-3 text-xs font-bold text-[#1A1A1A]">
+                        {Number(h.pricePerDay ?? 0).toLocaleString('fr-FR')} FCFA
+                        {Number(h.pricePerHour ?? 0) > 0 && (
+                          <p className="text-[10px] font-normal text-[#1A1A1A]/50">
+                            {Number(h.pricePerHour).toLocaleString('fr-FR')} / heure
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                        {h.district ?? <span className="text-[#1A1A1A]/40">—</span>}
+                        {h.city && <p className="text-[10px] text-[#1A1A1A]/50">{h.city}</p>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {h.available ? (
+                          <Badge className="bg-[#059669]/12 text-[#059669] text-[10px]">Disponible</Badge>
+                        ) : (
+                          <Badge className="bg-[#DC2626]/12 text-[#DC2626] text-[10px]">Indisponible</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openEditHall(h)}
+                            className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5"
+                          >
+                            <Pencil className="size-3.5" /> Éditer
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setDeletingId(h.id)
+                              setDeletingName(h.name)
+                            }}
+                            className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                          >
+                            <Trash2 className="size-3.5" /> Supprimer
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* RÉSERVATIONS TAB */}
+      {tab === 'bookings' && (
+        <>
+          <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
+            {BOOKING_STATUS_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                onClick={() => setStatusFilter(f.value)}
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                  statusFilter === f.value
+                    ? 'bg-[#0D4FA5] text-white shadow-sm'
+                    : 'text-[#1A1A1A]/70 hover:bg-white',
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {errorBookings && (
+            <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+              <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+              <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+              <p className="mt-1 text-xs text-[#1A1A1A]/60">{errorBookings}</p>
+              <Button onClick={fetchBookings} variant="outline" size="sm" className="mt-4 gap-1.5">
+                <RefreshCw className="size-3.5" /> Réessayer
+              </Button>
+            </div>
+          )}
+          {!errorBookings && bookings.length === 0 && (
+            <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+              <Calendar className="mx-auto size-10 text-[#1A1A1A]/20" />
+              <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+                {statusFilter !== 'all'
+                  ? `Aucune réservation avec le statut « ${BOOKING_STATUS_LABELS[statusFilter] ?? statusFilter} ».`
+                  : 'Aucune réservation de salle pour le moment.'}
+              </p>
+            </div>
+          )}
+          {!errorBookings && bookings.length > 0 && (
+            <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Réf</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Salle</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Citoyen</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Date</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Type</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Invités</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Montant</th>
+                    <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
+                    <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookings.map((b) => {
+                    const statusColor = BOOKING_STATUS_COLORS[b.status] ?? '#6B7280'
+                    const eventDateStr = b.eventDate
+                      ? new Date(b.eventDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : '—'
+                    const telUrl = telHref(b.citizenPhone)
+                    const waUrl = waMeUrl(b.citizenPhone)
+                    return (
+                      <tr key={b.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                        <td className="px-4 py-3">
+                          <p className="text-xs font-bold text-[#0D4FA5]">{b.bookingRef}</p>
+                        </td>
+                        <td className="px-4 py-3 text-xs font-medium text-[#1A1A1A]">{b.hallName}</td>
+                        <td className="px-4 py-3">
+                          <p className="text-xs font-semibold text-[#1A1A1A]">{b.citizenName}</p>
+                          {telUrl && (
+                            <a href={telUrl} className="flex items-center gap-1 text-[10px] text-[#0D4FA5] hover:underline">
+                              <Phone className="size-3" /> {b.citizenPhone}
+                            </a>
+                          )}
+                          {b.citizenEmail && (
+                            <p className="text-[10px] text-[#1A1A1A]/50">{b.citizenEmail}</p>
+                          )}
+                          {waUrl && (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-[10px] text-[#059669] hover:underline"
+                            >
+                              <MessageCircle className="size-3" /> WhatsApp
+                            </a>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                          <p>{eventDateStr}</p>
+                          {b.startTime && (
+                            <p className="text-[10px] text-[#1A1A1A]/50">
+                              {b.startTime}
+                              {b.endTime ? ` → ${b.endTime}` : ''}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                          {EVENT_TYPE_LABELS[b.eventType] ?? b.eventType}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{b.guestCount}</td>
+                        <td className="px-4 py-3 text-xs font-bold text-[#1A1A1A]">
+                          {Number(b.amount ?? 0).toLocaleString('fr-FR')} FCFA
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            className="text-[10px]"
+                            style={{ backgroundColor: `${statusColor}1F`, color: statusColor }}
+                          >
+                            {BOOKING_STATUS_LABELS[b.status] ?? b.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          {b.status === 'pending' ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={bookingBusy === b.id}
+                                onClick={() => handleBookingAction(b, 'approved')}
+                                className="h-8 gap-1 px-2 text-[#059669] hover:bg-[#059669]/5"
+                              >
+                                {bookingBusy === b.id ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Approuver
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={bookingBusy === b.id}
+                                onClick={() => handleBookingAction(b, 'rejected')}
+                                className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                              >
+                                <X className="size-3.5" /> Refuser
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={bookingBusy === b.id}
+                                onClick={() => handleBookingAction(b, 'cancelled')}
+                                className="h-8 gap-1 px-2 text-[#6B7280] hover:bg-[#6B7280]/5"
+                              >
+                                {bookingBusy === b.id ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Annuler
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Dialog Ajouter / Éditer salle */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#0D4FA5]">
+              {editingId ? 'Éditer la salle' : 'Ajouter une salle des fêtes'}
+            </DialogTitle>
+            <DialogDescription>
+              {editingId
+                ? 'Modifiez les informations de la salle.'
+                : 'Renseignez les informations de la salle (visible par les citoyens pour réservation).'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid max-h-[60vh] gap-3 overflow-y-auto py-2 pr-1">
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-name" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Nom <span className="text-[#E30613]">*</span>
+              </Label>
+              <Input
+                id="ph-name"
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="ex : Salle municipale de Médina"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="ph-capacity" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Capacité (pers.)
+                </Label>
+                <Input
+                  id="ph-capacity"
+                  type="number"
+                  min={1}
+                  value={form.capacity}
+                  onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))}
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="ph-priceDay" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Prix / jour (FCFA)
+                </Label>
+                <Input
+                  id="ph-priceDay"
+                  type="number"
+                  min={0}
+                  value={form.pricePerDay}
+                  onChange={(e) => setForm((f) => ({ ...f, pricePerDay: e.target.value }))}
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="ph-priceHour" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Prix / heure
+                </Label>
+                <Input
+                  id="ph-priceHour"
+                  type="number"
+                  min={0}
+                  value={form.pricePerHour}
+                  onChange={(e) => setForm((f) => ({ ...f, pricePerHour: e.target.value }))}
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="ph-district" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Quartier
+                </Label>
+                <Input
+                  id="ph-district"
+                  value={form.district}
+                  onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))}
+                  placeholder="ex : Médina"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="ph-city" className="text-xs font-semibold text-[#1A1A1A]/70">
+                  Ville
+                </Label>
+                <Input
+                  id="ph-city"
+                  value={form.city}
+                  onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                  placeholder="ex : Dakar"
+                  className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-address" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Adresse
+              </Label>
+              <Input
+                id="ph-address"
+                value={form.address}
+                onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                placeholder="ex : 12, rue Blaise Diagne"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-contactPhone" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Téléphone contact
+              </Label>
+              <Input
+                id="ph-contactPhone"
+                type="tel"
+                value={form.contactPhone}
+                onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))}
+                placeholder="77 123 45 67"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-photos" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Photos (URLs séparées par virgule)
+              </Label>
+              <Input
+                id="ph-photos"
+                value={form.photos}
+                onChange={(e) => setForm((f) => ({ ...f, photos: e.target.value }))}
+                placeholder="https://photo1.jpg, https://photo2.jpg"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-amenities" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Équipements (séparés par virgule)
+              </Label>
+              <Input
+                id="ph-amenities"
+                value={form.amenities}
+                onChange={(e) => setForm((f) => ({ ...f, amenities: e.target.value }))}
+                placeholder="Climatisation, Sonorisation, Parking, Tables & chaises"
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="ph-description" className="text-xs font-semibold text-[#1A1A1A]/70">
+                Description (max 800 caractères)
+              </Label>
+              <textarea
+                id="ph-description"
+                value={form.description}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value.slice(0, 800) }))}
+                placeholder="Surface, conditions d\u2019accès, contraintes, mise à disposition…"
+                rows={3}
+                className="w-full rounded-md border border-[#d5d3d4] bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-[#0D4FA5] focus-visible:ring-[3px] focus-visible:ring-[#0D4FA5]/20"
+              />
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-lg border border-[#d5d3d4] bg-[#FAFAF7] px-3 py-2.5">
+              <input
+                type="checkbox"
+                checked={form.available}
+                onChange={(e) => setForm((f) => ({ ...f, available: e.target.checked }))}
+                className="size-4 rounded border-[#d5d3d4] accent-[#059669]"
+              />
+              <span className="text-xs font-semibold text-[#1A1A1A]">
+                Salle disponible à la réservation
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleSaveHall}
+              disabled={saving}
+              className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              {saving ? 'Enregistrement…' : editingId ? 'Mettre à jour' : 'Créer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog suppression salle */}
+      <Dialog open={!!deletingId} onOpenChange={(o) => { if (!o && !deleting) { setDeletingId(null); setDeletingName('') } }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#E30613]">Supprimer la salle ?</DialogTitle>
+            <DialogDescription>
+              Êtes-vous sûr de vouloir supprimer <strong className="text-[#1A1A1A]">{deletingName}</strong> ? Cette action est irréversible.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => { setDeletingId(null); setDeletingName('') }}
+              disabled={deleting}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleDeleteHall}
+              disabled={deleting}
+              className="gap-1.5 bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              {deleting ? 'Suppression…' : 'Supprimer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// DeliveryDriversView — Livreurs de quartier (inscriptions)
+// ------------------------------------------------------------
+// Approve/reject/delete sur /api/city/delivery-drivers.
+// Citoyens s'inscrivent via le QR code mairie ; la mairie valide.
+// ============================================================
+
+type DeliveryDriver = {
+  id: string
+  name: string
+  phone: string
+  email?: string | null
+  vehicleType: string
+  vehiclePlate?: string | null
+  licenseNumber?: string | null
+  zones?: string | null
+  experience?: string | null
+  status: string
+  rating: number
+  totalDeliveries: number
+  createdAt?: string
+}
+
+const DRIVER_VEHICLE_LABELS: Record<string, string> = {
+  moto: 'Moto 🏍️',
+  voiture: 'Voiture 🚗',
+  velo: 'Vélo 🚲',
+  tricycle: 'Tricycle 🛺',
+}
+
+const DRIVER_STATUS_LABELS: Record<string, string> = {
+  pending: 'En attente',
+  approved: 'Approuvé',
+  rejected: 'Refusé',
+}
+
+const DRIVER_STATUS_COLORS: Record<string, string> = {
+  pending: '#FF6B00',
+  approved: '#059669',
+  rejected: '#DC2626',
+}
+
+const DRIVER_STATUS_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'all', label: 'Tous' },
+  { value: 'pending', label: 'En attente' },
+  { value: 'approved', label: 'Approuvés' },
+  { value: 'rejected', label: 'Refusés' },
+]
+
+function DeliveryDriversView() {
+  const { toast } = useToast()
+  const [drivers, setDrivers] = useState<DeliveryDriver[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [busy, setBusy] = useState<string | null>(null)
+
+  // Modal delete confirmation
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingName, setDeletingName] = useState<string>('')
+  const [deleting, setDeleting] = useState(false)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const url = statusFilter !== 'all'
+        ? `/api/city/delivery-drivers?status=${statusFilter}`
+        : '/api/city/delivery-drivers'
+      const res = await fetch(url, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setDrivers(json.data.drivers ?? [])
+      else setError(json?.error || 'Impossible de charger les livreurs.')
+    } catch {
+      setError('Erreur réseau lors du chargement.')
+    } finally {
+      setLoading(false)
+    }
+  }, [statusFilter])
+
+  useEffect(() => {
+    fetchData()
+  }, [fetchData])
+
+  const stats = useMemo(() => ({
+    total: drivers.length,
+    pending: drivers.filter((d) => d.status === 'pending').length,
+    approved: drivers.filter((d) => d.status === 'approved').length,
+    rejected: drivers.filter((d) => d.status === 'rejected').length,
+  }), [drivers])
+
+  const handleAction = async (
+    d: DeliveryDriver,
+    status: 'approved' | 'rejected',
+  ) => {
+    setBusy(d.id)
+    try {
+      const res = await fetch(`/api/city/delivery-drivers/${d.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: status === 'approved' ? 'Livreur approuvé' : 'Livreur refusé',
+          description: `${d.name} · ${DRIVER_VEHICLE_LABELS[d.vehicleType] ?? d.vehicleType}`,
+        })
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Action impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/city/delivery-drivers/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Livreur supprimé', description: deletingName })
+        setDeletingId(null)
+        setDeletingName('')
+        fetchData()
+      } else {
+        toast({
+          title: 'Erreur',
+          description: json?.error || 'Suppression impossible.',
+          variant: 'destructive',
+        })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-12 animate-pulse rounded-xl bg-[#0D4FA5]/5" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+          ))}
+        </div>
+        <div className="h-64 animate-pulse rounded-2xl bg-[#0D4FA5]/5" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">Erreur de chargement</p>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div>
+        <h2
+          className="text-xl font-bold text-[#0D4FA5]"
+          style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+        >
+          Livreurs
+        </h2>
+        <p className="text-xs text-[#1A1A1A]/55">
+          Inscriptions citoyennes à valider · {stats.total} livreur{stats.total > 1 ? 's' : ''} · {stats.pending} en attente
+        </p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <Truck className="size-4 text-[#0D4FA5]" />
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Total</p>
+          </div>
+          <p className="mt-1 text-2xl font-bold text-[#0D4FA5]">{stats.total}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">En attente</p>
+          <p className="mt-1 text-2xl font-bold text-[#FF6B00]">{stats.pending}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Approuvés</p>
+          <p className="mt-1 text-2xl font-bold text-[#059669]">{stats.approved}</p>
+        </div>
+        <div className="rounded-2xl border border-[#EAE5DC] bg-white p-3 shadow-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/60">Refusés</p>
+          <p className="mt-1 text-2xl font-bold text-[#DC2626]">{stats.rejected}</p>
+        </div>
+      </div>
+
+      {/* Filter */}
+      <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
+        {DRIVER_STATUS_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            onClick={() => setStatusFilter(f.value)}
+            className={cn(
+              'rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+              statusFilter === f.value
+                ? 'bg-[#0D4FA5] text-white shadow-sm'
+                : 'text-[#1A1A1A]/70 hover:bg-white',
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Table */}
+      {drivers.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-[#d5d3d4] p-12 text-center">
+          <Truck className="mx-auto size-10 text-[#1A1A1A]/20" />
+          <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">
+            {statusFilter !== 'all'
+              ? `Aucun livreur avec le statut « ${DRIVER_STATUS_LABELS[statusFilter] ?? statusFilter} ».`
+              : 'Aucune inscription de livreur pour le moment.'}
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+              <tr>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Nom</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Véhicule</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Téléphone</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Zones</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Note</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Livraisons</th>
+                <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {drivers.map((d) => {
+                const statusColor = DRIVER_STATUS_COLORS[d.status] ?? '#6B7280'
+                const telUrl = telHref(d.phone)
+                const waUrl = waMeUrl(d.phone)
+                return (
+                  <tr key={d.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                    <td className="px-4 py-3">
+                      <p className="font-bold text-[#1A1A1A]">{d.name}</p>
+                      {d.email && (
+                        <p className="text-[10px] text-[#1A1A1A]/55">{d.email}</p>
+                      )}
+                      {d.experience && (
+                        <p className="text-[10px] text-[#1A1A1A]/45 line-clamp-1">{d.experience}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                      <p>{DRIVER_VEHICLE_LABELS[d.vehicleType] ?? d.vehicleType}</p>
+                      {d.vehiclePlate && (
+                        <p className="text-[10px] font-semibold text-[#1A1A1A]/55">{d.vehiclePlate}</p>
+                      )}
+                      {d.licenseNumber && (
+                        <p className="text-[10px] text-[#1A1A1A]/45">Permis : {d.licenseNumber}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {telUrl && (
+                        <a href={telUrl} className="flex items-center gap-1 text-xs text-[#0D4FA5] hover:underline">
+                          <Phone className="size-3" /> {d.phone}
+                        </a>
+                      )}
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-0.5 flex items-center gap-1 text-[10px] text-[#059669] hover:underline"
+                        >
+                          <MessageCircle className="size-3" /> WhatsApp
+                        </a>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">
+                      {d.zones ? (
+                        <div className="flex flex-wrap gap-1">
+                          {d.zones.split(',').map((z, i) => (
+                            <Badge key={i} className="bg-[#0D4FA5]/8 text-[#0D4FA5] text-[10px]">
+                              {z.trim()}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[#1A1A1A]/40 text-xs">Toutes zones</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        className="text-[10px]"
+                        style={{ backgroundColor: `${statusColor}1F`, color: statusColor }}
+                      >
+                        {DRIVER_STATUS_LABELS[d.status] ?? d.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs font-bold text-[#1A1A1A]">
+                      {Number(d.rating ?? 0).toFixed(1)} / 5
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{d.totalDeliveries ?? 0}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {d.status === 'pending' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy === d.id}
+                              onClick={() => handleAction(d, 'approved')}
+                              className="h-8 gap-1 px-2 text-[#059669] hover:bg-[#059669]/5"
+                            >
+                              {busy === d.id ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Approuver
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={busy === d.id}
+                              onClick={() => handleAction(d, 'rejected')}
+                              className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                            >
+                              <X className="size-3.5" /> Refuser
+                            </Button>
+                          </>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDeletingId(d.id)
+                            setDeletingName(d.name)
+                          }}
+                          className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5"
+                        >
+                          <Trash2 className="size-3.5" /> Supprimer
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Dialog suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(o) => { if (!o && !deleting) { setDeletingId(null); setDeletingName('') } }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#E30613]">Supprimer le livreur ?</DialogTitle>
+            <DialogDescription>
+              Êtes-vous sûr de vouloir supprimer l\u2019inscription de <strong className="text-[#1A1A1A]">{deletingName}</strong> ? Cette action est irréversible.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => { setDeletingId(null); setDeletingName('') }}
+              disabled={deleting}
+              className="border-[#EAE5DC] text-[#1A1A1A]/70"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="gap-1.5 bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              {deleting ? 'Suppression…' : 'Supprimer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

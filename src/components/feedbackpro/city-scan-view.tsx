@@ -106,6 +106,8 @@ import {
   Footprints,
   FileCheck,
   Search,
+  Users,
+  PartyPopper,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -512,7 +514,7 @@ function AminataFilterChip({
 // Configuration des 5 modules (banner d'accueil Aminata)
 // ============================================================
 
-type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets'
+type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'livraison'
 
 type ModuleConfig = {
   id: ModuleId
@@ -628,6 +630,15 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     color: '#059669',
     // Toujours visible — utile 24h/24 (perte / restitution).
   },
+  {
+    id: 'livraison',
+    emoji: '🛵',
+    title: 'LIVRAISON',
+    desc: 'Livreurs de quartier · Inscription livreur',
+    sub: 'DEVENIR LIVREUR',
+    color: '#0D9488',
+    // Toujours visible — utile 24h/24 (livraison & inscription).
+  },
 ]
 
 // ============================================================
@@ -681,6 +692,7 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       ecoles:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       agenda:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       objets:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
+      livraison:    { bg: '#0D9488', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
     },
   },
   modern: {
@@ -707,6 +719,7 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       ecoles:       { bg: 'linear-gradient(135deg, #6B4C9A 0%, #4A3570 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       agenda:       { bg: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       objets:       { bg: 'linear-gradient(135deg, #10B981 0%, #047857 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
+      livraison:    { bg: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
     },
   },
 }
@@ -2631,6 +2644,7 @@ export function CityScanView({
           {activeModule === 'ecoles' && <SchoolsView plate={plate} />}
           {activeModule === 'agenda' && <AgendaView plate={plate} />}
           {activeModule === 'objets' && <LostFoundView plate={plate} />}
+          {activeModule === 'livraison' && <LivraisonView plate={plate} />}
         </SubViewShell>
 
         {/* Overlay d'inscription citoyenne (SOS silencieux / école) */}
@@ -7040,7 +7054,7 @@ function ServiceBackButton({ label, onClick }: { label: string; onClick: () => v
 // Onglets de la Mairie dynamique — barre horizontale scrollable.
 // L'ordre correspond à la spec Task 4 (1 à 8).
 const MAIRIE_TABS: ReadonlyArray<{
-  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations'
+  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'bons-plans' | 'salle-fetes'
   label: string
   icon: React.ComponentType<{ className?: string }>
   bg: string
@@ -7050,6 +7064,8 @@ const MAIRIE_TABS: ReadonlyArray<{
   sub: string
 }> = [
   { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF', emoji: '📢', desc: 'Messages officiels de la mairie', sub: 'INFO MUNICIPALE' },
+  { id: 'bons-plans',    label: 'Bons Plans & Sorties',          icon: PartyPopper, bg: '#DB2777', text: '#FFFFFF', emoji: '🎉', desc: 'Sorties, événements et bons plans du week-end', sub: 'AGENDA LOISIRS' },
+  { id: 'salle-fetes',   label: 'Salle des Fêtes',               icon: DoorOpen,   bg: '#0D9488', text: '#FFFFFF', emoji: '🏛️', desc: 'Réserver une salle pour votre événement', sub: 'RÉSERVATION EN LIGNE' },
   { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A', emoji: '📄', desc: 'Naissances, mariages, décès, extraits', sub: 'ACTES & EXTRAITS' },
   { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF', emoji: '🏦', desc: 'Taxe habitation, foncier, patentes', sub: 'PAIEMENTS' },
   { id: 'legalisation',  label: 'Légalisation',                  icon: Stamp,      bg: '#7C3AED', text: '#FFFFFF', emoji: '✍️', desc: 'Authentification de documents', sub: 'SIGNATURES OFFICIELLES' },
@@ -7107,7 +7123,7 @@ function MairieView({
   // null = liste des services (cartes style page d'accueil).
   // Non-null = page d'infos du service sélectionné (avec bouton retour).
   const [activeMairieTab, setActiveMairieTab] = useState<
-    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | null
+    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'bons-plans' | 'salle-fetes' | null
   >(null)
 
   // --- Onglet « Annonces municipales » : fetch paresseux ---
@@ -7752,6 +7768,12 @@ function MairieView({
       {/* === Onglet : Autorisations & Événements === */}
       {activeMairieTab === 'autorisations' && (
         <AutorisationsView plate={plate} />
+      )}
+      {activeMairieTab === 'bons-plans' && (
+        <BonsPlansView plate={plate} />
+      )}
+      {activeMairieTab === 'salle-fetes' && (
+        <SalleFetesView plate={plate} />
       )}
         </div>
       )}
@@ -8939,6 +8961,1114 @@ function TaxFraudView({
           </Button>
           {!photoDataUrl && (
             <p className="text-center text-xs text-[#1A1A1A]/40">Prenez une photo pour activer l'envoi</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// BonsPlansView — Agenda des bons plans & sorties du week-end
+// ------------------------------------------------------------
+// Onglet intégré à la MairieView. Affiche l'agenda loisirs publié
+// par la mairie (concerts, festivals, marchés, gastronomie,
+// nightlife…). Filtrage par catégorie + district de la plaque.
+// ============================================================
+
+/** Champ texte unifié (label + input) utilisé par les formulaires
+ *  citoyens (réservation salle, inscription livreur). La valeur est
+ *  contrôlée via props value/onChange où onChange renvoie directement
+ *  la string (pas l'event React) pour rester concise. */
+function Input({
+  label,
+  value,
+  onChange,
+  placeholder,
+  type = 'text',
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  type?: string
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">{label}</label>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-[#E5E5E5] px-3 py-2.5 text-sm focus:border-[#0D9488] focus:outline-none"
+      />
+    </div>
+  )
+}
+
+type WeekendDeal = {
+  id: string
+  title: string
+  description: string | null
+  category: string
+  eventDate: string
+  endDate: string | null
+  location: string | null
+  district: string | null
+  city: string | null
+  price: number
+  priceLabel: string | null
+  imageUrl: string | null
+  organizerName: string | null
+  organizerPhone: string | null
+  website: string | null
+  isFeatured: boolean
+  status: string
+}
+
+const DEAL_CATEGORIES: ReadonlyArray<{ id: string; emoji: string; label: string; tint: string }> = [
+  { id: 'all',         emoji: '🎯', label: 'Tout',        tint: '#1A1A1A' },
+  { id: 'concert',     emoji: '🎵', label: 'Concerts',    tint: '#7C3AED' },
+  { id: 'festival',    emoji: '🎪', label: 'Festivals',   tint: '#DB2777' },
+  { id: 'marche',      emoji: '🛍️', label: 'Marchés',     tint: '#F59E0B' },
+  { id: 'exposition',  emoji: '🖼️', label: 'Expos',       tint: '#0EA5E9' },
+  { id: 'sport',       emoji: '⚽', label: 'Sport',       tint: '#059669' },
+  { id: 'famille',     emoji: '👨‍👩‍👧', label: 'Famille',     tint: '#0D9488' },
+  { id: 'gastronomie', emoji: '🍽️', label: 'Gastro',      tint: '#DC2626' },
+  { id: 'nightlife',   emoji: '🌃', label: 'Nightlife',   tint: '#6B21A8' },
+  { id: 'culture',     emoji: '🎭', label: 'Culture',     tint: '#B45309' },
+  { id: 'loisir',      emoji: '🎲', label: 'Loisirs',     tint: '#0369A1' },
+]
+
+function dealCategoryMeta(id: string) {
+  return DEAL_CATEGORIES.find((c) => c.id === id) ?? { id, emoji: '🎟️', label: id, tint: '#1A1A1A' }
+}
+
+function dealPriceLabel(deal: WeekendDeal): string {
+  if (deal.priceLabel) return deal.priceLabel
+  if (deal.price === 0) return 'Gratuit'
+  return `${deal.price.toLocaleString('fr-FR')} FCFA`
+}
+
+function dealDateLabel(iso: string): string {
+  try {
+    const d = new Date(iso)
+    return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) +
+      ' · ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return iso
+  }
+}
+
+function BonsPlansView({ plate }: { plate: CityPlate }) {
+  const { toast } = useToast()
+  const [deals, setDeals] = useState<WeekendDeal[]>([])
+  const [loading, setLoading] = useState(true)
+  const [catFilter, setCatFilter] = useState<string>('all')
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/weekend-deals?district=${encodeURIComponent(plate.district)}`
+          : '/api/city/weekend-deals'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { deals?: WeekendDeal[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.deals)) {
+          setDeals(json.data.deals)
+        } else {
+          setDeals([])
+        }
+      } catch {
+        if (!cancelled) setDeals([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [plate.district])
+
+  const filtered = useMemo(() => {
+    if (catFilter === 'all') return deals
+    return deals.filter((d) => d.category === catFilter)
+  }, [deals, catFilter])
+
+  const featured = filtered.filter((d) => d.isFeatured)
+  const rest = filtered.filter((d) => !d.isFeatured)
+
+  return (
+    <div className="space-y-4">
+      {/* Bandeau d'introduction */}
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{ background: 'linear-gradient(135deg, #DB2777 0%, #9D174D 100%)' }}
+      >
+        <div className="mb-1 flex items-center gap-2">
+          <PartyPopper className="size-5 text-white/80" />
+          <span className="text-xs font-bold uppercase tracking-wide text-white/70">Agenda loisirs</span>
+        </div>
+        <h2 className="text-lg font-bold" style={TITLE_FONT}>Bons Plans &amp; Sorties du week-end</h2>
+        <p className="mt-1 text-xs leading-relaxed text-white/85">
+          Concerts, festivals, marchés, gastronomie et sorties autour de vous. La mairie publie ici les bons plans de votre quartier.
+        </p>
+      </section>
+
+      {/* Filtres par catégorie — chips scrollables */}
+      <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
+        {DEAL_CATEGORIES.map((c) => {
+          const active = catFilter === c.id
+          return (
+            <button
+              key={c.id}
+              onClick={() => setCatFilter(c.id)}
+              className={cn(
+                'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition',
+                active ? 'text-white shadow-sm' : 'bg-white text-[#1A1A1A]/70 hover:bg-white/80',
+              )}
+              style={active ? { backgroundColor: c.tint } : undefined}
+            >
+              <span className="text-sm">{c.emoji}</span>
+              {c.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-10">
+          <Loader2 className="size-7 animate-spin text-[#DB2777]" />
+          <p className="text-sm text-[#1A1A1A]/55">Chargement des bons plans…</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <PartyPopper className="mx-auto size-8 text-[#1A1A1A]/30" />
+          <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>Aucun bon plan pour le moment.</p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">Les sorties et événements apparaîtront ici.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* Bons plans mis en avant */}
+          {featured.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#DB2777]">À la une</p>
+              {featured.map((deal) => (
+                <DealCard key={deal.id} deal={deal} featured />
+              ))}
+            </div>
+          )}
+          {/* Autres bons plans */}
+          {rest.length > 0 && (
+            <div className="space-y-2">
+              {featured.length > 0 && (
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]/40">Tous les bons plans</p>
+              )}
+              {rest.map((deal) => (
+                <DealCard key={deal.id} deal={deal} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DealCard({ deal, featured }: { deal: WeekendDeal; featured?: boolean }) {
+  const cat = dealCategoryMeta(deal.category)
+
+  const handleCall = () => {
+    if (!deal.organizerPhone) return
+    try { parler(`Mise en relation avec ${deal.organizerName ?? 'l organisateur'}.`) } catch { /* ignore */ }
+    window.location.href = `tel:${deal.organizerPhone.replace(/\s/g, '')}`
+  }
+
+  const handleWebsite = () => {
+    if (!deal.website) return
+    window.open(deal.website, '_blank', 'noopener,noreferrer')
+  }
+
+  return (
+    <article
+      className="overflow-hidden rounded-2xl bg-white shadow-sm"
+      style={featured ? { boxShadow: '0 0 0 2px #DB2777' } : undefined}
+    >
+      {/* Image / bannière catégorie */}
+      {deal.imageUrl ? (
+        <div className="relative h-32 w-full overflow-hidden bg-[#F5F5F5]">
+          <img src={deal.imageUrl} alt={deal.title} className="size-full object-cover" />
+          <span
+            className="absolute left-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
+            style={{ backgroundColor: cat.tint }}
+          >
+            {cat.emoji} {cat.label}
+          </span>
+          {deal.isFeatured && (
+            <span className="absolute right-2 top-2 rounded-md bg-[#FFD700] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]">
+              À la une
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="flex h-20 w-full items-center justify-center" style={{ backgroundColor: cat.tint }}>
+          <span className="text-4xl">{cat.emoji}</span>
+        </div>
+      )}
+
+      <div className="p-4">
+        <h3 className="text-sm font-bold leading-tight text-[#1A1A1A]" style={TITLE_FONT}>{deal.title}</h3>
+        {deal.location && (
+          <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
+            <MapPin className="size-3" /> {deal.location}
+          </p>
+        )}
+        <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+          <Calendar className="size-3" /> {dealDateLabel(deal.eventDate)}
+        </p>
+        {deal.description && (
+          <p className="mt-2 text-xs leading-relaxed text-[#1A1A1A]/65">{deal.description}</p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span
+            className="rounded-md px-2 py-1 text-[11px] font-bold"
+            style={{ backgroundColor: deal.price === 0 ? '#059669' : '#0D4FA5', color: '#FFFFFF' }}
+          >
+            {dealPriceLabel(deal)}
+          </span>
+          {deal.organizerPhone && (
+            <button
+              onClick={handleCall}
+              className="flex items-center gap-1 rounded-md bg-[#0D4FA5]/10 px-2 py-1 text-[11px] font-bold text-[#0D4FA5] transition hover:bg-[#0D4FA5]/20"
+            >
+              <Phone className="size-3" /> Appeler
+            </button>
+          )}
+          {deal.website && (
+            <button
+              onClick={handleWebsite}
+              className="flex items-center gap-1 rounded-md bg-[#7C3AED]/10 px-2 py-1 text-[11px] font-bold text-[#7C3AED] transition hover:bg-[#7C3AED]/20"
+            >
+              <ExternalLink className="size-3" /> Site web
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
+// ============================================================
+// SalleFetesView — Réservation de salles des fêtes en ligne
+// ------------------------------------------------------------
+// Onglet intégré à la MairieView. Le citoyen consulte les salles
+// municipales disponibles (capacité, tarif, équipements) et
+// dépose une demande de réservation (référence SDF-...).
+// Suivi des demandes existantes par numéro de téléphone.
+// ============================================================
+
+type PartyHall = {
+  id: string
+  name: string
+  description: string | null
+  capacity: number
+  pricePerDay: number
+  pricePerHour: number
+  address: string | null
+  district: string | null
+  city: string | null
+  photos: string | null
+  amenities: string | null
+  contactPhone: string | null
+  available: boolean
+  status: string
+}
+
+type PartyHallBooking = {
+  id: string
+  bookingRef: string
+  hallName: string
+  citizenName: string
+  citizenPhone: string
+  eventDate: string
+  startTime: string | null
+  endTime: string | null
+  eventType: string
+  guestCount: number
+  amount: number
+  status: string
+  createdAt: string
+}
+
+const PARTY_EVENT_TYPES: ReadonlyArray<{ id: string; label: string; emoji: string }> = [
+  { id: 'wedding',    label: 'Mariage',      emoji: '💍' },
+  { id: 'baptism',    label: 'Baptême',      emoji: '⛪' },
+  { id: 'birthday',   label: 'Anniversaire', emoji: '🎂' },
+  { id: 'conference', label: 'Conférence',   emoji: '🎤' },
+  { id: 'ceremony',   label: 'Cérémonie',    emoji: '🎊' },
+  { id: 'other',      label: 'Autre',        emoji: '📋' },
+]
+
+function partyEventTypeLabel(id: string): string {
+  return PARTY_EVENT_TYPES.find((t) => t.id === id)?.label ?? id
+}
+
+function bookingStatusBadge(status: string): { label: string; bg: string; text: string } {
+  if (status === 'approved') return { label: 'APPROUVÉ', bg: '#059669', text: '#FFFFFF' }
+  if (status === 'rejected') return { label: 'REFUSÉ', bg: '#E30613', text: '#FFFFFF' }
+  if (status === 'cancelled') return { label: 'ANNULÉ', bg: '#6B7280', text: '#FFFFFF' }
+  return { label: 'EN ATTENTE', bg: '#FF6B00', text: '#FFFFFF' }
+}
+
+function SalleFetesView({ plate }: { plate: CityPlate }) {
+  const { toast } = useToast()
+  const [halls, setHalls] = useState<PartyHall[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedHall, setSelectedHall] = useState<PartyHall | null>(null)
+  const [bookingRef, setBookingRef] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  // Formulaire de réservation
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [eventDate, setEventDate] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
+  const [eventType, setEventType] = useState('wedding')
+  const [guestCount, setGuestCount] = useState('100')
+  const [notes, setNotes] = useState('')
+  // Suivi
+  const [trackPhone, setTrackPhone] = useState('')
+  const [tracking, setTracking] = useState(false)
+  const [trackedBookings, setTrackedBookings] = useState<PartyHallBooking[]>([])
+  const [trackLoaded, setTrackLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/party-halls?district=${encodeURIComponent(plate.district)}`
+          : '/api/city/party-halls'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { halls?: PartyHall[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.halls)) {
+          setHalls(json.data.halls.filter((h) => h.available))
+        } else {
+          setHalls([])
+        }
+      } catch {
+        if (!cancelled) setHalls([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [plate.district])
+
+  const handleBook = async () => {
+    if (name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Indiquez votre nom et prénom.' })
+      return
+    }
+    if (phone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone.' })
+      return
+    }
+    if (!eventDate) {
+      toast({ title: 'Date requise', description: 'Sélectionnez la date de votre événement.' })
+      return
+    }
+    try {
+      parler('Votre demande de réservation a été envoyée. La mairie vous recontactera.')
+    } catch { /* ignore */ }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/party-hall-bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hallId: selectedHall?.id ?? null,
+          hallName: selectedHall?.name ?? null,
+          citizenName: name.trim(),
+          citizenPhone: phone.trim(),
+          citizenEmail: email.trim() || null,
+          eventDate,
+          startTime: startTime.trim() || null,
+          endTime: endTime.trim() || null,
+          eventType,
+          guestCount: parseInt(guestCount, 10) || 50,
+          amount: selectedHall?.pricePerDay ?? 0,
+          notes: notes.trim() || null,
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        ok: boolean
+        data?: { booking?: { bookingRef?: string } }
+        error?: string
+      } | null
+      if (json?.ok && json.data?.booking?.bookingRef) {
+        setBookingRef(json.data.booking.bookingRef)
+      } else {
+        toast({ title: 'Envoi impossible', description: json?.error || 'Réessayez dans quelques instants.' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleTrack = async () => {
+    if (trackPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez le numéro utilisé pour la demande.' })
+      return
+    }
+    setTracking(true)
+    setTrackLoaded(false)
+    try {
+      const res = await fetch(
+        `/api/city/party-hall-bookings?phone=${encodeURIComponent(trackPhone.trim())}`,
+        { cache: 'no-store' },
+      )
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; data: { bookings?: PartyHallBooking[] } }
+        | { ok: false; error?: string }
+        | null
+      if (json?.ok && Array.isArray(json.data?.bookings)) {
+        setTrackedBookings(json.data.bookings)
+      } else {
+        setTrackedBookings([])
+        if (json && !json.ok) {
+          toast({ title: 'Suivi impossible', description: json.error ?? 'Réessayez plus tard.' })
+        }
+      }
+    } catch {
+      setTrackedBookings([])
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setTracking(false)
+      setTrackLoaded(true)
+    }
+  }
+
+  // --- Vue confirmation (réservation envoyée) ---
+  if (bookingRef) {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#059669]">
+            <Check className="size-7 text-white" />
+          </div>
+          <h3 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>Demande envoyée</h3>
+          <p className="mt-1 text-xs text-[#1A1A1A]/60">Votre référence de réservation :</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-[#0D9488]">{bookingRef}</p>
+          <p className="mt-2 text-xs text-[#1A1A1A]/55">
+            La mairie étudie votre demande et vous recontacte. Paiement à la mairie après accord.
+          </p>
+          <button
+            onClick={() => { setBookingRef(null); setSelectedHall(null); setName(''); setPhone(''); setEventDate(''); setNotes('') }}
+            className="mt-4 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"
+          >
+            Nouvelle demande
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // --- Formulaire de réservation (salle sélectionnée) ---
+  if (selectedHall) {
+    return (
+      <div className="space-y-3">
+        <button
+          onClick={() => setSelectedHall(null)}
+          className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0D9488] shadow-sm"
+        >
+          <ArrowLeft className="size-4" /> Retour aux salles
+        </button>
+
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{selectedHall.name}</h3>
+          <p className="mt-1 text-xs text-[#1A1A1A]/60">
+            Capacité {selectedHall.capacity} pers · {selectedHall.pricePerDay.toLocaleString('fr-FR')} FCFA / jour
+          </p>
+        </section>
+
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Votre demande</p>
+
+          <Input label="Nom et prénom" value={name} onChange={setName} placeholder="Awa Ndiaye" />
+          <Input label="Téléphone" value={phone} onChange={setPhone} placeholder="+221 77 000 00 00" type="tel" />
+          <Input label="Email (optionnel)" value={email} onChange={setEmail} placeholder="awa@email.com" type="email" />
+
+          <div className="grid grid-cols-2 gap-2">
+            <Input label="Date événement" value={eventDate} onChange={setEventDate} type="date" />
+            <Input label="Invités" value={guestCount} onChange={setGuestCount} type="number" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Input label="Heure début" value={startTime} onChange={setStartTime} placeholder="18h00" />
+            <Input label="Heure fin" value={endTime} onChange={setEndTime} placeholder="23h00" />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Type d événement</label>
+            <div className="flex flex-wrap gap-2">
+              {PARTY_EVENT_TYPES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setEventType(t.id)}
+                  className={cn(
+                    'flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition',
+                    eventType === t.id ? 'bg-[#0D9488] text-white' : 'bg-[#F5F5F5] text-[#1A1A1A]/70',
+                  )}
+                >
+                  <span>{t.emoji}</span> {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Notes (optionnel)</label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Demandes particulières (décoration, traiteur, sonorisation…)"
+              className="min-h-[70px] resize-none rounded-xl text-sm"
+            />
+          </div>
+
+          {selectedHall.pricePerDay > 0 && (
+            <div className="rounded-xl bg-[#0D9488]/10 p-3 text-center">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#0D9488]">Tarif estimé</p>
+              <p className="text-lg font-bold text-[#0D9488]">{selectedHall.pricePerDay.toLocaleString('fr-FR')} FCFA</p>
+              <p className="text-[10px] text-[#1A1A1A]/50">Paiement à la mairie après accord</p>
+            </div>
+          )}
+
+          <button
+            onClick={handleBook}
+            disabled={submitting}
+            className="w-full rounded-xl bg-[#0D9488] py-4 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+          >
+            {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+            {submitting ? 'Envoi en cours…' : 'ENVOYER LA DEMANDE'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // --- Liste des salles + suivi ---
+  return (
+    <div className="space-y-4">
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{ background: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)' }}
+      >
+        <div className="mb-1 flex items-center gap-2">
+          <DoorOpen className="size-5 text-white/80" />
+          <span className="text-xs font-bold uppercase tracking-wide text-white/70">Réservation en ligne</span>
+        </div>
+        <h2 className="text-lg font-bold" style={TITLE_FONT}>Salle des Fêtes</h2>
+        <p className="mt-1 text-xs leading-relaxed text-white/85">
+          Réservez une salle municipale pour votre mariage, baptême, anniversaire ou événement. Demande en ligne, réponse de la mairie, paiement sur place.
+        </p>
+      </section>
+
+      {/* Suivi de demande */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Suivre ma demande</p>
+        <div className="mt-2 flex gap-2">
+          <input
+            value={trackPhone}
+            onChange={(e) => setTrackPhone(e.target.value)}
+            placeholder="Votre téléphone"
+            className="flex-1 rounded-xl border border-[#E5E5E5] px-3 py-2 text-sm focus:border-[#0D9488] focus:outline-none"
+          />
+          <button
+            onClick={handleTrack}
+            disabled={tracking}
+            className="rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+          >
+            {tracking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+          </button>
+        </div>
+        {trackLoaded && (
+          <div className="mt-3 space-y-2">
+            {trackedBookings.length === 0 ? (
+              <p className="text-center text-xs text-[#1A1A1A]/50">Aucune demande trouvée pour ce numéro.</p>
+            ) : (
+              trackedBookings.map((b) => {
+                const st = bookingStatusBadge(b.status)
+                return (
+                  <div key={b.id} className="rounded-xl border border-[#E5E5E5] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#0D9488]">{b.bookingRef}</span>
+                      <span className="rounded-md px-2 py-0.5 text-[10px] font-bold" style={{ backgroundColor: st.bg, color: st.text }}>{st.label}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#1A1A1A]/70">{b.hallName} · {partyEventTypeLabel(b.eventType)}</p>
+                    <p className="text-[11px] text-[#1A1A1A]/50">{new Date(b.eventDate).toLocaleDateString('fr-FR')} · {b.guestCount} pers</p>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Liste des salles */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-10">
+          <Loader2 className="size-7 animate-spin text-[#0D9488]" />
+          <p className="text-sm text-[#1A1A1A]/55">Chargement des salles…</p>
+        </div>
+      ) : halls.length === 0 ? (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <DoorOpen className="mx-auto size-8 text-[#1A1A1A]/30" />
+          <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>Aucune salle disponible.</p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">Les salles publiées par la mairie apparaîtront ici.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {halls.map((hall) => {
+            const amenities = hall.amenities ? hall.amenities.split(',').map((a) => a.trim()).filter(Boolean) : []
+            const photos = hall.photos ? hall.photos.split(',').map((p) => p.trim()).filter(Boolean) : []
+            return (
+              <article key={hall.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
+                {photos[0] ? (
+                  <div className="h-28 w-full overflow-hidden bg-[#F5F5F5]">
+                    <img src={photos[0]} alt={hall.name} className="size-full object-cover" />
+                  </div>
+                ) : (
+                  <div className="flex h-20 w-full items-center justify-center bg-[#0D9488]">
+                    <DoorOpen className="size-8 text-white/80" />
+                  </div>
+                )}
+                <div className="p-4">
+                  <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{hall.name}</h3>
+                  {hall.address && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
+                      <MapPin className="size-3" /> {hall.address}
+                    </p>
+                  )}
+                  {hall.description && (
+                    <p className="mt-1 text-xs text-[#1A1A1A]/65">{hall.description}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="flex items-center gap-1 rounded-md bg-[#0D9488]/10 px-2 py-1 font-bold text-[#0D9488]">
+                      <Users className="size-3" /> {hall.capacity} pers
+                    </span>
+                    <span className="rounded-md bg-[#059669]/10 px-2 py-1 font-bold text-[#059669]">
+                      {hall.pricePerDay.toLocaleString('fr-FR')} FCFA / jour
+                    </span>
+                  </div>
+                  {amenities.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {amenities.map((a, i) => (
+                        <span key={i} className="rounded-md bg-[#F5F5F5] px-2 py-0.5 text-[10px] text-[#1A1A1A]/65">{a}</span>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    onClick={() => setSelectedHall(hall)}
+                    className="mt-3 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"
+                  >
+                    Réserver cette salle
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// LivraisonView — Module Livraison (livreurs de quartier)
+// ------------------------------------------------------------
+// Deux modes :
+//   1. Liste des livreurs approuvés (filtrage par district).
+//   2. Inscription livreur (formulaire → statut pending, la
+//      mairie approuve ensuite depuis le dashboard).
+// Suivi d'inscription par numéro de téléphone.
+// ============================================================
+
+type DeliveryDriver = {
+  id: string
+  name: string
+  phone: string
+  email: string | null
+  vehicleType: string
+  vehiclePlate: string | null
+  licenseNumber: string | null
+  zones: string | null
+  experience: string | null
+  status: string
+  rating: number
+  totalDeliveries: number
+  createdAt: string
+}
+
+const VEHICLE_TYPES: ReadonlyArray<{ id: string; label: string; emoji: string }> = [
+  { id: 'moto',     label: 'Moto',     emoji: '🏍️' },
+  { id: 'voiture',  label: 'Voiture',  emoji: '🚗' },
+  { id: 'velo',     label: 'Vélo',     emoji: '🚲' },
+  { id: 'tricycle', label: 'Tricycle', emoji: '🛺' },
+]
+
+function vehicleLabel(id: string): string {
+  return VEHICLE_TYPES.find((v) => v.id === id)?.label ?? id
+}
+
+function vehicleEmoji(id: string): string {
+  return VEHICLE_TYPES.find((v) => v.id === id)?.emoji ?? '🛵'
+}
+
+function driverStatusBadge(status: string): { label: string; bg: string; text: string } {
+  if (status === 'approved') return { label: 'APPROUVÉ', bg: '#059669', text: '#FFFFFF' }
+  if (status === 'rejected') return { label: 'REFUSÉ', bg: '#E30613', text: '#FFFFFF' }
+  return { label: 'EN ATTENTE', bg: '#FF6B00', text: '#FFFFFF' }
+}
+
+function LivraisonView({ plate }: { plate: CityPlate }) {
+  const { toast } = useToast()
+  const [mode, setMode] = useState<'list' | 'register' | 'track'>('list')
+  const [drivers, setDrivers] = useState<DeliveryDriver[]>([])
+  const [loading, setLoading] = useState(true)
+  // Formulaire inscription
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [vehicleType, setVehicleType] = useState('moto')
+  const [vehiclePlate, setVehiclePlate] = useState('')
+  const [licenseNumber, setLicenseNumber] = useState('')
+  const [zones, setZones] = useState(plate.district ?? '')
+  const [experience, setExperience] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [registered, setRegistered] = useState(false)
+  // Suivi
+  const [trackPhone, setTrackPhone] = useState('')
+  const [tracking, setTracking] = useState(false)
+  const [trackedDrivers, setTrackedDrivers] = useState<DeliveryDriver[]>([])
+  const [trackLoaded, setTrackLoaded] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/delivery-drivers?district=${encodeURIComponent(plate.district)}`
+          : '/api/city/delivery-drivers'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { drivers?: DeliveryDriver[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.drivers)) {
+          setDrivers(json.data.drivers)
+        } else {
+          setDrivers([])
+        }
+      } catch {
+        if (!cancelled) setDrivers([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [plate.district])
+
+  const handleRegister = async () => {
+    if (name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Indiquez votre nom et prénom.' })
+      return
+    }
+    if (phone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone.' })
+      return
+    }
+    try {
+      parler('Votre inscription livreur a été envoyée. La mairie validera votre compte.')
+    } catch { /* ignore */ }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/delivery-drivers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          email: email.trim() || null,
+          vehicleType,
+          vehiclePlate: vehiclePlate.trim() || null,
+          licenseNumber: licenseNumber.trim() || null,
+          zones: zones.trim() || null,
+          experience: experience.trim() || null,
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as { ok: boolean; error?: string } | null
+      if (json?.ok) {
+        setRegistered(true)
+      } else {
+        toast({ title: 'Inscription impossible', description: json?.error || 'Réessayez dans quelques instants.' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleTrack = async () => {
+    if (trackPhone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez le numéro utilisé pour l inscription.' })
+      return
+    }
+    setTracking(true)
+    setTrackLoaded(false)
+    try {
+      const res = await fetch(
+        `/api/city/delivery-drivers?phone=${encodeURIComponent(trackPhone.trim())}`,
+        { cache: 'no-store' },
+      )
+      const json = (await res.json().catch(() => null)) as
+        | { ok: true; data: { drivers?: DeliveryDriver[] } }
+        | { ok: false; error?: string }
+        | null
+      if (json?.ok && Array.isArray(json.data?.drivers)) {
+        setTrackedDrivers(json.data.drivers)
+      } else {
+        setTrackedDrivers([])
+        if (json && !json.ok) {
+          toast({ title: 'Suivi impossible', description: json.error ?? 'Réessayez plus tard.' })
+        }
+      }
+    } catch {
+      setTrackedDrivers([])
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setTracking(false)
+      setTrackLoaded(true)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Bandeau d'introduction */}
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{ background: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)' }}
+      >
+        <div className="mb-1 flex items-center gap-2">
+          <Truck className="size-5 text-white/80" />
+          <span className="text-xs font-bold uppercase tracking-wide text-white/70">Livraison de quartier</span>
+        </div>
+        <h2 className="text-lg font-bold" style={TITLE_FONT}>Livraison</h2>
+        <p className="mt-1 text-xs leading-relaxed text-white/85">
+          Trouvez un livreur vérifié par la mairie, ou devenez livreur. Les livreurs inscrits sont validés par la mairie avant d apparaître dans la liste.
+        </p>
+      </section>
+
+      {/* Sélecteur de mode */}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          onClick={() => setMode('list')}
+          className={cn('rounded-xl py-2.5 text-xs font-bold transition', mode === 'list' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#1A1A1A]/70')}
+        >
+          Livreurs
+        </button>
+        <button
+          onClick={() => setMode('register')}
+          className={cn('rounded-xl py-2.5 text-xs font-bold transition', mode === 'register' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#1A1A1A]/70')}
+        >
+          Devenir livreur
+        </button>
+        <button
+          onClick={() => setMode('track')}
+          className={cn('rounded-xl py-2.5 text-xs font-bold transition', mode === 'track' ? 'bg-[#0D9488] text-white' : 'bg-white text-[#1A1A1A]/70')}
+        >
+          Mon statut
+        </button>
+      </div>
+
+      {/* Mode : liste des livreurs */}
+      {mode === 'list' && (
+        loading ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-10">
+            <Loader2 className="size-7 animate-spin text-[#0D9488]" />
+            <p className="text-sm text-[#1A1A1A]/55">Chargement des livreurs…</p>
+          </div>
+        ) : drivers.length === 0 ? (
+          <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+            <Truck className="mx-auto size-8 text-[#1A1A1A]/30" />
+            <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>Aucun livreur disponible.</p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/55">Soyez le premier à vous inscrire !</p>
+            <button
+              onClick={() => setMode('register')}
+              className="mt-3 rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E]"
+            >
+              Devenir livreur
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {drivers.map((d) => {
+              const zoneList = d.zones ? d.zones.split(',').map((z) => z.trim()).filter(Boolean) : []
+              return (
+                <article key={d.id} className="rounded-2xl bg-white p-4 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#0D9488]/10 text-2xl">
+                      {vehicleEmoji(d.vehicleType)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{d.name}</h3>
+                      <p className="text-[11px] text-[#1A1A1A]/55">{vehicleLabel(d.vehicleType)}{d.vehiclePlate ? ` · ${d.vehiclePlate}` : ''}</p>
+                      {d.rating > 0 && (
+                        <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#F59E0B]">
+                          <Star className="size-3 fill-current" /> {d.rating.toFixed(1)} · {d.totalDeliveries} livraisons
+                        </p>
+                      )}
+                      {zoneList.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {zoneList.map((z, i) => (
+                            <span key={i} className="rounded-md bg-[#F5F5F5] px-1.5 py-0.5 text-[10px] text-[#1A1A1A]/65">{z}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { window.location.href = `tel:${d.phone.replace(/\s/g, '')}` }}
+                    className="mt-3 w-full rounded-xl bg-[#0D9488]/10 py-2.5 text-sm font-bold text-[#0D9488] hover:bg-[#0D9488]/20"
+                  >
+                    <Phone className="size-4" /> Contacter
+                  </button>
+                </article>
+              )
+            })}
+          </div>
+        )
+      )}
+
+      {/* Mode : inscription */}
+      {mode === 'register' && (
+        registered ? (
+          <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#059669]">
+              <Check className="size-7 text-white" />
+            </div>
+            <h3 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>Inscription envoyée</h3>
+            <p className="mt-1 text-xs text-[#1A1A1A]/60">Votre demande est en attente de validation par la mairie.</p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/55">Vous recevrez un appel une fois votre compte approuvé.</p>
+            <button
+              onClick={() => { setRegistered(false); setName(''); setPhone(''); setVehiclePlate(''); setLicenseNumber(''); setExperience('') }}
+              className="mt-4 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"
+            >
+              Nouvelle inscription
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+            <Input label="Nom et prénom" value={name} onChange={setName} placeholder="Mamadou Sow" />
+            <Input label="Téléphone" value={phone} onChange={setPhone} placeholder="+221 77 000 00 00" type="tel" />
+            <Input label="Email (optionnel)" value={email} onChange={setEmail} placeholder="mamadou@email.com" type="email" />
+
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Type de véhicule</label>
+              <div className="grid grid-cols-4 gap-2">
+                {VEHICLE_TYPES.map((v) => (
+                  <button
+                    key={v.id}
+                    onClick={() => setVehicleType(v.id)}
+                    className={cn(
+                      'flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-bold transition',
+                      vehicleType === v.id ? 'bg-[#0D9488] text-white' : 'bg-[#F5F5F5] text-[#1A1A1A]/70',
+                    )}
+                  >
+                    <span className="text-xl">{v.emoji}</span>
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Input label="Plaque immatriculation (optionnel)" value={vehiclePlate} onChange={setVehiclePlate} placeholder="DK-2024-1234" />
+            <Input label="N° pièce / permis (optionnel)" value={licenseNumber} onChange={setLicenseNumber} placeholder="CNI ou n° permis" />
+            <Input label="Quartiers desservis (séparés par virgule)" value={zones} onChange={setZones} placeholder="Plateau, Médina, Fann" />
+            <Input label="Expérience (optionnel)" value={experience} onChange={setExperience} placeholder="2 ans, débutant…" />
+
+            <button
+              onClick={handleRegister}
+              disabled={submitting}
+              className="w-full rounded-xl bg-[#0D9488] py-4 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+            >
+              {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+              {submitting ? 'Envoi en cours…' : 'ENVOYER MON INSCRIPTION'}
+            </button>
+          </div>
+        )
+      )}
+
+      {/* Mode : suivi statut */}
+      {mode === 'track' && (
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Suivre mon inscription</p>
+          <div className="mt-2 flex gap-2">
+            <input
+              value={trackPhone}
+              onChange={(e) => setTrackPhone(e.target.value)}
+              placeholder="Votre téléphone"
+              className="flex-1 rounded-xl border border-[#E5E5E5] px-3 py-2 text-sm focus:border-[#0D9488] focus:outline-none"
+            />
+            <button
+              onClick={handleTrack}
+              disabled={tracking}
+              className="rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+            >
+              {tracking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+            </button>
+          </div>
+          {trackLoaded && (
+            <div className="mt-3 space-y-2">
+              {trackedDrivers.length === 0 ? (
+                <p className="text-center text-xs text-[#1A1A1A]/50">Aucune inscription trouvée pour ce numéro.</p>
+              ) : (
+                trackedDrivers.map((d) => {
+                  const st = driverStatusBadge(d.status)
+                  return (
+                    <div key={d.id} className="rounded-xl border border-[#E5E5E5] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#1A1A1A]">{d.name}</span>
+                        <span className="rounded-md px-2 py-0.5 text-[10px] font-bold" style={{ backgroundColor: st.bg, color: st.text }}>{st.label}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#1A1A1A]/60">{vehicleEmoji(d.vehicleType)} {vehicleLabel(d.vehicleType)}{d.vehiclePlate ? ` · ${d.vehiclePlate}` : ''}</p>
+                      {d.zones && <p className="text-[11px] text-[#1A1A1A]/50">Zones : {d.zones}</p>}
+                    </div>
+                  )
+                })
+              )}
+            </div>
           )}
         </div>
       )}

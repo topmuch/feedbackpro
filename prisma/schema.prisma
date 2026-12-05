@@ -2447,3 +2447,161 @@ model CityAuthorization {
   @@index([permitNumber])
   @@index([eventDate])
 }
+
+// ============================================================
+// Ville Connectée — Bons Plans & Sorties du week-end
+// ------------------------------------------------------------
+// Agenda marketing des sorties, événements et bons plans par
+// ville/quartier. La mairie saisit les bons plans depuis le
+// dashboard ; le citoyen les consulte dans l'onglet Mairie
+// Dynamique « Bons Plans & Sorties ». Catégories axées loisirs
+// (concert, gastronomie, nightlife, famille, culture, sport…).
+// ============================================================
+
+model CityWeekendDeal {
+  id             String   @id @default(cuid())
+  mairieId       String?
+  plateId        String?
+  qrToken        String?
+  title          String                          // "Concert tam-tam Place Soweto"
+  description    String?
+  category       String                          // concert | festival | marche | exposition | sport | famille | gastronomie | nightlife | culture | loisir
+  eventDate      DateTime                        // date/heure de début
+  endDate        DateTime?                       // optionnel
+  location       String?                         // lieu textuel
+  district       String?                         // quartier (filtre par plaque)
+  city           String?                         // ville (Dakar, Pikine…)
+  lat            Float?
+  lng            Float?
+  price          Int      @default(0)            // 0 = gratuit (FCFA)
+  priceLabel     String?                         // "Gratuit", "5 000 FCFA", "Entrée libre"
+  imageUrl       String?                         // affiche/photo (URL)
+  organizerName  String?
+  organizerPhone String?
+  website        String?                         // lien billetterie / page
+  isFeatured     Boolean  @default(false)        // mis en avant en tête de liste
+  status         String   @default("active")     // active | cancelled | expired
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([district])
+  @@index([city])
+  @@index([category])
+  @@index([status])
+  @@index([eventDate])
+  @@index([isFeatured])
+}
+
+// ============================================================
+// Ville Connectée — Salles des Fêtes (réservation en ligne)
+// ------------------------------------------------------------
+// La mairie publie ses salles municipales (et partenaires) avec
+// capacité, tarif, équipements. Le citoyen réserve depuis le QR
+// (onglet Mairie Dynamique « Salle des Fêtes »). La mairie
+// approuve/rejette depuis le dashboard. Paiement à la mairie.
+// ============================================================
+
+model CityPartyHall {
+  id            String   @id @default(cuid())
+  mairieId      String?
+  name          String                          // "Salle Fawaraye"
+  description   String?
+  capacity      Int      @default(100)          // nombre de places assises
+  pricePerDay   Int      @default(50000)        // tarif journée (FCFA)
+  pricePerHour  Int      @default(0)            // tarif horaire (0 = non applicable)
+  address       String?
+  district      String?
+  city          String?
+  lat           Float?
+  lng           Float?
+  photos        String?                         // URLs séparées par virgule
+  amenities     String?                         // "clim,son,tables,chaises,parking"
+  contactPhone  String?
+  available     Boolean  @default(true)         // false = désactivé par la mairie
+  status        String   @default("active")     // active | inactive
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([district])
+  @@index([city])
+  @@index([available])
+  @@index([status])
+}
+
+// ============================================================
+// Ville Connectée — Réservations de salles des fêtes
+// ------------------------------------------------------------
+// Demandes de réservation déposées par les citoyens. Chaque
+// réservation porte une référence (SDF-...) pour suivi. Statuts:
+// pending → approved | rejected | cancelled.
+// ============================================================
+
+model CityPartyHallBooking {
+  id             String   @id @default(cuid())
+  bookingRef     String   @unique               // "SDF-2026-XXXX"
+  hallId         String?                         // facultatif si demande générique
+  hallName       String                          // snapshot du nom au moment de la demande
+  mairieId       String?
+  plateId        String?
+  qrToken        String?
+  citizenName    String                          // nom du demandeur
+  citizenPhone   String                          // téléphone
+  citizenEmail   String?
+  eventDate      DateTime                        // date souhaitée
+  startTime      String?                         // "18h00"
+  endTime        String?                         // "23h00"
+  eventType      String   @default("other")     // wedding | baptism | birthday | conference | ceremony | other
+  guestCount     Int      @default(50)
+  amount         Int      @default(0)            // montant estimé (FCFA)
+  notes          String?                         // demandes particulières
+  status         String   @default("pending")    // pending | approved | rejected | cancelled
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([hallId])
+  @@index([mairieId])
+  @@index([status])
+  @@index([bookingRef])
+  @@index([eventDate])
+  @@index([citizenPhone])
+}
+
+// ============================================================
+// Ville Connectée — Livraison & Livreurs
+// ------------------------------------------------------------
+// Le citoyen (livreur indépendant) s'inscrit depuis le QR code
+// (module « Livraison »). La mairie approuve/rejette depuis le
+// dashboard. Les livreurs approuvés sont visibles par les
+// citoyens pour demander une livraison de quartier.
+// ============================================================
+
+model CityDeliveryDriver {
+  id             String   @id @default(cuid())
+  mairieId       String?
+  plateId        String?
+  qrToken        String?
+  name           String                          // nom du livreur
+  phone          String                          // téléphone (unique de facto par plaque)
+  email          String?
+  vehicleType    String                          // moto | voiture | velo | tricycle
+  vehiclePlate   String?                         // immatriculation
+  licenseNumber  String?                         // n° permis / carte d'identité
+  zones          String?                         // quartiers desservis (csv)
+  experience     String?                         // "2 ans", "Débutant"
+  status         String   @default("pending")    // pending | approved | rejected
+  rating         Float    @default(0)            // note moyenne (0..5)
+  totalDeliveries Int     @default(0)
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([status])
+  @@index([vehicleType])
+  @@index([phone])
+}

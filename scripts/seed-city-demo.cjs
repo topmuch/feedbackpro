@@ -353,3 +353,210 @@ async function seedNotifications() {
 }
 
 seedNotifications()
+
+// ============================================================
+// SEED NOUVELLES FONCTIONNALITÉS (non bloquant)
+// ------------------------------------------------------------
+// Bons Plans & Sorties + Salles des Fêtes + Livreurs de quartier.
+// Idempotent : vérifie l'existence avant création. Crée les tables
+// au besoin (CREATE TABLE IF NOT EXISTS) pour la robustesse
+// production (au cas où db:push n'aurait pas créé les tables).
+// ============================================================
+async function seedNewFeatures() {
+  const ndb = new PrismaClient()
+  try {
+    const mairieUser = await ndb.user.findUnique({ where: { email: 'oni@gmail.com' } })
+    if (!mairieUser) {
+      console.log('⚠️  Seed new features: compte mairie introuvable — skip')
+      return
+    }
+    const mairieId = mairieUser.id
+    const district = 'Plateau'
+
+    // --- Ensure tables exist (robustesse production) ---
+    try {
+      await ndb.cityWeekendDeal.count()
+    } catch {
+      await ndb.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "CityWeekendDeal" ("id" TEXT NOT NULL PRIMARY KEY,"mairieId" TEXT,"plateId" TEXT,"qrToken" TEXT,"title" TEXT NOT NULL,"description" TEXT,"category" TEXT NOT NULL,"eventDate" DATETIME NOT NULL,"endDate" DATETIME,"location" TEXT,"district" TEXT,"city" TEXT,"lat" REAL,"lng" REAL,"price" INTEGER NOT NULL DEFAULT 0,"priceLabel" TEXT,"imageUrl" TEXT,"organizerName" TEXT,"organizerPhone" TEXT,"website" TEXT,"isFeatured" BOOLEAN NOT NULL DEFAULT false,"status" TEXT NOT NULL DEFAULT 'active',"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" DATETIME NOT NULL)`)
+    }
+    try {
+      await ndb.cityPartyHall.count()
+    } catch {
+      await ndb.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "CityPartyHall" ("id" TEXT NOT NULL PRIMARY KEY,"mairieId" TEXT,"name" TEXT NOT NULL,"description" TEXT,"capacity" INTEGER NOT NULL DEFAULT 100,"pricePerDay" INTEGER NOT NULL DEFAULT 50000,"pricePerHour" INTEGER NOT NULL DEFAULT 0,"address" TEXT,"district" TEXT,"city" TEXT,"lat" REAL,"lng" REAL,"photos" TEXT,"amenities" TEXT,"contactPhone" TEXT,"available" BOOLEAN NOT NULL DEFAULT true,"status" TEXT NOT NULL DEFAULT 'active',"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" DATETIME NOT NULL)`)
+    }
+    try {
+      await ndb.cityDeliveryDriver.count()
+    } catch {
+      await ndb.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "CityDeliveryDriver" ("id" TEXT NOT NULL PRIMARY KEY,"mairieId" TEXT,"plateId" TEXT,"qrToken" TEXT,"name" TEXT NOT NULL,"phone" TEXT NOT NULL,"email" TEXT,"vehicleType" TEXT NOT NULL,"vehiclePlate" TEXT,"licenseNumber" TEXT,"zones" TEXT,"experience" TEXT,"status" TEXT NOT NULL DEFAULT 'pending',"rating" REAL NOT NULL DEFAULT 0,"totalDeliveries" INTEGER NOT NULL DEFAULT 0,"approvedBy" TEXT,"approvedAt" DATETIME,"createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" DATETIME NOT NULL)`)
+    }
+
+    // --- Bons Plans & Sorties ---
+    const existingDeals = await ndb.cityWeekendDeal.count({ where: { mairieId } })
+    if (existingDeals === 0) {
+      const now = new Date()
+      const sat = new Date(now.getTime() + ((6 - now.getDay() + 7) % 7 || 7) * 86400000)
+      const sun = new Date(sat.getTime() + 86400000)
+      const deals = [
+        {
+          title: 'Concert tam-tam Place Soweto',
+          description: 'Soirée percussions traditionnelles. Entrée libre, restauration sur place.',
+          category: 'concert',
+          eventDate: new Date(sat.getTime() + 19 * 3600000),
+          location: 'Place Soweto, Dakar-Plateau',
+          district, city: 'Dakar',
+          price: 0, priceLabel: 'Gratuit',
+          organizerName: 'Association Bamtaare', organizerPhone: '+221770000111',
+          isFeatured: true,
+        },
+        {
+          title: 'Brunch dominical — Le Plateau Gourmet',
+          description: 'Buffet à volonté : pastels, accaras, jus bissap, café. À partir de 11h.',
+          category: 'gastronomie',
+          eventDate: new Date(sun.getTime() + 11 * 3600000),
+          endDate: new Date(sun.getTime() + 15 * 3600000),
+          location: 'Rue Thiès, Dakar-Plateau',
+          district, city: 'Dakar',
+          price: 8500, priceLabel: '8 500 FCFA',
+          organizerName: 'Le Plateau Gourmet', organizerPhone: '+221771234503',
+          isFeatured: true,
+        },
+        {
+          title: 'Marché artisanal du week-end',
+          description: 'Stands de tissus, bijoux, cuir et sculptures. 30 exposants.',
+          category: 'marche',
+          eventDate: new Date(sat.getTime() + 9 * 3600000),
+          endDate: new Date(sat.getTime() + 18 * 3600000),
+          location: 'Place de l Indépendance, Dakar-Plateau',
+          district, city: 'Dakar',
+          price: 0, priceLabel: 'Entrée libre',
+          organizerName: 'Mairie de Dakar', organizerPhone: '+221338000000',
+        },
+        {
+          title: 'Soirée live — Jazz au Terra',
+          description: 'Quartet jazz sénégalais. Réservation conseillée.',
+          category: 'nightlife',
+          eventDate: new Date(sat.getTime() + 21 * 3600000),
+          location: 'Terrasse Terra, Avenue Cheikh Anta Diop',
+          district, city: 'Dakar',
+          price: 5000, priceLabel: '5 000 FCFA',
+          organizerName: 'Terra Live', organizerPhone: '+221770000222',
+          website: 'https://example.com/terra-live',
+        },
+      ]
+      for (const d of deals) {
+        await ndb.cityWeekendDeal.create({ data: { ...d, mairieId, status: 'active' } })
+      }
+      console.log(`✓ ${deals.length} bons plans & sorties créés`)
+    } else {
+      console.log(`✓ ${existingDeals} bon(s) plan(s) existe(nt) déjà — skip`)
+    }
+
+    // --- Salles des Fêtes ---
+    const existingHalls = await ndb.cityPartyHall.count({ where: { mairieId } })
+    if (existingHalls === 0) {
+      const halls = [
+        {
+          name: 'Salle Fawaraye',
+          description: 'Grande salle climatisée pour mariages et cérémonies. Scene, sonorisation, parking.',
+          capacity: 400,
+          pricePerDay: 150000,
+          pricePerHour: 0,
+          address: 'Route de la Corniche Est, Dakar-Plateau',
+          district, city: 'Dakar',
+          amenities: 'Climatisation,Sonorisation,Scène,Tables,Chaises,Parking',
+          contactPhone: '+221338010101',
+          available: true,
+        },
+        {
+          name: 'Salle Teranga',
+          description: 'Salle modulable pour conférences et anniversaires. 150 places assises.',
+          capacity: 150,
+          pricePerDay: 60000,
+          pricePerHour: 10000,
+          address: 'Rue Mohamed V, Dakar-Plateau',
+          district, city: 'Dakar',
+          amenities: 'Climatisation,Projecteur,Tables,Chaises',
+          contactPhone: '+221338010202',
+          available: true,
+        },
+        {
+          name: 'Espace Fann',
+          description: 'Plein air couvert pour événements familiaux. Idéal baptêmes et anniversaires.',
+          capacity: 200,
+          pricePerDay: 80000,
+          pricePerHour: 0,
+          address: 'Avenue Cheikh Anta Diop, Fann',
+          district, city: 'Dakar',
+          amenities: 'Jardin,Sonorisation,Parking',
+          contactPhone: '+221338010303',
+          available: true,
+        },
+      ]
+      for (const h of halls) {
+        await ndb.cityPartyHall.create({ data: { ...h, mairieId, status: 'active' } })
+      }
+      console.log(`✓ ${halls.length} salles des fêtes créées`)
+    } else {
+      console.log(`✓ ${existingHalls} salle(s) existe(nt) déjà — skip`)
+    }
+
+    // --- Livreurs ---
+    const existingDrivers = await ndb.cityDeliveryDriver.count({ where: { mairieId } })
+    if (existingDrivers === 0) {
+      const drivers = [
+        {
+          name: 'Cheikh Faye',
+          phone: '+221778001001',
+          vehicleType: 'moto',
+          vehiclePlate: 'DK-2023-4455',
+          licenseNumber: 'CNI-01928374',
+          zones: 'Plateau,Médina,Fann',
+          experience: '3 ans',
+          status: 'approved',
+          rating: 4.5,
+          totalDeliveries: 120,
+        },
+        {
+          name: 'Modou Ndiaye',
+          phone: '+221778002002',
+          vehicleType: 'tricycle',
+          vehiclePlate: 'DK-2024-8899',
+          licenseNumber: 'CNI-07755123',
+          zones: 'Plateau,Fann,Gueule Tapée',
+          experience: '1 an',
+          status: 'approved',
+          rating: 4.0,
+          totalDeliveries: 45,
+        },
+        {
+          name: 'Awa Diop',
+          phone: '+221778003003',
+          vehicleType: 'voiture',
+          vehiclePlate: 'DK-2022-1122',
+          licenseNumber: 'PERMIS-DK-556677',
+          zones: 'Plateau,Almadies',
+          experience: '2 ans',
+          status: 'pending',
+        },
+      ]
+      for (const d of drivers) {
+        const data = { ...d, mairieId }
+        if (d.status === 'approved') {
+          data.approvedBy = mairieId
+          data.approvedAt = new Date()
+        }
+        await ndb.cityDeliveryDriver.create({ data })
+      }
+      console.log(`✓ ${drivers.length} livreurs créés (2 approuvés, 1 en attente)`)
+    } else {
+      console.log(`✓ ${existingDrivers} livreur(s) existe(nt) déjà — skip`)
+    }
+
+    await ndb.$disconnect()
+  } catch (e) {
+    console.error('⚠️  Seed new features (non bloquant):', e.message)
+    ndb.$disconnect()
+  }
+}
+
+seedNewFeatures()
