@@ -92,12 +92,22 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // Résout la mairieId depuis la plaque (si plateId fourni)
+    // Résout la mairieId + district depuis la plaque (plateId OU qrToken)
     let mairieId: string | null = null
+    let district: string | null = null
     if (b.plateId) {
       const plate = await db.cityPlate.findUnique({ where: { id: b.plateId }, select: { mairieId: true, district: true } })
       if (plate) {
         mairieId = plate.mairieId
+        district = plate.district
+      }
+    }
+    // Fallback : résolution par qrToken si plateId n'a pas donné de mairieId
+    if (!mairieId && b.qrToken) {
+      const plate = await db.cityPlate.findUnique({ where: { qrToken: b.qrToken }, select: { mairieId: true, district: true } })
+      if (plate) {
+        mairieId = plate.mairieId
+        district = district ?? plate.district
       }
     }
 
@@ -109,6 +119,7 @@ export async function POST(req: NextRequest) {
         category: b.category,
         eventDate: new Date(b.eventDate),
         location: b.location?.trim().slice(0, 200) || null,
+        district,
         organizerName: b.organizerName?.trim().slice(0, 80) || null,
         organizerPhone: b.organizerPhone?.trim().slice(0, 30) || null,
         website: b.website?.trim().slice(0, 300) || null,

@@ -29,11 +29,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const b = body as Record<string, unknown>
 
   const existing = await db.cityWeekendDeal.findUnique({ where: { id } })
-  if (!existing || existing.mairieId !== ctx.mairieId) {
+  if (!existing || (existing.mairieId !== ctx.mairieId && existing.mairieId !== null)) {
     return fail('Bon plan introuvable', 404)
   }
 
   const data: Record<string, unknown> = {}
+  // Quand la mairie approuve un deal soumis par un citoyen (mairieId null),
+  // on le "claim" en lui assignant le mairieId de la mairie connectée.
+  if (!existing.mairieId) {
+    data.mairieId = ctx.mairieId
+  }
   if (typeof b.title === 'string') data.title = b.title.trim().slice(0, 200)
   if (typeof b.description === 'string') data.description = b.description.trim().slice(0, 800) || null
   if (typeof b.category === 'string' && VALID_CATEGORIES.includes(b.category)) data.category = b.category
@@ -68,7 +73,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   const { id } = await params
   const existing = await db.cityWeekendDeal.findUnique({ where: { id } })
-  if (!existing || existing.mairieId !== ctx.mairieId) {
+  if (!existing || (existing.mairieId !== ctx.mairieId && existing.mairieId !== null)) {
     return fail('Bon plan introuvable', 404)
   }
 

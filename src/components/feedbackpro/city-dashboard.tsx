@@ -13098,6 +13098,26 @@ function WeekendDealsView() {
     setModalOpen(true)
   }
 
+  /** Approuve un bon plan soumis par un citoyen (status pending → active). */
+  const approveDeal = async (id: string) => {
+    try {
+      const res = await fetch(`/api/city/weekend-deals/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'active' }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Bon plan approuvé', description: 'Il est maintenant visible par les citoyens.' })
+        fetchData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error || 'Approbation impossible.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.', variant: 'destructive' })
+    }
+  }
+
   const openEdit = (d: WeekendDeal) => {
     setEditingId(d.id)
     setForm({
@@ -13341,6 +13361,7 @@ function WeekendDealsView() {
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Lieu</th>
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Prix</th>
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">À la une</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
                 <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
               </tr>
             </thead>
@@ -13403,7 +13424,26 @@ function WeekendDealsView() {
                       )}
                     </td>
                     <td className="px-4 py-3">
+                      {d.status === 'pending' ? (
+                        <Badge className="bg-amber-100 text-amber-800 text-[10px]">En attente</Badge>
+                      ) : d.status === 'cancelled' ? (
+                        <Badge className="bg-[#DC2626]/12 text-[#DC2626] text-[10px]">Annulé</Badge>
+                      ) : (
+                        <Badge className="bg-[#059669]/12 text-[#059669] text-[10px]">Actif</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        {d.status === 'pending' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => approveDeal(d.id)}
+                            className="h-8 gap-1 px-2 text-[#059669] hover:bg-[#059669]/5"
+                          >
+                            <Check className="size-3.5" /> Approuver
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"

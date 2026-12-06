@@ -80,11 +80,12 @@ export async function GET(req: NextRequest) {
     const category = url.searchParams.get('category')
     const featured = url.searchParams.get('featured')
 
-    // Si mairie connectée → renvoie TOUS les deals (inclut pending pour
-    // validation des soumissions citoyen). Sinon → public, active seulement.
+    // Si mairie connectée → renvoie TOUS les deals de sa mairie + les
+    // soumissions citoyen sans mairie (pending, mairieId null) pour
+    // validation. Sinon → public, active seulement.
     const mairieCtx = await requireCityMairie(req)
     const where: Record<string, unknown> = mairieCtx
-      ? { mairieId: mairieCtx.mairieId }
+      ? { OR: [{ mairieId: mairieCtx.mairieId }, { mairieId: null }] }
       : { status: 'active' }
     if (district) where.district = district
     if (city) where.city = city
