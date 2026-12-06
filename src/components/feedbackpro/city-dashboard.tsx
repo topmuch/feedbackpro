@@ -420,7 +420,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
     title: 'Supervision',
     items: [
       { id: 'overview', label: "Vue d'ensemble", icon: Activity },
-      { id: 'plates-map', label: 'Carte des plaques', icon: MapPin, badge: 'count' },
+      { id: 'plates', label: 'Plaques', icon: MapPin, badge: 'count' },
       { id: 'emergencies', label: 'Urgences', icon: AlertTriangle, badge: 'red' },
       { id: 'inbox', label: 'Boîte de réception', icon: Inbox, badge: 'count' },
       { id: 'history', label: 'Historique', icon: Calendar },
@@ -431,25 +431,13 @@ const NAV_SECTIONS: readonly NavSection[] = [
   {
     title: 'Services',
     items: [
-      { id: 'artisans', label: 'Artisans vérifiés', icon: Wrench },
-      { id: 'transports', label: 'Transports', icon: Bus },
       { id: 'mairie-dynamic', label: 'Mairie dynamique', icon: Landmark },
-      { id: 'chefs-quartier', label: 'Chefs de Quartier', icon: UserCheck },
-      { id: 'sante', label: 'Santé', icon: HeartPulse },
-      { id: 'weekend-deals', label: 'Bons Plans & Sorties', icon: PartyPopper },
-      { id: 'party-halls', label: 'Salles des Fêtes', icon: DoorOpen },
-      { id: 'delivery-drivers', label: 'Livreurs', icon: Truck, badge: 'count' },
     ],
   },
   {
     title: 'Administration',
     items: [
       { id: 'teams', label: 'Équipes terrain', icon: Users2 },
-      { id: 'plates-mgmt', label: 'Gestion plaques', icon: QrCode },
-      { id: 'businesses', label: 'Commerces', icon: ShoppingBag },
-      { id: 'tarifs', label: 'Tarifs', icon: Tag },
-      { id: 'qr-config', label: 'QR Code', icon: QrCode },
-      { id: 'announcements', label: 'Annonces', icon: Megaphone },
       { id: 'revenue', label: 'Revenus', icon: Wallet },
       { id: 'settings', label: 'Paramètres', icon: Settings },
     ],
@@ -1117,7 +1105,7 @@ export default function CityDashboard() {
                   const Icon = item.icon
                   const badgeValue =
                     item.badge === 'count'
-                      ? item.id === 'plates-map'
+                      ? item.id === 'plates'
                         ? plates.length
                         : item.id === 'inbox'
                           ? inboxCount
@@ -1498,6 +1486,18 @@ export default function CityDashboard() {
             />
           )}
 
+          {/* ====== VUE PLAQUES (parent: Carte + Gestion) ====== */}
+          {activeNav === 'plates' && (
+            <PlatesParentView
+              plates={plates}
+              incidents={incidents}
+              composedQrs={composedQrs}
+              cityLogoUrl={cityLogoUrl}
+              onRefresh={handleRefresh}
+              onNavigate={setActiveNav}
+            />
+          )}
+
           {/* ====== VUE URGENCES ====== */}
           {activeNav === 'emergencies' && (
             <EmergenciesView
@@ -1535,9 +1535,12 @@ export default function CityDashboard() {
           {/* ====== VUE TRANSPORTS ====== */}
           {activeNav === 'transports' && <TransportView />}
 
-          {/* ====== VUE MAIRIE DYNAMIQUE ====== */}
+          {/* ====== VUE MAIRIE DYNAMIQUE (parent: tous les services) ====== */}
           {activeNav === 'mairie-dynamic' && (
-            <MairieDynamicView />
+            <MairieServicesParentView
+              artisans={artisans}
+              onRefresh={handleRefresh}
+            />
           )}
 
           {/* ====== VUE CHEFS DE QUARTIER ====== */}
@@ -15329,6 +15332,157 @@ function InboxBookingsView({ onRefresh }: { onRefresh: () => void }) {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+// ============================================================
+// PlatesParentView — "Plaques" (parent: Carte + Gestion)
+// ============================================================
+
+type PlateTab = 'map' | 'management'
+
+function PlatesParentView({
+  plates,
+  incidents,
+  composedQrs,
+  cityLogoUrl,
+  onRefresh,
+  onNavigate,
+}: {
+  plates: CityPlate[]
+  incidents: CityIncident[]
+  composedQrs: Array<{ plateId: string; url: string }>
+  cityLogoUrl: string | null
+  onRefresh: () => Promise<void>
+  onNavigate: (id: string) => void
+}) {
+  const [activeTab, setActiveTab] = useState<PlateTab>('map')
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          Plaques
+        </h2>
+        <p className="text-xs text-[#1A1A1A]/55">
+          {plates.length} plaque(s) · Carte interactive et gestion des QR codes
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 rounded-xl bg-[#0D4FA5]/5 p-2">
+        <button
+          onClick={() => setActiveTab('map')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+            activeTab === 'map' ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          <MapPin className="size-3.5" /> Carte des plaques
+        </button>
+        <button
+          onClick={() => setActiveTab('management')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+            activeTab === 'management' ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          <QrCode className="size-3.5" /> Gestion des plaques
+        </button>
+      </div>
+      <div>
+        {activeTab === 'map' && (
+          <PlatesMapView
+            plates={plates}
+            incidents={incidents}
+            composedQrs={composedQrs}
+            cityLogoUrl={cityLogoUrl}
+            onRefresh={onRefresh}
+            onNavigate={onNavigate}
+          />
+        )}
+        {activeTab === 'management' && (
+          <PlatesManagementView
+            plates={plates}
+            composedQrs={composedQrs}
+            cityLogoUrl={cityLogoUrl}
+            onRefresh={onRefresh}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// MairieServicesParentView — "Mairie dynamique" (parent: tous les services)
+// ============================================================
+
+type ServiceTab = 'artisans' | 'businesses' | 'transports' | 'sante' | 'chefs' | 'bons-plans' | 'salles' | 'livreurs' | 'annonces' | 'tarifs' | 'qr-config'
+
+const SERVICE_TABS: ReadonlyArray<{ id: ServiceTab; label: string; icon: typeof Wrench }> = [
+  { id: 'artisans',    label: 'Artisans',          icon: Wrench },
+  { id: 'businesses',  label: 'Commerces',         icon: ShoppingBag },
+  { id: 'transports',  label: 'Transports',        icon: Bus },
+  { id: 'sante',       label: 'Santé',             icon: HeartPulse },
+  { id: 'chefs',       label: 'Chefs de Quartier', icon: UserCheck },
+  { id: 'bons-plans',  label: 'Bons Plans',        icon: PartyPopper },
+  { id: 'salles',      label: 'Salles des Fêtes',  icon: DoorOpen },
+  { id: 'livreurs',    label: 'Livreurs',          icon: Truck },
+  { id: 'annonces',    label: 'Annonces',          icon: Megaphone },
+  { id: 'tarifs',      label: 'Tarifs',            icon: Tag },
+  { id: 'qr-config',   label: 'QR Code',           icon: QrCode },
+]
+
+function MairieServicesParentView({
+  artisans,
+  onRefresh,
+}: {
+  artisans: CityArtisan[]
+  onRefresh: () => Promise<void>
+}) {
+  const [activeTab, setActiveTab] = useState<ServiceTab>('artisans')
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          Mairie dynamique
+        </h2>
+        <p className="text-xs text-[#1A1A1A]/55">
+          Tous les services municipaux · artisans, commerces, santé, transports…
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 rounded-xl bg-[#0D4FA5]/5 p-2">
+        {SERVICE_TABS.map((tab) => {
+          const active = activeTab === tab.id
+          const Icon = tab.icon
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+                active ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+              )}
+            >
+              <Icon className="size-3.5" /> {tab.label}
+            </button>
+          )
+        })}
+      </div>
+      <div>
+        {activeTab === 'artisans' && <ArtisansView artisans={artisans} onRefresh={onRefresh} />}
+        {activeTab === 'businesses' && <BusinessManagementView onRefresh={onRefresh} />}
+        {activeTab === 'transports' && <TransportView />}
+        {activeTab === 'sante' && <HealthProvidersView />}
+        {activeTab === 'chefs' && <ChefsQuartierView />}
+        {activeTab === 'bons-plans' && <WeekendDealsView />}
+        {activeTab === 'salles' && <PartyHallsView />}
+        {activeTab === 'livreurs' && <DeliveryDriversView />}
+        {activeTab === 'annonces' && <AnnouncementsView />}
+        {activeTab === 'tarifs' && <TarifsView />}
+        {activeTab === 'qr-config' && <QrCodeConfigView />}
+      </div>
     </div>
   )
 }
