@@ -10012,6 +10012,10 @@ function QrCodeConfigView() {
   const [servicePhones, setServicePhones] = useState<ServicePhones>(
     () => structuredClone(DEFAULT_SERVICE_PHONES),
   )
+  // Horaires d'ouverture de la mairie (configurables)
+  const [mairieOpenDays, setMairieOpenDays] = useState('1,2,3,4,5')
+  const [mairieOpenHour, setMairieOpenHour] = useState(8)
+  const [mairieCloseHour, setMairieCloseHour] = useState(17)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -10021,13 +10025,16 @@ function QrCodeConfigView() {
     setLoading(true)
     fetch('/api/city/qr-config', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: QrMairieService[]; servicePhones?: ServicePhones } }) => {
+      .then((res: { ok?: boolean; data?: { qrTitle: string; qrSubtitle: string; aminataName?: string; mairieServices: QrMairieService[]; servicePhones?: ServicePhones; mairieOpenDays?: string; mairieOpenHour?: number; mairieCloseHour?: number } }) => {
         if (cancelled) return
         if (res?.ok && res.data) {
           setQrTitle(res.data.qrTitle ?? '')
           setQrSubtitle(res.data.qrSubtitle ?? '')
           setAminataName(res.data.aminataName ?? 'Aminata')
           setMairieServices(Array.isArray(res.data.mairieServices) ? res.data.mairieServices : [])
+          if (res.data.mairieOpenDays) setMairieOpenDays(res.data.mairieOpenDays)
+          if (typeof res.data.mairieOpenHour === 'number') setMairieOpenHour(res.data.mairieOpenHour)
+          if (typeof res.data.mairieCloseHour === 'number') setMairieCloseHour(res.data.mairieCloseHour)
           // Fusion des servicePhones chargés avec les valeurs par défaut
           // (numéros d'urgence nationaux) pour que les champs d'urgence
           // restent pré-remplis même si la mairie ne les a jamais configurés.
@@ -10109,7 +10116,7 @@ function QrCodeConfigView() {
       const res = await fetch('/api/city/qr-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones }),
+        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, mairieOpenDays, mairieOpenHour, mairieCloseHour }),
       })
       if (!res.ok) throw new Error('HTTP error')
       const json = await res.json()
@@ -10130,7 +10137,7 @@ function QrCodeConfigView() {
     } finally {
       setSaving(false)
     }
-  }, [qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, toast])
+  }, [qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, mairieOpenDays, mairieOpenHour, mairieCloseHour, toast])
 
   if (loading) {
     return (
@@ -10496,6 +10503,88 @@ function QrCodeConfigView() {
               placeholder="rdv.maire@mairie.sn"
             />
           </ServicePhoneRow>
+        </div>
+      </div>
+
+      {/* === Horaires d'ouverture de la mairie === */}
+      <div className="rounded-2xl border border-[#EAE5DC] bg-white p-5 shadow-sm">
+        <h3 className="mb-1 text-sm font-bold text-[#0D4FA5]">Horaires d&apos;ouverture de la mairie</h3>
+        <p className="mb-3 text-xs text-[#1A1A1A]/55">
+          La page citoyenne affiche « Mairie ouverte » ou « Mairie fermée » selon ces horaires et le jour de la semaine. Par défaut : lundi au vendredi, 8h à 17h.
+        </p>
+        <div className="space-y-3">
+          {/* Jours d'ouverture */}
+          <div>
+            <Label className="mb-1.5 block text-xs font-semibold text-[#1A1A1A]/70">Jours d&apos;ouverture</Label>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { num: 1, label: 'Lun' },
+                { num: 2, label: 'Mar' },
+                { num: 3, label: 'Mer' },
+                { num: 4, label: 'Jeu' },
+                { num: 5, label: 'Ven' },
+                { num: 6, label: 'Sam' },
+                { num: 0, label: 'Dim' },
+              ].map((d) => {
+                const active = mairieOpenDays
+                  .split(',')
+                  .map((x) => parseInt(x.trim(), 10))
+                  .includes(d.num)
+                return (
+                  <button
+                    key={d.num}
+                    type="button"
+                    onClick={() => {
+                      const current = mairieOpenDays
+                        .split(',')
+                        .map((x) => parseInt(x.trim(), 10))
+                        .filter((n) => !isNaN(n))
+                      const next = active
+                        ? current.filter((n) => n !== d.num)
+                        : [...current, d.num].sort((a, b) => a - b)
+                      setMairieOpenDays(next.join(','))
+                    }}
+                    className={cn(
+                      'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                      active
+                        ? 'bg-[#0D4FA5] text-white'
+                        : 'bg-[#F5F5F5] text-[#1A1A1A]/60 hover:bg-[#EAE5DC]',
+                    )}
+                  >
+                    {d.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          {/* Heures d'ouverture / fermeture */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure d&apos;ouverture</Label>
+              <Input
+                type="number"
+                min={0}
+                max={23}
+                value={String(mairieOpenHour)}
+                onChange={(e) => setMairieOpenHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure de fermeture</Label>
+              <Input
+                type="number"
+                min={0}
+                max={23}
+                value={String(mairieCloseHour)}
+                onChange={(e) => setMairieCloseHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
+                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-[#1A1A1A]/45">
+            Aperçu : mairie ouverte {mairieOpenDays.split(',').length} jour(s) · {mairieOpenHour}h à {mairieCloseHour}h
+          </p>
         </div>
       </div>
 

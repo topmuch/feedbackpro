@@ -519,7 +519,7 @@ function AminataFilterChip({
 // Configuration des 5 modules (banner d'accueil Aminata)
 // ============================================================
 
-type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'livraison' | 'bons_plans'
+type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'bons_plans'
 
 type ModuleConfig = {
   id: ModuleId
@@ -636,15 +636,6 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     // Toujours visible — utile 24h/24 (perte / restitution).
   },
   {
-    id: 'livraison',
-    emoji: '🛵',
-    title: 'LIVRAISON',
-    desc: 'Livreurs de quartier · Inscription livreur',
-    sub: 'DEVENIR LIVREUR',
-    color: '#0D9488',
-    // Toujours visible — utile 24h/24 (livraison & inscription).
-  },
-  {
     id: 'bons_plans',
     emoji: '🎉',
     title: 'BONS PLANS & SORTIES',
@@ -706,7 +697,6 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       ecoles:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       agenda:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       objets:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
-      livraison:    { bg: '#0D9488', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
       bons_plans:   { bg: '#DB2777', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
     },
   },
@@ -734,7 +724,6 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       ecoles:       { bg: 'linear-gradient(135deg, #6B4C9A 0%, #4A3570 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       agenda:       { bg: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       objets:       { bg: 'linear-gradient(135deg, #10B981 0%, #047857 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
-      livraison:    { bg: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       bons_plans:   { bg: 'linear-gradient(135deg, #DB2777 0%, #9D174D 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
     },
   },
@@ -977,39 +966,86 @@ async function postIncident(payload: {
 }
 
 /**
- * Détermine le message de bienverture dynamique de la mairie selon l'heure.
- * 05:00-12:00 → "Bonjour !"
- * 12:00-17:00 → "Bon après-midi !"
- * 17:00-23:00 → "Bonsoir ! Mairie fermée…"
- * 23:00-05:00 → "Mode nuit activé…"
+ * Détermine le message de bienvenue dynamique de la mairie selon l'heure
+ * ET le jour de la semaine + les horaires d'ouverture configurés.
+ *
+ * Par défaut : mairie ouverte du lundi au vendredi de 08h à 17h.
+ * Samedi/dimanche → fermée. La mairie peut configurer ses propres
+ * horaires dans Paramètres (qr-config → mairieOpenDays/Hour/CloseHour).
+ *
+ * @param hour heure courante (0-23)
+ * @param dayOfWeek jour de la semaine (0=dimanche, 1=lundi…6=samedi)
+ * @param openDays csv des jours d'ouverture (ex: "1,2,3,4,5")
+ * @param openHour heure d'ouverture (ex: 8)
+ * @param closeHour heure de fermeture (ex: 17)
  */
-function getMairieGreeting(hour: number): {
+function getMairieGreeting(
+  hour: number,
+  dayOfWeek: number,
+  openDays = '1,2,3,4,5',
+  openHour = 8,
+  closeHour = 17,
+): {
   title: string
   detail: string
   isOpen: boolean
   tone: 'day' | 'evening' | 'night'
 } {
-  if (hour >= 5 && hour < 12)
-    return {
-      title: 'Bonjour !',
-      detail: 'La mairie est ouverte de 08h à 16h.',
-      isOpen: true,
-      tone: 'day',
+  // Résout les jours d'ouverture (csv → Set de nombres)
+  const openDaySet = new Set(
+    openDays.split(',').map((d) => parseInt(d.trim(), 10)).filter((n) => !isNaN(n)),
+  )
+  const isTodayOpen = openDaySet.has(dayOfWeek)
+  const isWithinHours = hour >= openHour && hour < closeHour
+  const isOpen = isTodayOpen && isWithinHours
+  const hoursLabel = `${openHour}h à ${closeHour}h`
+
+  if (isOpen) {
+    if (hour >= 5 && hour < 12) {
+      return {
+        title: 'Bonjour !',
+        detail: `La mairie est ouverte de ${hoursLabel}.`,
+        isOpen: true,
+        tone: 'day',
+      }
     }
-  if (hour >= 12 && hour < 17)
     return {
       title: 'Bon après-midi !',
-      detail: 'Services municipaux disponibles.',
+      detail: `Services municipaux disponibles jusqu'à ${closeHour}h.`,
       isOpen: true,
       tone: 'day',
     }
-  if (hour >= 17 && hour < 23)
+  }
+
+  // Mairie fermée — message selon le moment de la journée
+  if (hour >= 5 && hour < 12) {
+    return {
+      title: 'Bonjour !',
+      detail: isTodayOpen
+        ? `La mairie ouvre à ${openHour}h.`
+        : "Mairie fermée aujourd'hui. Urgences : appelez le 33 800 00 00.",
+      isOpen: false,
+      tone: 'day',
+    }
+  }
+  if (hour >= 12 && hour < 17) {
+    return {
+      title: 'Bon après-midi !',
+      detail: isTodayOpen
+        ? `La mairie reprend à ${openHour}h.`
+        : "Mairie fermée aujourd'hui. Urgences : appelez le 33 800 00 00.",
+      isOpen: false,
+      tone: 'day',
+    }
+  }
+  if (hour >= 17 && hour < 23) {
     return {
       title: 'Bonsoir !',
       detail: 'Mairie fermée. Urgences : appelez le 33 800 00 00.',
       isOpen: false,
       tone: 'evening',
     }
+  }
   return {
     title: 'Mode nuit activé.',
     detail: 'Pharmacie de garde : Pharmacie Plateau.',
@@ -1803,6 +1839,9 @@ export function CityScanView({
     aminataName: string
     mairieServices: Array<{ label: string; phone: string }>
     servicePhones?: ServicePhones
+    mairieOpenDays?: string
+    mairieOpenHour?: number
+    mairieCloseHour?: number
   } | null>(null)
   useEffect(() => {
     fetch('/api/city/qr-config', { cache: 'no-store' })
@@ -1816,6 +1855,9 @@ export function CityScanView({
             aminataName?: string
             mairieServices?: Array<{ label: string; phone: string }>
             servicePhones?: ServicePhones
+            mairieOpenDays?: string
+            mairieOpenHour?: number
+            mairieCloseHour?: number
           }
         }) => {
           if (d?.ok && d.data) {
@@ -1827,6 +1869,9 @@ export function CityScanView({
                 ? d.data.mairieServices
                 : [],
               servicePhones: d.data.servicePhones ?? {},
+              mairieOpenDays: d.data.mairieOpenDays,
+              mairieOpenHour: d.data.mairieOpenHour,
+              mairieCloseHour: d.data.mairieCloseHour,
             })
           }
         },
@@ -1970,14 +2015,15 @@ export function CityScanView({
     ;(async () => {
       try {
         const params = new URLSearchParams()
-        // Si la plaque a un GPS, on active le filtre Haversine (pas de filtre district)
+        // TOUJOURS passer le district (filtre principal par zone de la plaque)
+        // + GPS si disponible (affinage distance Haversine côté serveur).
+        if (plate?.district) {
+          params.set('district', plate.district)
+        }
         if (plate?.lat != null && plate?.lng != null) {
           params.set('lat', String(plate.lat))
           params.set('lng', String(plate.lng))
-          params.set('radius', '500')
-        } else if (plate?.district) {
-          // Pas de GPS → fallback sur le filtre district
-          params.set('district', plate.district)
+          params.set('radius', '5000')
         }
         const res = await fetch(`/api/city/artisans?${params.toString()}`, {
           cache: 'no-store',
@@ -2680,7 +2726,6 @@ export function CityScanView({
           {activeModule === 'ecoles' && <SchoolsView plate={plate} />}
           {activeModule === 'agenda' && <AgendaView plate={plate} />}
           {activeModule === 'objets' && <LostFoundView plate={plate} />}
-          {activeModule === 'livraison' && <LivraisonView plate={plate} />}
           {activeModule === 'bons_plans' && <BonsPlansView plate={plate} />}
         </SubViewShell>
 
@@ -2793,6 +2838,9 @@ function MainView({
     aminataName: string
     mairieServices: Array<{ label: string; phone: string }>
     servicePhones?: ServicePhones
+    mairieOpenDays?: string
+    mairieOpenHour?: number
+    mairieCloseHour?: number
   } | null
   /** Langue UI courante (FR / WO / EN). */
   lang: Lang
@@ -5414,7 +5462,7 @@ function TrackLine({ active }: { active: boolean }) {
 // signalétiques bleu #0026A3 pour cohérence avec la MairieView.
 // ============================================================
 
-type ArtisanTabId = 'restaurant' | 'commerce' | 'artisan' | 'coiffure'
+type ArtisanTabId = 'restaurant' | 'commerce' | 'artisan' | 'coiffure' | 'livraison'
 
 const ARTISAN_TABS: ReadonlyArray<{
   id: ArtisanTabId
@@ -5430,6 +5478,7 @@ const ARTISAN_TABS: ReadonlyArray<{
   { id: 'commerce',   label: 'Commerces',         icon: ShoppingBag, bg: '#0066CC', text: '#FFFFFF', emoji: '🏪', desc: 'Boutiques, épicerie, téléphonie', sub: 'ACHATS & LIVRAISON' },
   { id: 'artisan',    label: 'Artisans',          icon: Wrench,      bg: '#00A651', text: '#FFFFFF', emoji: '🔧', desc: 'Plombier, électricien, menuisier', sub: 'DÉPANNAGE & TRAVAUX' },
   { id: 'coiffure',   label: 'Salon de coiffure', icon: Scissors,    bg: '#7C3AED', text: '#FFFFFF', emoji: '✂️', desc: 'Coiffure, tresses, soins', sub: 'BEAUTÉ & SOINS' },
+  { id: 'livraison',  label: 'Livraison',         icon: Truck,       bg: '#0D9488', text: '#FFFFFF', emoji: '🛵', desc: 'Livreurs de quartier · Inscription livreur', sub: 'DEVENIR LIVREUR' },
 ]
 
 /** Renvoie true si le commerce `b` appartient à l'onglet catégorie `tab`. */
@@ -5444,6 +5493,9 @@ function matchesArtisanTab(b: CityBusiness, tab: ArtisanTabId): boolean {
       return cat === 'artisan'
     case 'coiffure':
       return cat === 'coiffure'
+    case 'livraison':
+      // L'onglet Livraison n'affiche pas de commerces — il rend LivraisonView
+      return false
     default:
       return true
   }
@@ -5575,6 +5627,12 @@ function ArtisansView({
           cards={ARTISAN_TABS}
           onSelect={(id) => setActiveTab(id as ArtisanTabId)}
         />
+      ) : activeTab === 'livraison' ? (
+        // Onglet Livraison — rend LivraisonView (livreurs + inscription)
+        <div className="space-y-3">
+          <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveTab(null)} />
+          <LivraisonView plate={plate} />
+        </div>
       ) : (
         <div className="space-y-3">
           <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveTab(null)} />
@@ -7132,10 +7190,21 @@ function MairieView({
     qrSubtitle: string
     mairieServices: Array<{ label: string; phone: string }>
     servicePhones?: ServicePhones
+    mairieOpenDays?: string
+    mairieOpenHour?: number
+    mairieCloseHour?: number
   } | null
 }) {
   const { toast } = useToast()
-  const greeting = getMairieGreeting(currentHour)
+  // Jour de la semaine (0=dimanche…6=samedi) + horaires configurés
+  const dayOfWeek = typeof window !== 'undefined' ? new Date().getDay() : 1
+  const greeting = getMairieGreeting(
+    currentHour,
+    dayOfWeek,
+    qrConfig?.mairieOpenDays,
+    qrConfig?.mairieOpenHour,
+    qrConfig?.mairieCloseHour,
+  )
 
   // --- Formulaire de rendez-vous avec le Maire ---
   const [rdvName, setRdvName] = useState('')
@@ -9968,9 +10037,9 @@ function LivraisonView({ plate }: { plate: CityPlate }) {
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#059669]">
               <Check className="size-7 text-white" />
             </div>
-            <h3 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>Inscription envoyée</h3>
-            <p className="mt-1 text-xs text-[#1A1A1A]/60">Votre demande est en attente de validation par la mairie.</p>
-            <p className="mt-1 text-xs text-[#1A1A1A]/55">Vous recevrez un appel une fois votre compte approuvé.</p>
+            <h3 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>Inscription validée</h3>
+            <p className="mt-1 text-xs text-[#1A1A1A]/60">Vous êtes maintenant inscrit comme livreur de quartier.</p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/55">Votre profil est visible immédiatement par les citoyens.</p>
             <button
               onClick={() => { setRegistered(false); setName(''); setPhone(''); setVehiclePlate(''); setLicenseNumber(''); setExperience('') }}
               className="mt-4 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"

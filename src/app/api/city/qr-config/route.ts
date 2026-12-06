@@ -44,6 +44,13 @@ const DEFAULT_SERVICE_PHONES = JSON.stringify({
   rdvMaire:     { phone: '+221338000000', email: '' },
 })
 
+// Horaires d'ouverture de la mairie (configurables dans Paramètres).
+// openDays = jours d'ouverture (csv de 0=dimanche..6=samedi). Défaut: 1,2,3,4,5 (Lun-Ven).
+// openHour / closeHour en format 24h. Défaut: 8 / 17.
+const DEFAULT_OPEN_DAYS = '1,2,3,4,5'
+const DEFAULT_OPEN_HOUR = '8'
+const DEFAULT_CLOSE_HOUR = '17'
+
 export async function GET() {
   const qrTitle = await getSetting('city_qr_title', DEFAULT_TITLE)
   const qrSubtitle = await getSetting('city_qr_subtitle', DEFAULT_SUBTITLE)
@@ -65,7 +72,12 @@ export async function GET() {
     servicePhones = JSON.parse(DEFAULT_SERVICE_PHONES)
   }
 
-  return ok({ qrTitle, qrSubtitle, mairieServices, aminataName, servicePhones })
+  // Horaires d'ouverture de la mairie (configurables)
+  const mairieOpenDays = await getSetting('city_mairie_open_days', DEFAULT_OPEN_DAYS)
+  const mairieOpenHour = parseInt(await getSetting('city_mairie_open_hour', DEFAULT_OPEN_HOUR), 10) || 8
+  const mairieCloseHour = parseInt(await getSetting('city_mairie_close_hour', DEFAULT_CLOSE_HOUR), 10) || 17
+
+  return ok({ qrTitle, qrSubtitle, mairieServices, aminataName, servicePhones, mairieOpenDays, mairieOpenHour, mairieCloseHour })
 }
 
 export async function POST(req: NextRequest) {
@@ -85,6 +97,9 @@ export async function POST(req: NextRequest) {
     mairieServices?: Array<{ label: string; phone: string }>
     aminataName?: string
     servicePhones?: Record<string, { phone?: string; hours?: string; email?: string; price?: string }>
+    mairieOpenDays?: string
+    mairieOpenHour?: number
+    mairieCloseHour?: number
   }
 
   if (typeof b.qrTitle === 'string' && b.qrTitle.trim().length > 0) {
@@ -116,6 +131,16 @@ export async function POST(req: NextRequest) {
       }
     }
     await setSetting('city_service_phones', JSON.stringify(clean))
+  }
+  // Horaires d'ouverture de la mairie
+  if (typeof b.mairieOpenDays === 'string') {
+    await setSetting('city_mairie_open_days', b.mairieOpenDays.trim().slice(0, 30))
+  }
+  if (typeof b.mairieOpenHour === 'number') {
+    await setSetting('city_mairie_open_hour', String(Math.max(0, Math.min(23, Math.floor(b.mairieOpenHour)))))
+  }
+  if (typeof b.mairieCloseHour === 'number') {
+    await setSetting('city_mairie_close_hour', String(Math.max(0, Math.min(23, Math.floor(b.mairieCloseHour)))))
   }
 
   console.log('[city-qr-config] Configuration QR mise à jour par la mairie')

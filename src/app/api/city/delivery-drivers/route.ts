@@ -158,7 +158,10 @@ export async function POST(req: NextRequest) {
         plateId: b.plateId || null,
         qrToken: b.qrToken || null,
         mairieId: b.mairieId || null,
-        status: 'pending',
+        // Auto-validation : le livreur est immédiatement visible (statut
+        // approved) — la mairie peut le désactiver ensuite si besoin.
+        status: 'approved',
+        approvedAt: new Date(),
       },
     })
     return ok({ driver }, 201)
