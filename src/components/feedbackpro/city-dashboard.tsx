@@ -1437,6 +1437,9 @@ export default function CityDashboard() {
               {/* Coordonnées mairie (notifications multi-tenant) */}
               <MairieConfigCard />
 
+              {/* Horaires d'ouverture de la mairie */}
+              <MairieHoursCard />
+
               {/* Configuration Aminata */}
               <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
                 <h3 className="mb-4 text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
@@ -10131,7 +10134,7 @@ function QrCodeConfigView() {
       const res = await fetch('/api/city/qr-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, mairieOpenDays, mairieOpenHour, mairieCloseHour }),
+        body: JSON.stringify({ qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones }),
       })
       if (!res.ok) throw new Error('HTTP error')
       const json = await res.json()
@@ -10152,7 +10155,7 @@ function QrCodeConfigView() {
     } finally {
       setSaving(false)
     }
-  }, [qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, mairieOpenDays, mairieOpenHour, mairieCloseHour, toast])
+  }, [qrTitle, qrSubtitle, aminataName, mairieServices, servicePhones, toast])
 
   if (loading) {
     return (
@@ -10518,88 +10521,6 @@ function QrCodeConfigView() {
               placeholder="rdv.maire@mairie.sn"
             />
           </ServicePhoneRow>
-        </div>
-      </div>
-
-      {/* === Horaires d'ouverture de la mairie === */}
-      <div className="rounded-2xl border border-[#EAE5DC] bg-white p-5 shadow-sm">
-        <h3 className="mb-1 text-sm font-bold text-[#0D4FA5]">Horaires d&apos;ouverture de la mairie</h3>
-        <p className="mb-3 text-xs text-[#1A1A1A]/55">
-          La page citoyenne affiche « Mairie ouverte » ou « Mairie fermée » selon ces horaires et le jour de la semaine. Par défaut : lundi au vendredi, 8h à 17h.
-        </p>
-        <div className="space-y-3">
-          {/* Jours d'ouverture */}
-          <div>
-            <Label className="mb-1.5 block text-xs font-semibold text-[#1A1A1A]/70">Jours d&apos;ouverture</Label>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { num: 1, label: 'Lun' },
-                { num: 2, label: 'Mar' },
-                { num: 3, label: 'Mer' },
-                { num: 4, label: 'Jeu' },
-                { num: 5, label: 'Ven' },
-                { num: 6, label: 'Sam' },
-                { num: 0, label: 'Dim' },
-              ].map((d) => {
-                const active = mairieOpenDays
-                  .split(',')
-                  .map((x) => parseInt(x.trim(), 10))
-                  .includes(d.num)
-                return (
-                  <button
-                    key={d.num}
-                    type="button"
-                    onClick={() => {
-                      const current = mairieOpenDays
-                        .split(',')
-                        .map((x) => parseInt(x.trim(), 10))
-                        .filter((n) => !isNaN(n))
-                      const next = active
-                        ? current.filter((n) => n !== d.num)
-                        : [...current, d.num].sort((a, b) => a - b)
-                      setMairieOpenDays(next.join(','))
-                    }}
-                    className={cn(
-                      'rounded-lg px-3 py-1.5 text-xs font-bold transition',
-                      active
-                        ? 'bg-[#0D4FA5] text-white'
-                        : 'bg-[#F5F5F5] text-[#1A1A1A]/60 hover:bg-[#EAE5DC]',
-                    )}
-                  >
-                    {d.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          {/* Heures d'ouverture / fermeture */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure d&apos;ouverture</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                value={String(mairieOpenHour)}
-                onChange={(e) => setMairieOpenHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
-                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure de fermeture</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                value={String(mairieCloseHour)}
-                onChange={(e) => setMairieCloseHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
-                className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
-              />
-            </div>
-          </div>
-          <p className="text-[11px] text-[#1A1A1A]/45">
-            Aperçu : mairie ouverte {mairieOpenDays.split(',').length} jour(s) · {mairieOpenHour}h à {mairieCloseHour}h
-          </p>
         </div>
       </div>
 
@@ -15482,6 +15403,147 @@ function MairieServicesParentView({
         {activeTab === 'annonces' && <AnnouncementsView />}
         {activeTab === 'tarifs' && <TarifsView />}
         {activeTab === 'qr-config' && <QrCodeConfigView />}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// MairieHoursCard — Horaires d'ouverture (dans Paramètres)
+// ------------------------------------------------------------
+// Composant autonome : fetch GET /api/city/qr-config pour lire les
+// horaires (mairieOpenDays/Hour/CloseHour), POST pour sauvegarder.
+// Affiche les jours (boutons Lun..Dim) + heures ouverture/fermeture.
+// ============================================================
+
+function MairieHoursCard() {
+  const { toast } = useToast()
+  const [openDays, setOpenDays] = useState('1,2,3,4,5')
+  const [openHour, setOpenHour] = useState(8)
+  const [closeHour, setCloseHour] = useState(17)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetch('/api/city/qr-config', { cache: 'no-store' })
+        const json = await res.json()
+        if (!cancelled && json?.ok && json.data) {
+          if (json.data.mairieOpenDays) setOpenDays(json.data.mairieOpenDays)
+          if (typeof json.data.mairieOpenHour === 'number') setOpenHour(json.data.mairieOpenHour)
+          if (typeof json.data.mairieCloseHour === 'number') setCloseHour(json.data.mairieCloseHour)
+        }
+      } catch { /* ignore */ } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const res = await fetch('/api/city/qr-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mairieOpenDays: openDays, mairieOpenHour: openHour, mairieCloseHour: closeHour }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Horaires enregistrés', description: `${openDays.split(',').length} jour(s) · ${openHour}h à ${closeHour}h` })
+      } else {
+        toast({ title: 'Erreur', description: json?.error || 'Enregistrement impossible.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
+        <div className="h-6 w-48 animate-pulse rounded bg-[#EAE5DC]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-2xl border border-[#EAE5DC] bg-white p-6 shadow-sm">
+      <h3 className="mb-1 text-sm font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+        Horaires d&apos;ouverture de la mairie
+      </h3>
+      <p className="mb-4 text-xs text-[#1A1A1A]/50">
+        La page citoyenne affiche « Mairie ouverte » ou « Mairie fermée » selon ces horaires et le jour de la semaine.
+      </p>
+      <div className="space-y-3">
+        {/* Jours d'ouverture */}
+        <div>
+          <Label className="mb-1.5 block text-xs font-semibold text-[#1A1A1A]/70">Jours d&apos;ouverture</Label>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { num: 1, label: 'Lun' },
+              { num: 2, label: 'Mar' },
+              { num: 3, label: 'Mer' },
+              { num: 4, label: 'Jeu' },
+              { num: 5, label: 'Ven' },
+              { num: 6, label: 'Sam' },
+              { num: 0, label: 'Dim' },
+            ].map((d) => {
+              const active = openDays.split(',').map((x) => parseInt(x.trim(), 10)).includes(d.num)
+              return (
+                <button
+                  key={d.num}
+                  type="button"
+                  onClick={() => {
+                    const current = openDays.split(',').map((x) => parseInt(x.trim(), 10)).filter((n) => !isNaN(n))
+                    const next = active ? current.filter((n) => n !== d.num) : [...current, d.num].sort((a, b) => a - b)
+                    setOpenDays(next.join(','))
+                  }}
+                  className={cn(
+                    'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                    active ? 'bg-[#0D4FA5] text-white' : 'bg-[#F5F5F5] text-[#1A1A1A]/60 hover:bg-[#EAE5DC]',
+                  )}
+                >
+                  {d.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        {/* Heures */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-1.5">
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure d&apos;ouverture</Label>
+            <Input
+              type="number" min={0} max={23}
+              value={String(openHour)}
+              onChange={(e) => setOpenHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
+              className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Heure de fermeture</Label>
+            <Input
+              type="number" min={0} max={23}
+              value={String(closeHour)}
+              onChange={(e) => setCloseHour(Math.max(0, Math.min(23, parseInt(e.target.value, 10) || 0)))}
+              className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]"
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] text-[#1A1A1A]/45">
+            Aperçu : mairie ouverte {openDays.split(',').length} jour(s) · {openHour}h à {closeHour}h
+          </p>
+          <Button onClick={handleSave} disabled={saving} className="gap-1.5 rounded-xl bg-[#0D4FA5] px-4 text-white hover:bg-[#FFD700] hover:text-[#1A1A1A]">
+            {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
+        </div>
       </div>
     </div>
   )
