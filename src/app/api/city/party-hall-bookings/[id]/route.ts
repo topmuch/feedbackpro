@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const existing = await db.cityPartyHallBooking.findUnique({ where: { id } })
-  if (!existing || existing.mairieId !== ctx.mairieId) {
+  if (!existing || (existing.mairieId !== ctx.mairieId && existing.mairieId !== null)) {
     return fail('Réservation introuvable', 404)
   }
 

@@ -77,6 +77,9 @@ import {
   PartyPopper,
   DoorOpen,
   Truck,
+  Inbox,
+  ClipboardCheck,
+  Ban,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -419,7 +422,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'overview', label: "Vue d'ensemble", icon: Activity },
       { id: 'plates-map', label: 'Carte des plaques', icon: MapPin, badge: 'count' },
       { id: 'emergencies', label: 'Urgences', icon: AlertTriangle, badge: 'red' },
-      { id: 'reports', label: 'Signalements', icon: Bell, badge: 'count' },
+      { id: 'inbox', label: 'Boîte de réception', icon: Inbox, badge: 'count' },
       { id: 'history', label: 'Historique', icon: Calendar },
       { id: 'sla', label: 'SLA & Performance', icon: Gauge },
       { id: 'wallboard', label: 'Wallboard TV', icon: Monitor },
@@ -447,9 +450,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'tarifs', label: 'Tarifs', icon: Tag },
       { id: 'qr-config', label: 'QR Code', icon: QrCode },
       { id: 'announcements', label: 'Annonces', icon: Megaphone },
-      { id: 'appointments', label: 'Rendez-vous', icon: Calendar },
       { id: 'revenue', label: 'Revenus', icon: Wallet },
-      { id: 'reports-mgmt', label: 'Taxes Urbains', icon: FileBarChart },
       { id: 'settings', label: 'Paramètres', icon: Settings },
     ],
   },
@@ -479,6 +480,8 @@ export default function CityDashboard() {
   const [incidents, setIncidents] = useState<CityIncident[]>([])
   const [artisans, setArtisans] = useState<CityArtisan[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  // Compteur "Boîte de réception" — total des demandes en attente (badge sidebar)
+  const [inboxCount, setInboxCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -585,17 +588,21 @@ export default function CityDashboard() {
   // --- Fetch des données depuis les APIs ---
   const loadData = useCallback(async () => {
     try {
-      const [platesRes, incRes, artRes, annRes] = await Promise.all([
+      const [platesRes, incRes, artRes, annRes, inboxRes] = await Promise.all([
         fetch('/api/city/plates').then((r) => r.json()),
         fetch('/api/city/incidents').then((r) => r.json()),
         fetch('/api/city/artisans').then((r) => r.json()),
         fetch('/api/city/announcements', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/city/inbox', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (platesRes?.ok) setPlates(platesRes.data.plates)
       if (incRes?.ok) setIncidents(incRes.data.incidents)
       if (artRes?.ok) setArtisans(artRes.data.artisans)
       if (annRes?.ok && Array.isArray(annRes.data?.announcements)) {
         setAnnouncements(annRes.data.announcements)
+      }
+      if (inboxRes?.ok && typeof inboxRes.data?.total === 'number') {
+        setInboxCount(inboxRes.data.total)
       }
     } catch (e) {
       console.error('[city-dashboard] erreur fetch :', e)
@@ -1112,8 +1119,8 @@ export default function CityDashboard() {
                     item.badge === 'count'
                       ? item.id === 'plates-map'
                         ? plates.length
-                        : item.id === 'reports'
-                          ? kpis.signalements
+                        : item.id === 'inbox'
+                          ? inboxCount
                           : 0
                       : item.badge === 'red'
                         ? kpis.urgences
@@ -1500,6 +1507,11 @@ export default function CityDashboard() {
           )}
 
           {/* ====== VUE SIGNALEMENTS ====== */}
+          {/* ====== VUE BOÎTE DE RÉCEPTION (signalements + validation + taxes + réservations + RDV) ====== */}
+          {activeNav === 'inbox' && (
+            <NotificationsView incidents={incidents} onUpdateStatus={handleUpdateIncident} onRefresh={handleRefresh} />
+          )}
+
           {activeNav === 'reports' && (
             <ReportsView
               incidents={incidents}
@@ -15032,6 +15044,291 @@ function DeliveryDriversView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// NotificationsView — "Boîte de réception" (onglet parent)
+// ============================================================
+
+type InboxTab = 'signalements' | 'validation' | 'taxes' | 'reservations' | 'rdv'
+
+const INBOX_TABS: ReadonlyArray<{ id: InboxTab; label: string; icon: typeof Bell; countKey: string }> = [
+  { id: 'signalements', label: 'Signalements',  icon: Bell,           countKey: 'signalements' },
+  { id: 'validation',   label: 'Validation',    icon: ClipboardCheck, countKey: 'validation' },
+  { id: 'taxes',        label: 'Taxes Urbains', icon: FileBarChart,   countKey: 'taxes' },
+  { id: 'reservations', label: 'Réservations',  icon: DoorOpen,       countKey: 'reservations' },
+  { id: 'rdv',          label: 'Rendez-vous',   icon: Calendar,       countKey: 'rdv' },
+]
+
+function NotificationsView({
+  incidents,
+  onUpdateStatus,
+  onRefresh,
+}: {
+  incidents: CityIncident[]
+  onUpdateStatus: (id: string, status: string) => void
+  onRefresh: () => Promise<void>
+}) {
+  const [activeTab, setActiveTab] = useState<InboxTab>('signalements')
+  const [counts, setCounts] = useState<Record<string, number>>({})
+
+  const fetchCounts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/city/inbox', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok && json.data?.counts) {
+        setCounts(json.data.counts)
+      }
+    } catch { /* ignore */ }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetch('/api/city/inbox', { cache: 'no-store' })
+        const json = await res.json()
+        if (!cancelled && json?.ok && json.data?.counts) {
+          setCounts(json.data.counts)
+        }
+      } catch { /* ignore */ }
+    })()
+    return () => { cancelled = true }
+  }, [])
+
+  const handleTabRefresh = useCallback(async () => {
+    await onRefresh()
+    fetchCounts()
+  }, [onRefresh, fetchCounts])
+
+  const totalPending = (counts.signalements ?? 0) + (counts.validation ?? 0) + (counts.taxes ?? 0) + (counts.reservations ?? 0) + (counts.rdv ?? 0)
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold text-[#0D4FA5]" style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+          Boîte de réception
+        </h2>
+        <p className="text-xs text-[#1A1A1A]/55">
+          Toutes les demandes entrantes nécessitant une action · {totalPending} élément(s) en attente
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2 rounded-xl bg-[#0D4FA5]/5 p-2">
+        {INBOX_TABS.map((tab) => {
+          const count = counts[tab.countKey] ?? 0
+          const active = activeTab === tab.id
+          const Icon = tab.icon
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+                active ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+              )}
+            >
+              <Icon className="size-3.5" />
+              {tab.label}
+              {count > 0 && (
+                <span className={cn(
+                  'inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold',
+                  active ? 'bg-white/20 text-white' : 'bg-[#DC2626] text-white',
+                )}>
+                  {count}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      <div className="rounded-2xl border border-[#EAE5DC] bg-white p-4 shadow-sm">
+        {activeTab === 'signalements' && (
+          <ReportsView incidents={incidents} onUpdateStatus={onUpdateStatus} />
+        )}
+        {activeTab === 'validation' && <ValidationView onRefresh={handleTabRefresh} />}
+        {activeTab === 'taxes' && <TaxReportsView />}
+        {activeTab === 'reservations' && <InboxBookingsView onRefresh={fetchCounts} />}
+        {activeTab === 'rdv' && <AppointmentsView />}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// ValidationView — Bons plans + artisans/commerces à valider
+// ============================================================
+
+function ValidationView({ onRefresh }: { onRefresh: () => Promise<void> }) {
+  const { toast } = useToast()
+  const [deals, setDeals] = useState<WeekendDeal[]>([])
+  const [artisans, setArtisans] = useState<CityArtisan[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [dealsRes, artRes] = await Promise.all([
+        fetch('/api/city/weekend-deals', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/city/artisans', { cache: 'no-store' }).then((r) => r.json()),
+      ])
+      const pendingDeals = dealsRes?.ok ? (dealsRes.data.deals ?? []).filter((d: WeekendDeal) => d.status === 'pending') : []
+      setDeals(pendingDeals)
+      const pendingArtisans = artRes?.ok ? (artRes.data.artisans ?? []).filter((a: CityArtisan) => !a.verified || a.status === 'pending') : []
+      setArtisans(pendingArtisans)
+    } catch { /* ignore */ } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { void fetchData() }, [fetchData])
+
+  const approveDeal = async (id: string) => {
+    try {
+      const res = await fetch(`/api/city/weekend-deals/${id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'active' }),
+      })
+      const json = await res.json()
+      if (json?.ok) { toast({ title: 'Bon plan approuvé' }); fetchData(); onRefresh() }
+    } catch { toast({ title: 'Erreur', variant: 'destructive' }) }
+  }
+
+  const approveArtisan = async (id: string) => {
+    try {
+      const res = await fetch(`/api/city/artisans/${id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verified: true, status: 'approved' }),
+      })
+      const json = await res.json()
+      if (json?.ok) { toast({ title: 'Artisan/commerce validé' }); fetchData(); onRefresh() }
+    } catch { toast({ title: 'Erreur', variant: 'destructive' }) }
+  }
+
+  if (loading) {
+    return <div className="flex items-center justify-center py-12"><Loader2 className="size-6 animate-spin text-[#0D4FA5]" /></div>
+  }
+
+  if (deals.length === 0 && artisans.length === 0) {
+    return (
+      <div className="py-8 text-center">
+        <ClipboardCheck className="mx-auto size-10 text-[#1A1A1A]/20" />
+        <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">Aucune validation en attente.</p>
+        <p className="text-xs text-[#1A1A1A]/40">Les bons plans et inscriptions artisans soumis apparaîtront ici.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {deals.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-[#DB2777]">Bons plans à approuver ({deals.length})</h3>
+          <div className="space-y-2">
+            {deals.map((d) => (
+              <div key={d.id} className="flex items-center justify-between rounded-xl border border-[#EAE5DC] p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#1A1A1A]">{d.title}</p>
+                  <p className="text-xs text-[#1A1A1A]/55">{WEEKEND_CATEGORY_LABELS[d.category] ?? d.category}{d.organizerName ? ` · par ${d.organizerName}` : ''}</p>
+                  {d.description && <p className="mt-0.5 text-xs text-[#1A1A1A]/45 line-clamp-1">{d.description}</p>}
+                </div>
+                <Button size="sm" onClick={() => approveDeal(d.id)} className="h-8 shrink-0 gap-1 bg-[#059669] text-white hover:bg-[#047857]">
+                  <Check className="size-3.5" /> Approuver
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {artisans.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-[#00A651]">Artisans/commerces à valider ({artisans.length})</h3>
+          <div className="space-y-2">
+            {artisans.map((a) => (
+              <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#EAE5DC] p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#1A1A1A]">{a.name}</p>
+                  <p className="text-xs text-[#1A1A1A]/55">{a.trade}{a.phone ? ` · ${a.phone}` : ''}</p>
+                  {a.district && <p className="text-xs text-[#1A1A1A]/45">{a.district}</p>}
+                </div>
+                <Button size="sm" onClick={() => approveArtisan(a.id)} className="h-8 shrink-0 gap-1 bg-[#059669] text-white hover:bg-[#047857]">
+                  <Check className="size-3.5" /> Valider
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// InboxBookingsView — Réservations salle des fêtes (pending)
+// ============================================================
+
+function InboxBookingsView({ onRefresh }: { onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [bookings, setBookings] = useState<PartyHallBooking[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchBookings = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/city/party-hall-bookings?status=pending', { cache: 'no-store' })
+      const json = await res.json()
+      setBookings(json?.ok ? (json.data.bookings ?? []) : [])
+    } catch { setBookings([]) } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { void fetchBookings() }, [fetchBookings])
+
+  const handleAction = async (id: string, status: 'approved' | 'rejected') => {
+    try {
+      const res = await fetch(`/api/city/party-hall-bookings/${id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) { toast({ title: status === 'approved' ? 'Réservation approuvée' : 'Réservation refusée' }); fetchBookings(); onRefresh() }
+    } catch { toast({ title: 'Erreur', variant: 'destructive' }) }
+  }
+
+  if (loading) {
+    return <div className="flex items-center justify-center py-12"><Loader2 className="size-6 animate-spin text-[#0D4FA5]" /></div>
+  }
+
+  if (bookings.length === 0) {
+    return (
+      <div className="py-8 text-center">
+        <DoorOpen className="mx-auto size-10 text-[#1A1A1A]/20" />
+        <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">Aucune réservation en attente.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <h3 className="mb-2 text-sm font-bold text-[#0D9488]">Réservations en attente ({bookings.length})</h3>
+      {bookings.map((b) => (
+        <div key={b.id} className="flex items-center justify-between rounded-xl border border-[#EAE5DC] p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-[#1A1A1A]">{b.citizenName} · {b.hallName}</p>
+            <p className="text-xs text-[#1A1A1A]/55">
+              {new Date(b.eventDate).toLocaleDateString('fr-FR')}{b.startTime ? ` à ${b.startTime}` : ''}{b.citizenPhone ? ` · ${b.citizenPhone}` : ''}
+            </p>
+            <p className="text-xs text-[#1A1A1A]/45">Réf: {b.bookingRef}</p>
+            {b.notes && <p className="mt-0.5 text-xs text-[#1A1A1A]/45 line-clamp-1">{b.notes}</p>}
+          </div>
+          <div className="flex shrink-0 gap-1.5">
+            <Button size="sm" onClick={() => handleAction(b.id, 'approved')} className="h-8 gap-1 bg-[#059669] text-white hover:bg-[#047857]">
+              <Check className="size-3.5" /> Approuver
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => handleAction(b.id, 'rejected')} className="h-8 gap-1 text-[#DC2626] hover:bg-[#DC2626]/5">
+              <Ban className="size-3.5" /> Refuser
+            </Button>
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

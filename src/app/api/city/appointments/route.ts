@@ -49,7 +49,9 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(Math.max(1, pageSizeRaw), 50)
   const skip = (page - 1) * pageSize
 
-  const where = mairieId ? { mairieId } : undefined
+  // Inclut aussi les RDV sans mairieId (soumissions citoyen depuis des
+  // plaques non rattachées) — sinon ils n'apparaissent pas sur le dashboard.
+  const where = mairieId ? { OR: [{ mairieId }, { mairieId: null }] } : undefined
 
   const [appointments, total] = await Promise.all([
     db.cityAppointment.findMany({

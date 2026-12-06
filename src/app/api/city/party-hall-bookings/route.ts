@@ -93,7 +93,9 @@ export async function GET(req: NextRequest) {
     if (!ctx) return unauthorized()
 
     const status = url.searchParams.get('status')
-    const where: Record<string, unknown> = { mairieId: ctx.mairieId }
+    // Inclut aussi les réservations sans mairieId (soumissions citoyen
+    // depuis des plaques non rattachées) — sinon elles n'apparaissent pas.
+    const where: Record<string, unknown> = { OR: [{ mairieId: ctx.mairieId }, { mairieId: null }] }
     if (status) where.status = status
 
     const bookings = await db.cityPartyHallBooking.findMany({
