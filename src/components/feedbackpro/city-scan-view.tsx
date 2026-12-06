@@ -86,7 +86,6 @@ import {
   Gift,
   ArrowRight,
   ClipboardList,
-  Bell,
   RefreshCw,
   ChevronDown,
   ExternalLink,
@@ -113,7 +112,6 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { subscribeToCityPush } from '@/lib/city-push'
 import { setTtsLang as setStaffTtsLang, type TtsLang } from '@/lib/staff-tts'
 import {
   Dialog,
@@ -126,6 +124,13 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
 import { composeQrPremium, qrServerUrl } from '@/lib/qr-premium'
+import {
+  addSignalementId,
+  fetchMyIncidents,
+  countUpdatesSinceLastView,
+  setLastViewedNow,
+  type MyIncident,
+} from '@/lib/citizen-signalements'
 
 // ============================================================
 // Types (contrat API — formes sérialisées par /api/city/*)
@@ -514,7 +519,7 @@ function AminataFilterChip({
 // Configuration des 5 modules (banner d'accueil Aminata)
 // ============================================================
 
-type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'livraison'
+type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'livraison' | 'bons_plans'
 
 type ModuleConfig = {
   id: ModuleId
@@ -639,6 +644,15 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     color: '#0D9488',
     // Toujours visible — utile 24h/24 (livraison & inscription).
   },
+  {
+    id: 'bons_plans',
+    emoji: '🎉',
+    title: 'BONS PLANS & SORTIES',
+    desc: 'Concerts · Marchés · Loisirs · Gastronomie',
+    sub: 'AGENDA DU QUARTIER',
+    color: '#DB2777',
+    // Toujours visible — utile 24h/24 (informations événementielles).
+  },
 ]
 
 // ============================================================
@@ -693,6 +707,7 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       agenda:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       objets:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       livraison:    { bg: '#0D9488', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
+      bons_plans:   { bg: '#DB2777', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
     },
   },
   modern: {
@@ -720,6 +735,7 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       agenda:       { bg: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       objets:       { bg: 'linear-gradient(135deg, #10B981 0%, #047857 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       livraison:    { bg: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
+      bons_plans:   { bg: 'linear-gradient(135deg, #DB2777 0%, #9D174D 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
     },
   },
 }
@@ -1724,6 +1740,39 @@ export function CityScanView({
     ? MODULES.filter((m) => !m.hideAtNight)
     : MODULES
 
+  // --- Badge "Mes signalements" (suivi par appareil, sans identification) ---
+  // Compte les signalements ayant un statut mis à jour (in_progress ou
+  // resolved) depuis la dernière ouverture. 0 = pas de badge. Vérifié au
+  // montage, toutes les 60s, et au retour sur l'app (visibilitychange).
+  const [signalementsUpdateCount, setSignalementsUpdateCount] = useState(0)
+  const checkSignalementsUpdates = useCallback(async () => {
+    const incidents = await fetchMyIncidents()
+    if (incidents.length === 0) {
+      setSignalementsUpdateCount(0)
+      return
+    }
+    setSignalementsUpdateCount(countUpdatesSinceLastView(incidents))
+  }, [])
+  useEffect(() => {
+    // Vérification immédiate au montage
+    void checkSignalementsUpdates()
+    // Poll toutes les 60 secondes
+    const interval = setInterval(() => {
+      void checkSignalementsUpdates()
+    }, 60_000)
+    // Vérification au retour sur l'app (PWA regagne le focus)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkSignalementsUpdates()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [checkSignalementsUpdates])
+
   // --- QR premium côté citoyen ---
   const [premiumQrUrl, setPremiumQrUrl] = useState<string | null>(null)
 
@@ -2144,6 +2193,10 @@ export function CityScanView({
         timestamp: result.incident.createdAt,
       })
 
+      // Suivi par appareil — on stocke l'ID du signalement pour
+      // alimentert "Mes signalements" (badge + voix) sans identification.
+      addSignalementId(result.incident.id)
+
       // Gamification — fire-and-forget +10 points pour un signalement.
       // Best-effort : si le citoyen n'est pas inscrit, l'appel 404 et on
       // ignore silencieusement (le signalement reste validé).
@@ -2236,35 +2289,25 @@ export function CityScanView({
     setPhase('main')
   }
   // Mes signalements — ouvre la vue historique citoyen (phase dédiée).
+  // Voix d'Aminata : si des signalements ont été mis à jour (en cours /
+  // résolus) depuis la dernière visite, Aminata annonce le nombre. Puis
+  // on enregistre la visite (lastViewed=now) pour effacer le badge.
   const openMesSignalements = () => {
+    if (signalementsUpdateCount > 0) {
+      try {
+        parler(
+          signalementsUpdateCount === 1
+            ? 'Votre signalement a été traité par la mairie.'
+            : `${signalementsUpdateCount} de vos signalements ont été traités par la mairie.`,
+        )
+      } catch {
+        /* synthèse vocale indisponible — on ignore */
+      }
+    }
+    setLastViewedNow()
+    setSignalementsUpdateCount(0)
     setPhase('mes_signalements')
   }
-
-  // ---------------------------------------------------------------
-  // 6b. Push subscription (citoyen) — "Recevoir des notifications"
-  //     Best-effort : masqué si Push API indisponible.
-  // ---------------------------------------------------------------
-  const handleSubscribePush = useCallback(async () => {
-    if (!citizenPhone) {
-      // On force l'identification d'abord — le phone est requis côté serveur
-      // pour cibler la subscription.
-      const phone = await ensureCitizen('general')
-      if (!phone) return // annulé
-      const result = await subscribeToCityPush({ scope: 'citizen', citizenPhone: phone })
-      if (result.ok) {
-        toast({ title: t('notifications_enabled') })
-      } else {
-        toast({ title: t('notifications_failed'), description: result.error })
-      }
-      return
-    }
-    const result = await subscribeToCityPush({ scope: 'citizen', citizenPhone })
-    if (result.ok) {
-      toast({ title: t('notifications_enabled') })
-    } else {
-      toast({ title: t('notifications_failed'), description: result.error })
-    }
-  }, [citizenPhone, ensureCitizen, toast, t])
 
   // ============================================================
   // Rendu
@@ -2477,14 +2520,7 @@ export function CityScanView({
         {interFontLinkEl}
         <MesSignalementsView
           plate={plate}
-          citizenPhone={citizenPhone}
           onBack={backToMain}
-          onEnsureCitizen={ensureCitizen}
-          showCitizenModal={showCitizenModal}
-          citizenModalMode={citizenModalMode}
-          citizenSubmitting={citizenSubmitting}
-          onCitizenSubmit={handleCitizenSubmit}
-          onCitizenCancel={handleCitizenCancel}
         />
       </div>
     )
@@ -2645,6 +2681,7 @@ export function CityScanView({
           {activeModule === 'agenda' && <AgendaView plate={plate} />}
           {activeModule === 'objets' && <LostFoundView plate={plate} />}
           {activeModule === 'livraison' && <LivraisonView plate={plate} />}
+          {activeModule === 'bons_plans' && <BonsPlansView plate={plate} />}
         </SubViewShell>
 
         {/* Overlay d'inscription citoyenne (SOS silencieux / école) */}
@@ -2709,7 +2746,7 @@ export function CityScanView({
         onLangChange={setLang}
         citizenPhone={citizenPhone}
         onOpenMesSignalements={openMesSignalements}
-        onSubscribePush={handleSubscribePush}
+        signalementsUpdateCount={signalementsUpdateCount}
         visibleModules={visibleModules}
       />
       {showCitizenModal && (
@@ -2742,7 +2779,7 @@ function MainView({
   onLangChange,
   citizenPhone,
   onOpenMesSignalements,
-  onSubscribePush,
+  signalementsUpdateCount,
   visibleModules,
 }: {
   plate: CityPlate
@@ -2767,8 +2804,8 @@ function MainView({
   citizenPhone?: string | null
   /** Ouvre la vue "Mes signalements". */
   onOpenMesSignalements?: () => void
-  /** Abonne l'appareil aux push notifications (citoyen). */
-  onSubscribePush?: () => void
+  /** Nombre de signalements mis à jour (badge visuel sur le bouton). 0 = pas de badge. */
+  signalementsUpdateCount?: number
   /** Modules visibles (filtrés par Mode Nuit si actif). */
   visibleModules: ReadonlyArray<ModuleConfig>
 }) {
@@ -2910,36 +2947,27 @@ function MainView({
           </div>
         </div>
 
-        {/* Rangée d'actions rapides : "Mes signalements" + "Notifications" */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {/* Mes signalements — historique citoyen (ClipboardList) */}
-          {onOpenMesSignalements && (
-            <button
-              type="button"
-              onClick={onOpenMesSignalements}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FFD700] px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A] shadow transition hover:-translate-y-0.5 hover:shadow-lg"
-              aria-label={t('mes_signalements')}
-            >
-              <ClipboardList className="size-4" />
-              {t('mes_signalements')}
-            </button>
-          )}
-          {/* Recevoir des notifications — masqué si Push API indisponible */}
-          {onSubscribePush &&
-            typeof window !== 'undefined' &&
-            'serviceWorker' in navigator &&
-            'PushManager' in window && (
-              <button
-                type="button"
-                onClick={onSubscribePush}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-white shadow transition hover:-translate-y-0.5 hover:bg-white/25"
-                aria-label={t('receive_notifications')}
-              >
-                <Bell className="size-4" />
-                {t('receive_notifications')}
-              </button>
+        {/* Bouton "Mes signalements" — pleine largeur avec badge visuel */}
+        {/* Quand la mairie traite un signalement (statut in_progress ou
+            resolved), un point rouge + compteur s'affiche. Au clic, Aminata
+            annonce vocalement le nombre de signalements traités. */}
+        {onOpenMesSignalements && (
+          <button
+            type="button"
+            onClick={onOpenMesSignalements}
+            className="relative mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#FFD700] px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A] shadow transition hover:-translate-y-0.5 hover:shadow-lg"
+            aria-label={t('mes_signalements')}
+          >
+            <ClipboardList className="size-4" />
+            {t('mes_signalements')}
+            {(signalementsUpdateCount ?? 0) > 0 && (
+              <span className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-[#E30613] px-1.5 py-0.5 text-[10px] font-bold text-white shadow ring-2 ring-white">
+                {signalementsUpdateCount}
+                <span className="absolute inset-0 animate-ping rounded-full bg-[#E30613] opacity-60" />
+              </span>
             )}
-        </div>
+          </button>
+        )}
       </header>
 
 
@@ -7054,7 +7082,7 @@ function ServiceBackButton({ label, onClick }: { label: string; onClick: () => v
 // Onglets de la Mairie dynamique — barre horizontale scrollable.
 // L'ordre correspond à la spec Task 4 (1 à 8).
 const MAIRIE_TABS: ReadonlyArray<{
-  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'bons-plans' | 'salle-fetes'
+  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes'
   label: string
   icon: React.ComponentType<{ className?: string }>
   bg: string
@@ -7064,7 +7092,6 @@ const MAIRIE_TABS: ReadonlyArray<{
   sub: string
 }> = [
   { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF', emoji: '📢', desc: 'Messages officiels de la mairie', sub: 'INFO MUNICIPALE' },
-  { id: 'bons-plans',    label: 'Bons Plans & Sorties',          icon: PartyPopper, bg: '#DB2777', text: '#FFFFFF', emoji: '🎉', desc: 'Sorties, événements et bons plans du week-end', sub: 'AGENDA LOISIRS' },
   { id: 'salle-fetes',   label: 'Salle des Fêtes',               icon: DoorOpen,   bg: '#0D9488', text: '#FFFFFF', emoji: '🏛️', desc: 'Réserver une salle pour votre événement', sub: 'RÉSERVATION EN LIGNE' },
   { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A', emoji: '📄', desc: 'Naissances, mariages, décès, extraits', sub: 'ACTES & EXTRAITS' },
   { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF', emoji: '🏦', desc: 'Taxe habitation, foncier, patentes', sub: 'PAIEMENTS' },
@@ -7123,7 +7150,7 @@ function MairieView({
   // null = liste des services (cartes style page d'accueil).
   // Non-null = page d'infos du service sélectionné (avec bouton retour).
   const [activeMairieTab, setActiveMairieTab] = useState<
-    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'bons-plans' | 'salle-fetes' | null
+    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes' | null
   >(null)
 
   // --- Onglet « Annonces municipales » : fetch paresseux ---
@@ -7768,9 +7795,6 @@ function MairieView({
       {/* === Onglet : Autorisations & Événements === */}
       {activeMairieTab === 'autorisations' && (
         <AutorisationsView plate={plate} />
-      )}
-      {activeMairieTab === 'bons-plans' && (
-        <BonsPlansView plate={plate} />
       )}
       {activeMairieTab === 'salle-fetes' && (
         <SalleFetesView plate={plate} />
@@ -9066,6 +9090,17 @@ function BonsPlansView({ plate }: { plate: CityPlate }) {
   const [deals, setDeals] = useState<WeekendDeal[]>([])
   const [loading, setLoading] = useState(true)
   const [catFilter, setCatFilter] = useState<string>('all')
+  // Formulaire "Créer un événement" (soumission citoyen → pending)
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [createTitle, setCreateTitle] = useState('')
+  const [createCategory, setCreateCategory] = useState('concert')
+  const [createDate, setCreateDate] = useState('')
+  const [createLocation, setCreateLocation] = useState('')
+  const [createDescription, setCreateDescription] = useState('')
+  const [createName, setCreateName] = useState('')
+  const [createPhone, setCreatePhone] = useState('')
+  const [createSubmitting, setCreateSubmitting] = useState(false)
+  const [createSubmitted, setCreateSubmitted] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -9103,6 +9138,47 @@ function BonsPlansView({ plate }: { plate: CityPlate }) {
   const featured = filtered.filter((d) => d.isFeatured)
   const rest = filtered.filter((d) => !d.isFeatured)
 
+  /** Soumet un nouvel événement (citoyen) → statut pending, la mairie valide. */
+  const handleCreateEvent = async () => {
+    if (createTitle.trim().length < 3) {
+      toast({ title: 'Titre requis', description: 'Indiquez un titre d au moins 3 caractères.' })
+      return
+    }
+    if (!createDate) {
+      toast({ title: 'Date requise', description: 'Sélectionnez la date de l événement.' })
+      return
+    }
+    try { parler('Votre événement a été soumis. La mairie le validera.') } catch { /* ignore */ }
+    setCreateSubmitting(true)
+    try {
+      const res = await fetch('/api/city/weekend-deals/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: createTitle.trim(),
+          category: createCategory,
+          eventDate: createDate,
+          description: createDescription.trim() || null,
+          location: createLocation.trim() || null,
+          organizerName: createName.trim() || null,
+          organizerPhone: createPhone.trim() || null,
+          plateId: plate.id,
+          qrToken: plate.qrToken,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as { ok: boolean; error?: string } | null
+      if (json?.ok) {
+        setCreateSubmitted(true)
+      } else {
+        toast({ title: 'Envoi impossible', description: json?.error || 'Réessayez dans quelques instants.' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
+    } finally {
+      setCreateSubmitting(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {/* Bandeau d'introduction */}
@@ -9119,6 +9195,97 @@ function BonsPlansView({ plate }: { plate: CityPlate }) {
           Concerts, festivals, marchés, gastronomie et sorties autour de vous. La mairie publie ici les bons plans de votre quartier.
         </p>
       </section>
+
+      {/* Bouton "Créer un événement" — le citoyen propose un bon plan */}
+      {/* (soumis à validation de la mairie avant publication) */}
+      {!showCreateForm && !createSubmitted && (
+        <button
+          onClick={() => setShowCreateForm(true)}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#DB2777] py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#9D174D]"
+        >
+          <Plus className="size-4" />
+          Créer un événement
+        </button>
+      )}
+
+      {/* Confirmation de soumission */}
+      {createSubmitted && (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#059669]">
+            <Check className="size-6 text-white" />
+          </div>
+          <h3 className="mt-3 text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>Événement soumis</h3>
+          <p className="mt-1 text-xs text-[#1A1A1A]/60">
+            Votre événement est en attente de validation par la mairie. Il apparaîtra ici une fois approuvé.
+          </p>
+          <button
+            onClick={() => {
+              setCreateSubmitted(false)
+              setShowCreateForm(false)
+              setCreateTitle(''); setCreateDate(''); setCreateDescription(''); setCreateLocation('')
+            }}
+            className="mt-4 w-full rounded-xl bg-[#DB2777] py-2.5 text-sm font-bold text-white hover:bg-[#9D174D]"
+          >
+            Fermer
+          </button>
+        </div>
+      )}
+
+      {/* Formulaire de création d événement */}
+      {showCreateForm && !createSubmitted && (
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#DB2777]">Proposer un événement</p>
+            <button
+              onClick={() => setShowCreateForm(false)}
+              className="rounded-md p-1 text-[#1A1A1A]/50 hover:bg-[#F5F5F5]"
+              aria-label="Fermer"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <Input label="Titre de l événement" value={createTitle} onChange={setCreateTitle} placeholder="Concert, marché, expo…" />
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Catégorie</label>
+            <div className="flex flex-wrap gap-1.5">
+              {DEAL_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setCreateCategory(c.id)}
+                  className={cn(
+                    'flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition',
+                    createCategory === c.id ? 'text-white' : 'bg-[#F5F5F5] text-[#1A1A1A]/70',
+                  )}
+                  style={createCategory === c.id ? { backgroundColor: c.tint } : undefined}
+                >
+                  <span>{c.emoji}</span> {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Input label="Date et heure" value={createDate} onChange={setCreateDate} type="datetime-local" />
+          <Input label="Lieu" value={createLocation} onChange={setCreateLocation} placeholder="Place Soweto, Rue X…" />
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Description</label>
+            <Textarea
+              value={createDescription}
+              onChange={(e) => setCreateDescription(e.target.value)}
+              placeholder="Décrivez l événement en quelques lignes…"
+              className="min-h-[70px] resize-none rounded-xl text-sm"
+            />
+          </div>
+          <Input label="Votre nom (optionnel)" value={createName} onChange={setCreateName} placeholder="Awa Ndiaye" />
+          <Input label="Votre téléphone (optionnel)" value={createPhone} onChange={setCreatePhone} placeholder="+221 77 000 00 00" type="tel" />
+          <button
+            onClick={handleCreateEvent}
+            disabled={createSubmitting}
+            className="w-full rounded-xl bg-[#DB2777] py-3.5 text-sm font-bold text-white hover:bg-[#9D174D] disabled:opacity-50"
+          >
+            {createSubmitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+            {createSubmitting ? 'Envoi en cours…' : 'SOUMETTRE L ÉVÉNEMENT'}
+          </button>
+        </div>
+      )}
 
       {/* Filtres par catégorie — chips scrollables */}
       <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
@@ -9330,24 +9497,14 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
   const { toast } = useToast()
   const [halls, setHalls] = useState<PartyHall[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedHall, setSelectedHall] = useState<PartyHall | null>(null)
   const [bookingRef, setBookingRef] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  // Formulaire de réservation
+  // Formulaire de réservation (direct, envoyé à la mairie)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [eventDate, setEventDate] = useState('')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
-  const [eventType, setEventType] = useState('wedding')
-  const [guestCount, setGuestCount] = useState('100')
-  const [notes, setNotes] = useState('')
-  // Suivi
-  const [trackPhone, setTrackPhone] = useState('')
-  const [tracking, setTracking] = useState(false)
-  const [trackedBookings, setTrackedBookings] = useState<PartyHallBooking[]>([])
-  const [trackLoaded, setTrackLoaded] = useState(false)
+  const [motif, setMotif] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -9387,7 +9544,7 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
       return
     }
     if (!eventDate) {
-      toast({ title: 'Date requise', description: 'Sélectionnez la date de votre événement.' })
+      toast({ title: 'Date requise', description: 'Sélectionnez la date souhaitée.' })
       return
     }
     try {
@@ -9399,18 +9556,13 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hallId: selectedHall?.id ?? null,
-          hallName: selectedHall?.name ?? null,
+          hallName: 'Salle municipale',
           citizenName: name.trim(),
           citizenPhone: phone.trim(),
           citizenEmail: email.trim() || null,
           eventDate,
-          startTime: startTime.trim() || null,
-          endTime: endTime.trim() || null,
-          eventType,
-          guestCount: parseInt(guestCount, 10) || 50,
-          amount: selectedHall?.pricePerDay ?? 0,
-          notes: notes.trim() || null,
+          eventType: 'other',
+          notes: motif.trim() || null,
           plateId: plate.id,
           qrToken: plate.qrToken,
         }),
@@ -9432,39 +9584,6 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
     }
   }
 
-  const handleTrack = async () => {
-    if (trackPhone.trim().length < 6) {
-      toast({ title: 'Téléphone requis', description: 'Indiquez le numéro utilisé pour la demande.' })
-      return
-    }
-    setTracking(true)
-    setTrackLoaded(false)
-    try {
-      const res = await fetch(
-        `/api/city/party-hall-bookings?phone=${encodeURIComponent(trackPhone.trim())}`,
-        { cache: 'no-store' },
-      )
-      const json = (await res.json().catch(() => null)) as
-        | { ok: true; data: { bookings?: PartyHallBooking[] } }
-        | { ok: false; error?: string }
-        | null
-      if (json?.ok && Array.isArray(json.data?.bookings)) {
-        setTrackedBookings(json.data.bookings)
-      } else {
-        setTrackedBookings([])
-        if (json && !json.ok) {
-          toast({ title: 'Suivi impossible', description: json.error ?? 'Réessayez plus tard.' })
-        }
-      }
-    } catch {
-      setTrackedBookings([])
-      toast({ title: 'Erreur réseau', description: 'Vérifiez votre connexion.' })
-    } finally {
-      setTracking(false)
-      setTrackLoaded(true)
-    }
-  }
-
   // --- Vue confirmation (réservation envoyée) ---
   if (bookingRef) {
     return (
@@ -9480,7 +9599,7 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
             La mairie étudie votre demande et vous recontacte. Paiement à la mairie après accord.
           </p>
           <button
-            onClick={() => { setBookingRef(null); setSelectedHall(null); setName(''); setPhone(''); setEventDate(''); setNotes('') }}
+            onClick={() => { setBookingRef(null); setName(''); setPhone(''); setEventDate(''); setMotif('') }}
             className="mt-4 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"
           >
             Nouvelle demande
@@ -9490,90 +9609,7 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
     )
   }
 
-  // --- Formulaire de réservation (salle sélectionnée) ---
-  if (selectedHall) {
-    return (
-      <div className="space-y-3">
-        <button
-          onClick={() => setSelectedHall(null)}
-          className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold uppercase tracking-wide text-[#0D9488] shadow-sm"
-        >
-          <ArrowLeft className="size-4" /> Retour aux salles
-        </button>
-
-        <section className="rounded-2xl bg-white p-4 shadow-sm">
-          <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{selectedHall.name}</h3>
-          <p className="mt-1 text-xs text-[#1A1A1A]/60">
-            Capacité {selectedHall.capacity} pers · {selectedHall.pricePerDay.toLocaleString('fr-FR')} FCFA / jour
-          </p>
-        </section>
-
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Votre demande</p>
-
-          <Input label="Nom et prénom" value={name} onChange={setName} placeholder="Awa Ndiaye" />
-          <Input label="Téléphone" value={phone} onChange={setPhone} placeholder="+221 77 000 00 00" type="tel" />
-          <Input label="Email (optionnel)" value={email} onChange={setEmail} placeholder="awa@email.com" type="email" />
-
-          <div className="grid grid-cols-2 gap-2">
-            <Input label="Date événement" value={eventDate} onChange={setEventDate} type="date" />
-            <Input label="Invités" value={guestCount} onChange={setGuestCount} type="number" />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Input label="Heure début" value={startTime} onChange={setStartTime} placeholder="18h00" />
-            <Input label="Heure fin" value={endTime} onChange={setEndTime} placeholder="23h00" />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Type d événement</label>
-            <div className="flex flex-wrap gap-2">
-              {PARTY_EVENT_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setEventType(t.id)}
-                  className={cn(
-                    'flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition',
-                    eventType === t.id ? 'bg-[#0D9488] text-white' : 'bg-[#F5F5F5] text-[#1A1A1A]/70',
-                  )}
-                >
-                  <span>{t.emoji}</span> {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Notes (optionnel)</label>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Demandes particulières (décoration, traiteur, sonorisation…)"
-              className="min-h-[70px] resize-none rounded-xl text-sm"
-            />
-          </div>
-
-          {selectedHall.pricePerDay > 0 && (
-            <div className="rounded-xl bg-[#0D9488]/10 p-3 text-center">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#0D9488]">Tarif estimé</p>
-              <p className="text-lg font-bold text-[#0D9488]">{selectedHall.pricePerDay.toLocaleString('fr-FR')} FCFA</p>
-              <p className="text-[10px] text-[#1A1A1A]/50">Paiement à la mairie après accord</p>
-            </div>
-          )}
-
-          <button
-            onClick={handleBook}
-            disabled={submitting}
-            className="w-full rounded-xl bg-[#0D9488] py-4 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
-          >
-            {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-            {submitting ? 'Envoi en cours…' : 'ENVOYER LA DEMANDE'}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // --- Liste des salles + suivi ---
+  // --- Formulaire de réservation direct + salles de référence ---
   return (
     <div className="space-y-4">
       <section
@@ -9586,111 +9622,65 @@ function SalleFetesView({ plate }: { plate: CityPlate }) {
         </div>
         <h2 className="text-lg font-bold" style={TITLE_FONT}>Salle des Fêtes</h2>
         <p className="mt-1 text-xs leading-relaxed text-white/85">
-          Réservez une salle municipale pour votre mariage, baptême, anniversaire ou événement. Demande en ligne, réponse de la mairie, paiement sur place.
+          Vous souhaitez réserver la salle des fêtes ? Merci de remplir le formulaire ci-dessous. La mairie étudie votre demande et vous recontacte.
         </p>
       </section>
 
-      {/* Suivi de demande */}
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Suivre ma demande</p>
-        <div className="mt-2 flex gap-2">
-          <input
-            value={trackPhone}
-            onChange={(e) => setTrackPhone(e.target.value)}
-            placeholder="Votre téléphone"
-            className="flex-1 rounded-xl border border-[#E5E5E5] px-3 py-2 text-sm focus:border-[#0D9488] focus:outline-none"
+      {/* Formulaire de réservation — champs essentiels */}
+      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <p className="text-xs font-bold uppercase tracking-wide text-[#0D9488]">Votre demande de réservation</p>
+        <Input label="Nom et prénom" value={name} onChange={setName} placeholder="Awa Ndiaye" />
+        <Input label="Date souhaitée" value={eventDate} onChange={setEventDate} type="date" />
+        <Input label="Numéro de téléphone" value={phone} onChange={setPhone} placeholder="+221 77 000 00 00" type="tel" />
+        <Input label="Adresse mail" value={email} onChange={setEmail} placeholder="awa@email.com" type="email" />
+        <div>
+          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">Motif de la salle</label>
+          <Textarea
+            value={motif}
+            onChange={(e) => setMotif(e.target.value)}
+            placeholder="Mariage, baptême, anniversaire, conférence… Décrivez votre besoin."
+            className="min-h-[80px] resize-none rounded-xl text-sm"
           />
-          <button
-            onClick={handleTrack}
-            disabled={tracking}
-            className="rounded-xl bg-[#0D9488] px-4 py-2 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
-          >
-            {tracking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
-          </button>
         </div>
-        {trackLoaded && (
-          <div className="mt-3 space-y-2">
-            {trackedBookings.length === 0 ? (
-              <p className="text-center text-xs text-[#1A1A1A]/50">Aucune demande trouvée pour ce numéro.</p>
-            ) : (
-              trackedBookings.map((b) => {
-                const st = bookingStatusBadge(b.status)
-                return (
-                  <div key={b.id} className="rounded-xl border border-[#E5E5E5] p-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#0D9488]">{b.bookingRef}</span>
-                      <span className="rounded-md px-2 py-0.5 text-[10px] font-bold" style={{ backgroundColor: st.bg, color: st.text }}>{st.label}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-[#1A1A1A]/70">{b.hallName} · {partyEventTypeLabel(b.eventType)}</p>
-                    <p className="text-[11px] text-[#1A1A1A]/50">{new Date(b.eventDate).toLocaleDateString('fr-FR')} · {b.guestCount} pers</p>
-                  </div>
-                )
-              })
-            )}
-          </div>
-        )}
+        <button
+          onClick={handleBook}
+          disabled={submitting}
+          className="w-full rounded-xl bg-[#0D9488] py-4 text-sm font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+        >
+          {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+          {submitting ? 'Envoi en cours…' : 'ENVOYER LA DEMANDE'}
+        </button>
       </div>
 
-      {/* Liste des salles */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-10">
-          <Loader2 className="size-7 animate-spin text-[#0D9488]" />
-          <p className="text-sm text-[#1A1A1A]/55">Chargement des salles…</p>
-        </div>
-      ) : halls.length === 0 ? (
-        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
-          <DoorOpen className="mx-auto size-8 text-[#1A1A1A]/30" />
-          <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>Aucune salle disponible.</p>
-          <p className="mt-1 text-xs text-[#1A1A1A]/55">Les salles publiées par la mairie apparaîtront ici.</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
+      {/* Salles disponibles — référence (informatif) */}
+      {!loading && halls.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]/40">Salles municipales disponibles</p>
           {halls.map((hall) => {
             const amenities = hall.amenities ? hall.amenities.split(',').map((a) => a.trim()).filter(Boolean) : []
-            const photos = hall.photos ? hall.photos.split(',').map((p) => p.trim()).filter(Boolean) : []
             return (
-              <article key={hall.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
-                {photos[0] ? (
-                  <div className="h-28 w-full overflow-hidden bg-[#F5F5F5]">
-                    <img src={photos[0]} alt={hall.name} className="size-full object-cover" />
-                  </div>
-                ) : (
-                  <div className="flex h-20 w-full items-center justify-center bg-[#0D9488]">
-                    <DoorOpen className="size-8 text-white/80" />
+              <article key={hall.id} className="rounded-2xl bg-white p-3 shadow-sm">
+                <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{hall.name}</h3>
+                {hall.address && (
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#1A1A1A]/55">
+                    <MapPin className="size-3" /> {hall.address}
+                  </p>
+                )}
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="flex items-center gap-1 rounded-md bg-[#0D9488]/10 px-2 py-0.5 font-bold text-[#0D9488]">
+                    <Users className="size-3" /> {hall.capacity} pers
+                  </span>
+                  <span className="rounded-md bg-[#059669]/10 px-2 py-0.5 font-bold text-[#059669]">
+                    {hall.pricePerDay.toLocaleString('fr-FR')} FCFA / jour
+                  </span>
+                </div>
+                {amenities.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {amenities.slice(0, 4).map((a, i) => (
+                      <span key={i} className="rounded-md bg-[#F5F5F5] px-1.5 py-0.5 text-[10px] text-[#1A1A1A]/65">{a}</span>
+                    ))}
                   </div>
                 )}
-                <div className="p-4">
-                  <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{hall.name}</h3>
-                  {hall.address && (
-                    <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
-                      <MapPin className="size-3" /> {hall.address}
-                    </p>
-                  )}
-                  {hall.description && (
-                    <p className="mt-1 text-xs text-[#1A1A1A]/65">{hall.description}</p>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="flex items-center gap-1 rounded-md bg-[#0D9488]/10 px-2 py-1 font-bold text-[#0D9488]">
-                      <Users className="size-3" /> {hall.capacity} pers
-                    </span>
-                    <span className="rounded-md bg-[#059669]/10 px-2 py-1 font-bold text-[#059669]">
-                      {hall.pricePerDay.toLocaleString('fr-FR')} FCFA / jour
-                    </span>
-                  </div>
-                  {amenities.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {amenities.map((a, i) => (
-                        <span key={i} className="rounded-md bg-[#F5F5F5] px-2 py-0.5 text-[10px] text-[#1A1A1A]/65">{a}</span>
-                      ))}
-                    </div>
-                  )}
-                  <button
-                    onClick={() => setSelectedHall(hall)}
-                    className="mt-3 w-full rounded-xl bg-[#0D9488] py-3 text-sm font-bold text-white hover:bg-[#0F766E]"
-                  >
-                    Réserver cette salle
-                  </button>
-                </div>
               </article>
             )
           })}
@@ -14720,87 +14710,33 @@ function incidentStatusPill(status: string): { bg: string; color: string; label:
 
 function MesSignalementsView({
   plate,
-  citizenPhone,
   onBack,
-  onEnsureCitizen,
-  showCitizenModal,
-  citizenModalMode,
-  citizenSubmitting,
-  onCitizenSubmit,
-  onCitizenCancel,
 }: {
   plate: CityPlate
-  citizenPhone: string | null
   onBack: () => void
-  onEnsureCitizen: (mode?: 'general' | 'school') => Promise<string | null>
-  showCitizenModal: boolean
-  citizenModalMode: 'general' | 'school'
-  citizenSubmitting: boolean
-  onCitizenSubmit: (data: {
-    phone: string
-    name?: string
-    schoolName?: string
-    parentPhone?: string
-  }) => Promise<boolean> | void
-  onCitizenCancel: () => void
 }) {
-  const [incidents, setIncidents] = useState<CitizenIncidentDto[]>([])
+  const [incidents, setIncidents] = useState<MyIncident[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  // Phone résolu : soit citizenPhone (déjà inscrit), soit via onEnsureCitizen.
-  const [resolvedPhone, setResolvedPhone] = useState<string | null>(citizenPhone)
 
-  /** Fetch les incidents du citoyen (par téléphone). */
-  const fetchIncidents = useCallback(
-    async (phone: string) => {
-      setLoading(true)
-      setError(null)
-      try {
-        const url = `/api/city/citizens/${encodeURIComponent(phone)}/incidents`
-        const res = await fetch(url, { cache: 'no-store' })
-        const json = (await res.json().catch(() => null)) as
-          | { ok: true; data?: { incidents?: CitizenIncidentDto[] } }
-          | { ok: false; error?: string }
-          | null
-        if (json?.ok && Array.isArray(json.data?.incidents)) {
-          setIncidents(json.data.incidents)
-        } else {
-          setIncidents([])
-          if (json && !json.ok) setError(json.error ?? 'Service indisponible')
-        }
-      } catch {
-        setError('Connexion impossible. Vérifiez votre réseau.')
-        setIncidents([])
-      } finally {
-        setLoading(false)
-      }
-    },
-    [],
-  )
+  /** Fetch les signalements de cet appareil (par IDs stockés en localStorage).
+   *  Aucune identification (téléphone / OTP) requise. */
+  const fetchIncidents = useCallback(async () => {
+    setLoading(true)
+    try {
+      const list = await fetchMyIncidents()
+      setIncidents(list)
+    } catch {
+      setIncidents([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-  // Au montage : si le citoyen est inscrit, on fetch directement.
-  // Sinon, on ouvre le modal d'inscription (le fetch se fera après
-  // résolution du phone).
+  // Au montage : fetch direct (pas d'identification nécessaire).
   useEffect(() => {
-    if (resolvedPhone) {
-      void fetchIncidents(resolvedPhone)
-      return
-    }
-    // Pas de phone : on demande l'identification non-bloquante.
-    // On ne déclenche PAS automatiquement le modal ici pour éviter une
-    // boucle — on affiche l'écran "Identifiez-vous" avec un bouton.
-    setLoading(false)
-  }, [resolvedPhone, fetchIncidents])
-
-  /** Demande l'identification puis fetch les incidents. */
-  const handleIdentify = async () => {
-    const phone = await onEnsureCitizen('general')
-    if (phone) {
-      setResolvedPhone(phone)
-      void fetchIncidents(phone)
-    }
-  }
+    void fetchIncidents()
+  }, [fetchIncidents])
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-[#FAFAF7]">
@@ -14831,9 +14767,9 @@ function MesSignalementsView({
               Mes signalements
             </h1>
             <p className="text-xs text-white/70">
-              {resolvedPhone
-                ? `${incidents.length} signalement${incidents.length > 1 ? 's' : ''}`
-                : 'Identifiez-vous pour voir votre historique'}
+              {loading
+                ? 'Chargement…'
+                : `${incidents.length} signalement${incidents.length > 1 ? 's' : ''}`}
             </p>
           </div>
         </div>
@@ -14841,55 +14777,16 @@ function MesSignalementsView({
 
       {/* Contenu */}
       <main className="space-y-3 px-4 py-6">
-        {/* Cas 1 : citoyen non inscrit — invite à s'identifier */}
-        {!resolvedPhone && (
-          <div className="rounded-2xl border border-[#FFD700]/40 bg-[#FFD700]/10 p-6 text-center">
-            <LogIn className="mx-auto size-10 text-[#0026A3]" />
-            <h2 className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-              Identifiez-vous
-            </h2>
-            <p className="mt-1 text-xs text-[#1A1A1A]/65">
-              Votre numéro de téléphone suffit pour voir l&apos;historique de vos
-              signalements et suivre leur traitement.
-            </p>
-            <Button
-              onClick={() => void handleIdentify()}
-              className="mt-4 w-full rounded-xl bg-[#0026A3] py-3 text-sm font-bold text-white hover:bg-[#1E40AF]"
-            >
-              <LogIn className="size-4" />
-              S&apos;identifier
-            </Button>
-          </div>
-        )}
-
-        {/* Cas 2 : chargement */}
-        {resolvedPhone && loading && (
+        {/* Cas : chargement */}
+        {loading && (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
             <Loader2 className="size-8 animate-spin text-[#0026A3]" />
             <p className="text-sm text-[#1A1A1A]/55">Chargement de vos signalements…</p>
           </div>
         )}
 
-        {/* Cas 3 : erreur */}
-        {resolvedPhone && !loading && error && (
-          <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
-            <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
-            <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
-              {error}
-            </p>
-            <Button
-              variant="outline"
-              className="mt-4 rounded-full"
-              onClick={() => resolvedPhone && void fetchIncidents(resolvedPhone)}
-            >
-              <RefreshCw className="size-3.5" />
-              Réessayer
-            </Button>
-          </div>
-        )}
-
-        {/* Cas 4 : empty state */}
-        {resolvedPhone && !loading && !error && incidents.length === 0 && (
+        {/* Cas : empty state */}
+        {!loading && incidents.length === 0 && (
           <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
             <ClipboardList className="mx-auto size-12 text-[#1A1A1A]/25" />
             <p className="mt-3 text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
@@ -14909,8 +14806,8 @@ function MesSignalementsView({
           </div>
         )}
 
-        {/* Cas 5 : liste des incidents */}
-        {resolvedPhone && !loading && !error && incidents.length > 0 && (
+        {/* Cas : liste des incidents */}
+        {!loading && incidents.length > 0 && (
           <>
             {/* Toolbar refresh */}
             <div className="flex items-center justify-between">
@@ -14921,7 +14818,7 @@ function MesSignalementsView({
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                onClick={() => resolvedPhone && void fetchIncidents(resolvedPhone)}
+                onClick={() => void fetchIncidents()}
               >
                 <RefreshCw className="size-3.5" />
                 Actualiser
@@ -15071,18 +14968,6 @@ function MesSignalementsView({
           </>
         )}
       </main>
-
-      {/* Overlay d'inscription citoyenne (réutilise le modal existant) */}
-      {showCitizenModal && (
-        <CitizenRegistrationModal
-          open={showCitizenModal}
-          mode={citizenModalMode}
-          plateLabel={plate.label}
-          submitting={citizenSubmitting}
-          onSubmit={onCitizenSubmit}
-          onClose={onCitizenCancel}
-        />
-      )}
 
       {/* Footer */}
       <footer className="px-4 pb-6 pt-2 text-center">

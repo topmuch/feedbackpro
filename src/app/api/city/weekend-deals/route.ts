@@ -14,7 +14,6 @@ import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
 import { requireCityMairie, unauthorized } from '@/lib/guards'
-
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -71,7 +70,7 @@ const VALID_CATEGORIES = [
   'famille', 'gastronomie', 'nightlife', 'culture', 'loisir',
 ]
 
-// GET — public
+// GET — public (active only) OU mairie (tous statuts, pour validation)
 export async function GET(req: NextRequest) {
   await ensureTableExists()
   try {
@@ -81,7 +80,12 @@ export async function GET(req: NextRequest) {
     const category = url.searchParams.get('category')
     const featured = url.searchParams.get('featured')
 
-    const where: Record<string, unknown> = { status: 'active' }
+    // Si mairie connectée → renvoie TOUS les deals (inclut pending pour
+    // validation des soumissions citoyen). Sinon → public, active seulement.
+    const mairieCtx = await requireCityMairie(req)
+    const where: Record<string, unknown> = mairieCtx
+      ? { mairieId: mairieCtx.mairieId }
+      : { status: 'active' }
     if (district) where.district = district
     if (city) where.city = city
     if (category) where.category = category
