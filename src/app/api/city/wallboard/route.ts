@@ -63,7 +63,12 @@ export async function GET(req: NextRequest) {
   startOfToday.setHours(0, 0, 0, 0)
 
   // Filtre mairieId optionnel — appliqué à toutes les requêtes.
-  const mairieFilter = mairieId ? { mairieId } : undefined
+  // Inclut aussi les incidents sans mairieId (soumissions citoyen depuis
+  // des plaques non rattachées) — sinon elles n'apparaissent pas sur le
+  // wallboard ni le dashboard.
+  const mairieFilter = mairieId
+    ? { OR: [{ mairieId }, { mairieId: null }] }
+    : undefined
 
   // --- Compteurs parallélisables ---
   const [

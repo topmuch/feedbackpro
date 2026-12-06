@@ -233,17 +233,20 @@ export async function GET(req: NextRequest) {
   const skip = (page - 1) * pageSize
 
   // Best-effort scoping par mairieId (si session mairie disponible).
+  // Inclut aussi les incidents sans mairieId (soumissions citoyen depuis
+  // des plaques non encore rattachées à une mairie) — sinon elles
+  // n'apparaîtraient ni sur le dashboard ni sur le wallboard.
   const mairieCtx = await requireCityMairie(req)
   const mairieId = mairieCtx?.mairieId
 
   const where: {
     status?: string
     type?: string
-    mairieId?: string
+    OR?: Array<{ mairieId?: string | null }>
   } = {}
   if (status && VALID_STATUSES.has(status)) where.status = status
   if (type && VALID_TYPES.has(type)) where.type = type
-  if (mairieId) where.mairieId = mairieId
+  if (mairieId) where.OR = [{ mairieId }, { mairieId: null }]
 
   const [incidents, total] = await Promise.all([
     db.cityIncident.findMany({
