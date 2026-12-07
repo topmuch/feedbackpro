@@ -15,6 +15,7 @@ import { Loader2 } from "lucide-react"
 import { useAppStore, tokenDepuisUrl, airportTagDepuisUrl, vipQrDepuisUrl } from "@/store/app-store"
 import type { View } from "@/store/app-store"
 import { LandingView } from "@/components/feedbackpro/landing-view"
+import { DemoView } from "@/components/feedbackpro/demo-view"
 import { AuthView, AuthViewAdmin, TenantSelectionStep, SectorSelectionView } from "@/components/feedbackpro/auth-view"
 import nextDynamic from "next/dynamic"
 import { AppFooter } from "@/components/feedbackpro/shared"
@@ -481,6 +482,9 @@ export default function Home() {
       }
       setView("landing")
     },
+    demo: () => {
+      setView("demo")
+    },
   }
 
   // SECTOR_LOGIN — ?sector=<id> sélectionne une page de connexion
@@ -497,7 +501,8 @@ export default function Home() {
     <ErrorBoundary>
     <div className="flex min-h-screen flex-col bg-background">
       <main className="flex-1 flex flex-col">
-        {view === "landing" && <LandingView onLogin={nav.login} onSignup={nav.signup} />}
+        {view === "landing" && <LandingView onLogin={nav.login} onSignup={nav.signup} onDemo={nav.demo} />}
+        {view === "demo" && <DemoView onBack={nav.landing} />}
         {view === "auth" && <AuthView sector={sector ?? undefined} />}
         {view === "auth-admin" && <AuthViewAdmin />}
         {view === "dashboard" &&

@@ -2448,9 +2448,11 @@ function AirlineMockup() {
 export function LandingAccueilPremium({
   navigate,
   onLogin,
+  onDemo,
 }: {
   navigate: (p: NavTarget) => void
   onLogin: () => void
+  onDemo?: () => void
 }) {
   const [scrolled, setScrolled] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -2512,8 +2514,8 @@ export function LandingAccueilPremium({
             </p>
 
             <div className="fh-hero-ctas">
-              <button className="fh-btn-primary" onClick={onLogin}>
-                Se connecter
+              <button className="fh-btn-primary" onClick={() => { if (onDemo) onDemo(); else onLogin(); }}>
+                Voir la démo
                 <ArrowRight size={18} aria-hidden />
               </button>
             </div>

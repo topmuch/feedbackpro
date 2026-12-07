@@ -3210,9 +3210,11 @@ const VALID_PAGES: LandingPage[] = [
 export function LandingView({
   onLogin,
   onSignup,
+  onDemo,
 }: {
   onLogin: () => void
   onSignup: () => void
+  onDemo?: () => void
 }) {
   // Initial page read from URL (lazy initializer — client-safe).
   const [page, setPage] = useState<LandingPage>(() => {
@@ -3260,7 +3262,7 @@ export function LandingView({
   // (Header dropdown + Footer technique).
   if (page === "accueil") {
     return (
-      <LandingAccueilPremium navigate={navigate} onLogin={onLogin} />
+      <LandingAccueilPremium navigate={navigate} onLogin={onLogin} onDemo={onDemo} />
     )
   }
 
