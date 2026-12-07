@@ -94,6 +94,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -15030,7 +15031,7 @@ function DeliveryDriversView() {
 // NotificationsView — "Boîte de réception" (onglet parent)
 // ============================================================
 
-type InboxTab = 'signalements' | 'validation' | 'taxes' | 'reservations' | 'rdv'
+type InboxTab = 'signalements' | 'validation' | 'taxes' | 'reservations' | 'rdv' | 'projets'
 
 const INBOX_TABS: ReadonlyArray<{ id: InboxTab; label: string; icon: typeof Bell; countKey: string }> = [
   { id: 'signalements', label: 'Signalements',  icon: Bell,           countKey: 'signalements' },
@@ -15038,6 +15039,7 @@ const INBOX_TABS: ReadonlyArray<{ id: InboxTab; label: string; icon: typeof Bell
   { id: 'taxes',        label: 'Taxes Urbains', icon: FileBarChart,   countKey: 'taxes' },
   { id: 'reservations', label: 'Réservations',  icon: DoorOpen,       countKey: 'reservations' },
   { id: 'rdv',          label: 'Rendez-vous',   icon: Calendar,       countKey: 'rdv' },
+  { id: 'projets',      label: 'Projets',       icon: Building2,      countKey: 'projets' },
 ]
 
 function NotificationsView({
@@ -15129,6 +15131,7 @@ function NotificationsView({
         {activeTab === 'taxes' && <TaxReportsView />}
         {activeTab === 'reservations' && <InboxBookingsView onRefresh={fetchCounts} />}
         {activeTab === 'rdv' && <AppointmentsView />}
+        {activeTab === 'projets' && <ProjectsManagementView />}
       </div>
     </div>
   )
@@ -15599,6 +15602,345 @@ function MairieHoursCard() {
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// ProjectsManagementView — CRUD Projets municipaux (Boîte de réception)
+// ============================================================
+
+type DashProject = {
+  id: string
+  title: string
+  description?: string | null
+  sector: string
+  status: string
+  progress: number
+  startDate?: string | null
+  endDate?: string | null
+  location?: string | null
+  district?: string | null
+  imageUrl?: string | null
+  budget: number
+}
+
+const PROJECT_SECTORS = ['Voirie', 'Éclairage', 'Eau', 'Urbanisme', 'Transport', 'Environnement', 'Santé', 'Éducation', 'Culture', 'Sport', 'Autre']
+const PROJECT_STATUSES = ['planned', 'ongoing', 'completed']
+const PROJECT_STATUS_LABELS: Record<string, string> = { planned: 'Planifié', ongoing: 'En cours', completed: 'Terminé' }
+const PROJECT_STATUS_COLORS: Record<string, string> = { planned: '#F59E0B', ongoing: '#0D4FA5', completed: '#059669' }
+
+function ProjectsManagementView() {
+  const { toast } = useToast()
+  const [projects, setProjects] = useState<DashProject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [sectorFilter, setSectorFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    title: '', description: '', sector: 'Voirie', status: 'ongoing',
+    progress: '0', location: '', district: '', endDate: '', budget: '0',
+  })
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/city/projects', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setProjects(json.data.projects ?? [])
+      else setError(json?.error || 'Impossible de charger les projets.')
+    } catch {
+      setError('Erreur réseau lors du chargement.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => { if (!cancelled) await fetchData() })()
+    return () => { cancelled = true }
+  }, [fetchData])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return projects.filter((p) => {
+      if (sectorFilter !== 'all' && p.sector !== sectorFilter) return false
+      if (q) {
+        const hay = `${p.title} ${p.description ?? ''} ${p.location ?? ''} ${p.district ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [projects, sectorFilter, search])
+
+  const stats = useMemo(() => ({
+    total: projects.length,
+    ongoing: projects.filter((p) => p.status === 'ongoing').length,
+    planned: projects.filter((p) => p.status === 'planned').length,
+    completed: projects.filter((p) => p.status === 'completed').length,
+  }), [projects])
+
+  const openAdd = () => {
+    setEditingId(null)
+    setForm({ title: '', description: '', sector: 'Voirie', status: 'ongoing', progress: '0', location: '', district: '', endDate: '', budget: '0' })
+    setModalOpen(true)
+  }
+  const openEdit = (p: DashProject) => {
+    setEditingId(p.id)
+    setForm({
+      title: p.title, description: p.description ?? '', sector: p.sector, status: p.status,
+      progress: String(p.progress), location: p.location ?? '', district: p.district ?? '',
+      endDate: p.endDate ? p.endDate.slice(0, 10) : '', budget: String(p.budget),
+    })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (form.title.trim().length < 3) {
+      toast({ title: 'Titre requis', description: 'Indiquez un titre (min. 3 caractères).' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        title: form.title.trim(),
+        description: form.description.trim() || null,
+        sector: form.sector,
+        status: form.status,
+        progress: parseInt(form.progress, 10) || 0,
+        location: form.location.trim() || null,
+        district: form.district.trim() || null,
+        endDate: form.endDate || null,
+        budget: parseInt(form.budget, 10) || 0,
+      }
+      const url = editingId ? `/api/city/projects/${editingId}` : '/api/city/projects'
+      const method = editingId ? 'PATCH' : 'POST'
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: editingId ? 'Projet mis à jour' : 'Projet créé' })
+        setModalOpen(false)
+        setEditingId(null)
+        fetchData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error || 'Enregistrement impossible.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/city/projects/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Projet supprimé' })
+        setDeletingId(null)
+        fetchData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error || 'Suppression impossible.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  if (loading) {
+    return <div className="flex items-center justify-center py-12"><Loader2 className="size-6 animate-spin text-[#0D4FA5]" /></div>
+  }
+  if (error) {
+    return (
+      <div className="rounded-2xl border-2 border-dashed border-[#E30613]/30 bg-[#E30613]/5 p-8 text-center">
+        <AlertTriangle className="mx-auto size-10 text-[#E30613]" />
+        <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">{error}</p>
+        <Button onClick={fetchData} variant="outline" size="sm" className="mt-4 gap-1.5">
+          <RefreshCw className="size-3.5" /> Réessayer
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header + stats */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-[#0D4FA5]">Projets municipaux</h3>
+          <p className="text-xs text-[#1A1A1A]/55">{stats.total} projet(s) · {stats.ongoing} en cours · {stats.planned} planifié(s) · {stats.completed} terminé(s)</p>
+        </div>
+        <Button onClick={openAdd} className="gap-1.5 rounded-xl bg-[#0D4FA5] text-white hover:bg-[#0A3D82]">
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </div>
+
+      {/* Filtres */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1 rounded-xl bg-[#0D4FA5]/5 p-1">
+          {['all', ...PROJECT_SECTORS].filter((s) => s === 'all' || projects.some((p) => p.sector === s)).map((s) => (
+            <button key={s} onClick={() => setSectorFilter(s)}
+              className={cn('rounded-lg px-3 py-1.5 text-xs font-semibold transition',
+                sectorFilter === s ? 'bg-[#0D4FA5] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white')}>
+              {s === 'all' ? 'Tous' : s}
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#1A1A1A]/40" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher…" className="pl-9 border-[#EAE5DC] focus-visible:border-[#0D4FA5]" />
+        </div>
+      </div>
+
+      {/* Liste */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-[#EAE5DC] p-12 text-center">
+          <Building2 className="mx-auto size-10 text-[#1A1A1A]/20" />
+          <p className="mt-3 text-sm font-medium text-[#1A1A1A]/50">Aucun projet. Cliquez sur « Ajouter » pour créer un projet.</p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#EAE5DC] bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#EAE5DC] bg-[#FAFAF7]">
+              <tr>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Projet</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Secteur</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Statut</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Avancement</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Lieu</th>
+                <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((p) => (
+                <tr key={p.id} className="border-b border-[#EAE5DC]/50 hover:bg-[#FAFAF7]">
+                  <td className="px-4 py-3">
+                    <p className="font-bold text-[#1A1A1A]">{p.title}</p>
+                    {p.description && <p className="text-xs text-[#1A1A1A]/55 line-clamp-1">{p.description}</p>}
+                  </td>
+                  <td className="px-4 py-3"><Badge className="bg-[#0D4FA5]/12 text-[#0D4FA5] text-[10px]">{p.sector}</Badge></td>
+                  <td className="px-4 py-3">
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${PROJECT_STATUS_COLORS[p.status]}1F`, color: PROJECT_STATUS_COLORS[p.status] }}>
+                      {PROJECT_STATUS_LABELS[p.status] ?? p.status}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#F5F5F5]">
+                        <div className="h-full rounded-full" style={{ width: `${p.progress}%`, backgroundColor: PROJECT_STATUS_COLORS[p.status] }} />
+                      </div>
+                      <span className="text-xs font-bold text-[#1A1A1A]/60">{p.progress}%</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{p.location || p.district || '—'}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="ghost" onClick={() => openEdit(p)} className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5">
+                        <Pencil className="size-3.5" /> Éditer
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setDeletingId(p.id)} className="h-8 gap-1 px-2 text-[#DC2626] hover:bg-[#DC2626]/5">
+                        <Trash2 className="size-3.5" /> Supprimer
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Dialog Add/Edit */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#0D4FA5]">{editingId ? 'Éditer le projet' : 'Ajouter un projet'}</DialogTitle>
+            <DialogDescription>{editingId ? 'Modifiez les informations du projet.' : 'Renseignez les informations du projet municipal.'}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Titre <span className="text-[#E30613]">*</span></Label>
+              <Input value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="Réfection Rue Mohamed V" className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Secteur</Label>
+                <Select value={form.sector} onValueChange={(v) => setForm((f) => ({ ...f, sector: v }))}>
+                  <SelectTrigger className="border-[#d5d3d4]"><SelectValue /></SelectTrigger>
+                  <SelectContent>{PROJECT_SECTORS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Statut</Label>
+                <Select value={form.status} onValueChange={(v) => setForm((f) => ({ ...f, status: v }))}>
+                  <SelectTrigger className="border-[#d5d3d4]"><SelectValue /></SelectTrigger>
+                  <SelectContent>{PROJECT_STATUSES.map((s) => <SelectItem key={s} value={s}>{PROJECT_STATUS_LABELS[s]}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Avancement (%)</Label>
+                <Input type="number" min={0} max={100} value={form.progress} onChange={(e) => setForm((f) => ({ ...f, progress: e.target.value }))} className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Fin prévue</Label>
+                <Input type="date" value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Lieu</Label>
+                <Input value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} placeholder="Rue Mohamed V" className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Quartier</Label>
+                <Input value={form.district} onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))} placeholder="Plateau" className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Description du projet…" className="min-h-[60px] resize-none border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button onClick={handleSave} disabled={saving} className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]">
+              {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <Dialog open={!!deletingId} onOpenChange={(open) => { if (!open) setDeletingId(null) }}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer le projet ?</DialogTitle>
+            <DialogDescription>Cette action est irréversible.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button onClick={handleDelete} disabled={deleting} className="gap-1.5 bg-[#DC2626] text-white hover:bg-[#B91C1C]">
+              {deleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              {deleting ? 'Suppression…' : 'Supprimer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

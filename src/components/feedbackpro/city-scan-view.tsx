@@ -519,7 +519,7 @@ function AminataFilterChip({
 // Configuration des 5 modules (banner d'accueil Aminata)
 // ============================================================
 
-type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'annonces' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'bons_plans'
+type ModuleId = 'urgence' | 'signalement' | 'orientation' | 'artisans' | 'mairie' | 'tax_fraud' | 'itineraire' | 'sante' | 'quartier_ads' | 'ecoles' | 'agenda' | 'objets' | 'bons_plans'
 
 type ModuleConfig = {
   id: ModuleId
@@ -591,14 +591,6 @@ const MODULES: ReadonlyArray<ModuleConfig> = [
     desc: 'Se rendre à un lieu',
     sub: 'GUIDAGE GOOGLE MAPS',
     color: COLORS.blue,
-  },
-  {
-    id: 'annonces',
-    emoji: '📣',
-    title: 'ANNONCES MUNICIPALES',
-    desc: 'Messages de la mairie',
-    sub: 'INFO MUNICIPALE',
-    color: COLORS.orange,
   },
   {
     id: 'quartier_ads',
@@ -691,7 +683,6 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       mairie:       { bg: '#0026A3', textColor: '#FFFFFF', iconBg: '#FFFFFF' },
       tax_fraud:    { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       itineraire:   { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
-      annonces:     { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       sante:        { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       quartier_ads: { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
       ecoles:       { bg: '#FFD700', textColor: '#1A1A1A', iconBg: '#FFFFFF' },
@@ -718,7 +709,6 @@ const THEMES: Record<QrTheme, ThemeConfig> = {
       mairie:       { bg: 'linear-gradient(135deg, #1E3A8A 0%, #1E40AF 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       tax_fraud:    { bg: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       itineraire:   { bg: 'linear-gradient(135deg, #3B82F6 0%, #1E40AF 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
-      annonces:     { bg: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)', textColor: '#1F2937', iconBg: 'rgba(0,0,0,0.1)' },
       sante:        { bg: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       quartier_ads: { bg: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
       ecoles:       { bg: 'linear-gradient(135deg, #6B4C9A 0%, #4A3570 100%)', textColor: '#FFFFFF', iconBg: 'rgba(255,255,255,0.2)' },
@@ -1733,6 +1723,39 @@ export function CityScanView({
   const [plate, setPlate] = useState<CityPlate | null>(null)
   const [plateError, setPlateError] = useState<string | null>(null)
 
+  // --- Annonce vocale Aminata : 1 minute après la connexion au QR code ---
+  // Quand la mairie poste une annonce, Aminata la lit vocalement au citoyen
+  // 60s après son arrivée sur la page. Fire-once par plaque (ref).
+  const announcedPlateRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!plate || announcedPlateRef.current === plate.id) return
+    announcedPlateRef.current = plate.id
+    const timer = setTimeout(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/announcements?targetDistrict=${encodeURIComponent(plate.district)}`
+          : '/api/city/announcements'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { announcements?: Array<{ title: string; message: string; status: string; targetDistrict?: string | null }> } }
+          | null
+        if (!json?.ok) return
+        const active = (json.data?.announcements ?? []).filter((a) => {
+          const statusOk = a.status === 'active' || a.status === 'scheduled'
+          const districtOk = !a.targetDistrict || a.targetDistrict === '' || a.targetDistrict === plate.district
+          return statusOk && districtOk
+        })
+        if (active.length === 0) return
+        const latest = active[0]
+        // Annonce vocale par Aminata
+        parler(`Annonce de la mairie. ${latest.title}. ${latest.message}`)
+      } catch {
+        /* synthèse vocale ou réseau indisponible — on ignore */
+      }
+    }, 60_000) // 1 minute après la connexion
+    return () => clearTimeout(timer)
+  }, [plate])
+
   // --- États partagés des sous-vues (reset au changement de module) ---
   const [gpsConsent, setGpsConsent] = useState(false)
   const [gpsLoading, setGpsLoading] = useState(false)
@@ -2718,7 +2741,6 @@ export function CityScanView({
             />
           )}
           {activeModule === 'itineraire' && <ItineraireView plate={plate} />}
-          {activeModule === 'annonces' && <AnnoncesView plate={plate} />}
           {activeModule === 'sante' && <SanteView plate={plate} />}
           {activeModule === 'quartier_ads' && (
             <QuartierAdsView plate={plate} citizenPhone={citizenPhone} toast={toast} />
@@ -7140,7 +7162,7 @@ function ServiceBackButton({ label, onClick }: { label: string; onClick: () => v
 // Onglets de la Mairie dynamique — barre horizontale scrollable.
 // L'ordre correspond à la spec Task 4 (1 à 8).
 const MAIRIE_TABS: ReadonlyArray<{
-  id: 'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes'
+  id: 'projets' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes'
   label: string
   icon: React.ComponentType<{ className?: string }>
   bg: string
@@ -7149,7 +7171,7 @@ const MAIRIE_TABS: ReadonlyArray<{
   desc: string
   sub: string
 }> = [
-  { id: 'annonces',      label: 'Annonces municipales',          icon: Megaphone,  bg: '#0026A3', text: '#FFFFFF', emoji: '📢', desc: 'Messages officiels de la mairie', sub: 'INFO MUNICIPALE' },
+  { id: 'projets',      label: 'Projets en cours',               icon: Building2,  bg: '#0026A3', text: '#FFFFFF', emoji: '🏗️', desc: 'Projets municipaux par secteur', sub: 'CHANTIERS & TRAVAUX' },
   { id: 'salle-fetes',   label: 'Salle des Fêtes',               icon: DoorOpen,   bg: '#0D9488', text: '#FFFFFF', emoji: '🏛️', desc: 'Réserver une salle pour votre événement', sub: 'RÉSERVATION EN LIGNE' },
   { id: 'etat-civil',    label: 'État civil',                    icon: FileText,   bg: '#F59E0B', text: '#1A1A1A', emoji: '📄', desc: 'Naissances, mariages, décès, extraits', sub: 'ACTES & EXTRAITS' },
   { id: 'impots',        label: 'Impôts et taxes',               icon: Landmark,   bg: '#059669', text: '#FFFFFF', emoji: '🏦', desc: 'Taxe habitation, foncier, patentes', sub: 'PAIEMENTS' },
@@ -7219,60 +7241,8 @@ function MairieView({
   // null = liste des services (cartes style page d'accueil).
   // Non-null = page d'infos du service sélectionné (avec bouton retour).
   const [activeMairieTab, setActiveMairieTab] = useState<
-    'annonces' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes' | null
+    'projets' | 'etat-civil' | 'impots' | 'legalisation' | 'urbanisme' | 'secretariat' | 'rdv' | 'chef-quartier' | 'autorisations' | 'salle-fetes' | null
   >(null)
-
-  // --- Onglet « Annonces municipales » : fetch paresseux ---
-  // On ne déclenche l'appel que lorsque l'onglet devient actif, et on ne
-  // recharge pas si déjà chargé (cache local). L'API publique retourne
-  // toutes les annonces ; on filtre côté client par statut + district
-  // (même logique que AnnoncesView).
-  const [annonces, setAnnonces] = useState<Announcement[]>([])
-  const [annoncesLoading, setAnnoncesLoading] = useState(false)
-  const [annoncesLoaded, setAnnoncesLoaded] = useState(false)
-  useEffect(() => {
-    if (activeMairieTab !== 'annonces') return
-    if (annoncesLoaded) return
-    let cancelled = false
-    setAnnoncesLoading(true)
-    ;(async () => {
-      try {
-        const url = plate.district
-          ? `/api/city/announcements?targetDistrict=${encodeURIComponent(plate.district)}`
-          : '/api/city/announcements'
-        const res = await fetch(url, { cache: 'no-store' })
-        const json = (await res.json().catch(() => null)) as
-          | { ok: true; data: { announcements?: Announcement[] } }
-          | { ok: false; error?: string }
-          | null
-        if (cancelled) return
-        if (json?.ok && Array.isArray(json.data?.announcements)) {
-          setAnnonces(
-            json.data.announcements.filter((a) => {
-              const statusOk = a.status === 'active' || a.status === 'scheduled'
-              const districtOk =
-                a.targetDistrict == null ||
-                a.targetDistrict === '' ||
-                a.targetDistrict === plate.district
-              return statusOk && districtOk
-            }),
-          )
-        } else {
-          setAnnonces([])
-        }
-      } catch {
-        if (!cancelled) setAnnonces([])
-      } finally {
-        if (!cancelled) {
-          setAnnoncesLoading(false)
-          setAnnoncesLoaded(true)
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [activeMairieTab, annoncesLoaded, plate.district])
 
   // --- Onglet « Contacter le chef de quartier » : lecture depuis la plaque ---
   // Task 11B : on ne fait plus d'appel réseau. Les coordonnées du chef de
@@ -7469,64 +7439,9 @@ function MairieView({
             Retour aux services
           </button>
 
-      {/* === Onglet 1 : Annonces municipales === */}
-      {activeMairieTab === 'annonces' && (
-        <div className="space-y-3">
-          {annoncesLoading ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-10">
-              <Loader2 className="size-7 animate-spin text-[#0026A3]" />
-              <p className="text-sm text-[#1A1A1A]/55">Chargement des annonces…</p>
-            </div>
-          ) : annonces.length === 0 ? (
-            <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
-              <Megaphone className="mx-auto size-8 text-[#1A1A1A]/30" />
-              <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
-                Aucune annonce pour le moment.
-              </p>
-              <p className="mt-1 text-xs text-[#1A1A1A]/55">
-                Les messages de la mairie apparaîtront ici.
-              </p>
-            </div>
-          ) : (
-            annonces.map((a) => {
-              const p =
-                MAIRIE_ANNONCE_PRIORITY[a.priority] ?? MAIRIE_ANNONCE_PRIORITY.normal
-              return (
-                <article
-                  key={a.id}
-                  className="rounded-2xl bg-white p-4 shadow-sm"
-                  style={{ borderLeft: `4px solid ${p.bg}` }}
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    <span
-                      className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                      style={{ backgroundColor: p.bg, color: p.text }}
-                    >
-                      {p.label}
-                    </span>
-                    {a.targetDistrict && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-[#1A1A1A]/45">
-                        {a.targetDistrict}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-                    {a.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#1A1A1A]/75">
-                    {a.message}
-                  </p>
-                  {a.broadcastHours && (
-                    <p className="mt-2 inline-flex items-center gap-1 text-xs text-[#1A1A1A]/55">
-                      <Clock className="size-3" />
-                      Diffusion : {a.broadcastHours}
-                    </p>
-                  )}
-                </article>
-              )
-            })
-          )}
-        </div>
+      {/* === Onglet : Projets en cours === */}
+      {activeMairieTab === 'projets' && (
+        <ProjetsView plate={plate} />
       )}
 
       {/* === Onglet 2 : État civil === */}
@@ -9055,6 +8970,186 @@ function TaxFraudView({
           {!photoDataUrl && (
             <p className="text-center text-xs text-[#1A1A1A]/40">Prenez une photo pour activer l'envoi</p>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// ProjetsView — Projets municipaux en cours (onglet Mairie Dynamique)
+// ============================================================
+
+type CityProject = {
+  id: string
+  title: string
+  description: string | null
+  sector: string
+  status: string
+  progress: number
+  startDate: string | null
+  endDate: string | null
+  location: string | null
+  district: string | null
+  imageUrl: string | null
+  budget: number
+}
+
+const PROJECT_SECTOR_META: Record<string, { emoji: string; color: string }> = {
+  Voirie:        { emoji: '🛣️', color: '#3B82F6' },
+  'Éclairage':   { emoji: '💡', color: '#F59E0B' },
+  Eau:           { emoji: '💧', color: '#06B6D4' },
+  Urbanisme:     { emoji: '🏗️', color: '#DC2626' },
+  Transport:     { emoji: '🚌', color: '#8B5CF6' },
+  Environnement: { emoji: '🌳', color: '#059669' },
+  Santé:         { emoji: '⚕️', color: '#10B981' },
+  Éducation:     { emoji: '🎓', color: '#0EA5E9' },
+  Culture:       { emoji: '🎭', color: '#7C3AED' },
+  Sport:         { emoji: '⚽', color: '#F97316' },
+  Autre:         { emoji: '📋', color: '#6B7280' },
+}
+
+const PROJECT_STATUS_META: Record<string, { label: string; color: string }> = {
+  planned:    { label: 'Planifié',   color: '#F59E0B' },
+  ongoing:    { label: 'En cours',   color: '#0D4FA5' },
+  completed:  { label: 'Terminé',    color: '#059669' },
+}
+
+function ProjetsView({ plate }: { plate: CityPlate }) {
+  const [projects, setProjects] = useState<CityProject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [sectorFilter, setSectorFilter] = useState<string>('all')
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const url = plate.district
+          ? `/api/city/projects?district=${encodeURIComponent(plate.district)}`
+          : '/api/city/projects'
+        const res = await fetch(url, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { projects?: CityProject[] } }
+          | null
+        if (cancelled) return
+        setProjects(json?.ok && Array.isArray(json.data?.projects) ? json.data.projects : [])
+      } catch {
+        if (!cancelled) setProjects([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [plate.district])
+
+  const sectors = useMemo(() => {
+    const set = new Set(projects.map((p) => p.sector))
+    return ['all', ...Array.from(set)]
+  }, [projects])
+
+  const filtered = useMemo(() => {
+    if (sectorFilter === 'all') return projects
+    return projects.filter((p) => p.sector === sectorFilter)
+  }, [projects, sectorFilter])
+
+  return (
+    <div className="space-y-4">
+      <section
+        className="rounded-2xl p-4 text-white shadow-sm"
+        style={{ background: 'linear-gradient(135deg, #0026A3 0%, #0A3D82 100%)' }}
+      >
+        <div className="mb-1 flex items-center gap-2">
+          <Building2 className="size-5 text-white/80" />
+          <span className="text-xs font-bold uppercase tracking-wide text-white/70">Chantiers & Travaux</span>
+        </div>
+        <h2 className="text-lg font-bold" style={TITLE_FONT}>Projets en cours</h2>
+        <p className="mt-1 text-xs leading-relaxed text-white/85">
+          Découvrez les projets municipaux par secteur dans votre quartier.
+        </p>
+      </section>
+
+      {/* Filtres secteur */}
+      {sectors.length > 2 && (
+        <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'thin' }}>
+          {sectors.map((s) => {
+            const meta = PROJECT_SECTOR_META[s] ?? { emoji: '📋', color: '#6B7280' }
+            const active = sectorFilter === s
+            return (
+              <button
+                key={s}
+                onClick={() => setSectorFilter(s)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition',
+                  active ? 'text-white shadow-sm' : 'bg-white text-[#1A1A1A]/70 hover:bg-white/80',
+                )}
+                style={active ? { backgroundColor: meta.color } : undefined}
+              >
+                <span>{meta.emoji}</span> {s === 'all' ? 'Tout' : s}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-10">
+          <Loader2 className="size-7 animate-spin text-[#0026A3]" />
+          <p className="text-sm text-[#1A1A1A]/55">Chargement des projets…</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <Building2 className="mx-auto size-8 text-[#1A1A1A]/30" />
+          <p className="mt-2 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>Aucun projet pour le moment.</p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/55">Les projets de la mairie apparaîtront ici.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((p) => {
+            const sMeta = PROJECT_SECTOR_META[p.sector] ?? { emoji: '📋', color: '#6B7280' }
+            const stMeta = PROJECT_STATUS_META[p.status] ?? { label: p.status, color: '#6B7280' }
+            return (
+              <article key={p.id} className="overflow-hidden rounded-2xl bg-white shadow-sm" style={{ borderLeft: `4px solid ${sMeta.color}` }}>
+                {p.imageUrl && (
+                  <div className="h-28 w-full overflow-hidden bg-[#F5F5F5]">
+                    <img src={p.imageUrl} alt={p.title} className="size-full object-cover" />
+                  </div>
+                )}
+                <div className="p-4">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <span className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: sMeta.color }}>
+                      {sMeta.emoji} {p.sector}
+                    </span>
+                    <span className="rounded-md px-2 py-0.5 text-[10px] font-bold text-white" style={{ backgroundColor: stMeta.color }}>
+                      {stMeta.label}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{p.title}</h3>
+                  {p.description && <p className="mt-1 text-xs leading-relaxed text-[#1A1A1A]/65">{p.description}</p>}
+                  {p.location && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/55">
+                      <MapPin className="size-3" /> {p.location}
+                    </p>
+                  )}
+                  {/* Barre de progression */}
+                  <div className="mt-3">
+                    <div className="mb-1 flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#1A1A1A]/55">Avancement</span>
+                      <span style={{ color: stMeta.color }}>{p.progress}%</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-[#F5F5F5]">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${p.progress}%`, backgroundColor: stMeta.color }} />
+                    </div>
+                  </div>
+                  {p.endDate && (
+                    <p className="mt-2 flex items-center gap-1 text-[11px] text-[#1A1A1A]/50">
+                      <Calendar className="size-3" /> Fin prévue : {new Date(p.endDate).toLocaleDateString('fr-FR')}
+                    </p>
+                  )}
+                </div>
+              </article>
+            )
+          })}
         </div>
       )}
     </div>

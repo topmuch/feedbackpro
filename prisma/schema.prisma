@@ -2605,3 +2605,35 @@ model CityDeliveryDriver {
   @@index([vehicleType])
   @@index([phone])
 }
+
+// ============================================================
+// Ville Connectée — Projets municipaux
+// ------------------------------------------------------------
+// La mairie publie ses projets en cours dans différents secteurs
+// (voirie, éclairage, urbanisme, environnement…). Les citoyens les
+// consultent dans l'onglet Mairie Dynamique « Projets » du QR code.
+// Statuts : planned (planifié) | ongoing (en cours) | completed (terminé)
+// ============================================================
+
+model CityProject {
+  id          String   @id @default(cuid())
+  mairieId    String?
+  title       String                          // "Réfection Rue Mohamed V"
+  description String?
+  sector      String                          // Voirie | Éclairage | Eau | Urbanisme | Transport | Environnement | Santé | Éducation | Culture | Sport | Autre
+  status      String   @default("ongoing")    // planned | ongoing | completed
+  progress    Int      @default(0)            // 0..100 (% d'avancement)
+  startDate   DateTime?
+  endDate     DateTime?                       // date de fin prévue
+  location    String?                         // lieu textuel
+  district    String?                         // quartier (filtre par plaque)
+  imageUrl    String?                         // photo/affiche du projet
+  budget      Int      @default(0)            // budget FCFA (0 = non communiqué)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([sector])
+  @@index([status])
+  @@index([district])
+}
