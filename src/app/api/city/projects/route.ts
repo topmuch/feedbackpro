@@ -63,12 +63,23 @@ export async function GET(req: NextRequest) {
     const district = url.searchParams.get('district')
 
     const mairieCtx = await requireCityMairie(req)
-    const where: Record<string, unknown> = mairieCtx
-      ? { OR: [{ mairieId: mairieCtx.mairieId }, { mairieId: null }] }
-      : { status: { in: ['planned', 'ongoing'] } } // public: pas les completed cachés non plus, on montre planned+ongoing
+    // Construction du where :
+    // - Public : status planned/ongoing seulement
+    // - Mairie : ses projets + ceux sans mairie (null)
+    // - District : si fourni, on inclut aussi les projets SANS district
+    //   (null) pour qu'ils s'affichent partout (pas seulement dans un quartier)
+    const where: Record<string, unknown> = {}
+    if (mairieCtx) {
+      where.OR = [{ mairieId: mairieCtx.mairieId }, { mairieId: null }]
+    } else {
+      where.status = { in: ['planned', 'ongoing'] }
+    }
     if (sector) where.sector = sector
     if (status) where.status = status
-    if (district) where.district = district
+    if (district) {
+      // Inclut les projets du district + ceux sans district (visibles par tous)
+      where.AND = [{ OR: [{ district }, { district: null }] }]
+    }
 
     const projects = await db.cityProject.findMany({
       where,
