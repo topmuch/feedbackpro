@@ -3562,6 +3562,9 @@ function ReportsView({
   onUpdateStatus?: (id: string, newStatus: 'in_progress' | 'resolved') => void
 }) {
   const [search, setSearch] = useState('')
+  // Toggle : 'active' = signalements en cours (pending + in_progress),
+  // 'resolved' = signalements résolus
+  const [viewMode, setViewMode] = useState<'active' | 'resolved'>('active')
 
   const reports = useMemo(
     () => incidents.filter((i) => i.type === 'report'),
@@ -3590,6 +3593,10 @@ function ReportsView({
     [filtered],
   )
 
+  // Compteurs pour les badges du toggle
+  const activeCount = groups.pending.length + groups.inProgress.length
+  const resolvedCount = groups.resolved.length
+
   const SERIF = { fontFamily: 'Georgia, "Playfair Display", serif' } as const
 
   return (
@@ -3606,6 +3613,44 @@ function ReportsView({
         <Badge className="bg-[#F97316]/12 text-[#F97316]">
           <Bell className="mr-1 h-3 w-3" /> {reports.length}
         </Badge>
+      </div>
+
+      {/* Toggle En cours / Résolus */}
+      <div className="flex gap-2 rounded-xl bg-[#0D4FA5]/5 p-1.5">
+        <button
+          onClick={() => setViewMode('active')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+            viewMode === 'active' ? 'bg-[#F97316] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          <Bell className="size-3.5" /> En cours
+          {activeCount > 0 && (
+            <span className={cn(
+              'inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold',
+              viewMode === 'active' ? 'bg-white/20 text-white' : 'bg-[#F97316] text-white',
+            )}>
+              {activeCount}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setViewMode('resolved')}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
+            viewMode === 'resolved' ? 'bg-[#059669] text-white shadow-sm' : 'text-[#1A1A1A]/70 hover:bg-white',
+          )}
+        >
+          <Check className="size-3.5" /> Résolus
+          {resolvedCount > 0 && (
+            <span className={cn(
+              'inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold',
+              viewMode === 'resolved' ? 'bg-white/20 text-white' : 'bg-[#059669] text-white',
+            )}>
+              {resolvedCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Recherche */}
@@ -3638,6 +3683,22 @@ function ReportsView({
             Aucun signalement ne correspond à votre recherche.
           </p>
         </div>
+      ) : viewMode === 'resolved' ? (
+        groups.resolved.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#EAE5DC] bg-white p-12 text-center">
+            <Check className="mx-auto mb-3 h-8 w-8 text-[#1A1A1A]/20" />
+            <p className="text-sm font-medium text-[#1A1A1A]/60">Aucun signalement résolu</p>
+            <p className="mt-1 text-xs text-[#1A1A1A]/40">Les signalements résolus apparaîtront ici.</p>
+          </div>
+        ) : (
+          <ReportGroup
+            title="Résolus"
+            icon="✓"
+            color={COLOR_GREEN}
+            items={groups.resolved}
+            onUpdateStatus={onUpdateStatus}
+          />
+        )
       ) : (
         <>
           <ReportGroup
@@ -3652,13 +3713,6 @@ function ReportsView({
             icon="🔄"
             color={COLOR_BLUE}
             items={groups.inProgress}
-            onUpdateStatus={onUpdateStatus}
-          />
-          <ReportGroup
-            title="Résolus"
-            icon="✓"
-            color={COLOR_GREEN}
-            items={groups.resolved}
             onUpdateStatus={onUpdateStatus}
           />
         </>
