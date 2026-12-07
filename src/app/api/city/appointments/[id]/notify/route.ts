@@ -39,9 +39,9 @@ export async function POST(
     return fail('Email valide requis', 400)
   }
 
-  // Scope par mairieId — la mairie ne peut notifier que ses propres RDV.
+  // Scope par mairieId — inclut aussi les RDV sans mairie (citoyen).
   const owned = await db.cityAppointment.findFirst({
-    where: { id, mairieId: ctx.mairieId },
+    where: { id, OR: [{ mairieId: ctx.mairieId }, { mairieId: null }] },
     select: { id: true },
   })
   if (!owned) return fail('Rendez-vous introuvable', 404)

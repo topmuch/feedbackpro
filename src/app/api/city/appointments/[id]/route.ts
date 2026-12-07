@@ -43,13 +43,20 @@ export async function PATCH(
     return fail('Aucun champ à mettre à jour', 400)
   }
 
-  // Scope par mairieId — on vérifie l'appartenance avant la maj.
-  // Si le RDV n'appartient pas à cette mairie → 404 (uniforme).
+  // Scope par mairieId — inclut aussi les RDV sans mairie (soumissions
+  // citoyen depuis des plaques non rattachées). Si le RDV n'appartient ni
+  // à cette mairie ni à personne (null) → 404.
   const owned = await db.cityAppointment.findFirst({
-    where: { id, mairieId: ctx.mairieId },
-    select: { id: true },
+    where: { id, OR: [{ mairieId: ctx.mairieId }, { mairieId: null }] },
+    select: { id: true, mairieId: true },
   })
   if (!owned) return fail('Rendez-vous introuvable', 404)
+
+  // Si le RDV n'avait pas de mairie (citoyen), on le "claim" en lui
+  // assignant le mairieId de la mairie connectée.
+  if (!owned.mairieId) {
+    data.mairieId = ctx.mairieId
+  }
 
   try {
     const updated = await db.cityAppointment.update({
