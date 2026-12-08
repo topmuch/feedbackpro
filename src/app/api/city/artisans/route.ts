@@ -127,6 +127,7 @@ function haversine(lat1: number, lng1: number, lat2: number, lng2: number): numb
 // ---------------------------------------------------------------
 function serialize(a: {
   id: string
+  qrToken: string
   name: string
   trade: string
   phone: string
@@ -145,6 +146,7 @@ function serialize(a: {
 }, distance?: number) {
   return {
     id: a.id,
+    qrToken: a.qrToken,
     name: a.name,
     trade: a.trade,
     phone: a.phone,

@@ -118,6 +118,32 @@ async function main() {
   // 3. Commerces/restaurants/artisans/coiffure de démo (idempotent par name+phone)
   const existingBusinesses = await db.cityArtisan.count({ where: { mairieId } })
   if (existingBusinesses > 0) {
+    // Force-update des menus avec images (corrige l'ancien format photo→photoUrl)
+    const allBiz = await db.cityArtisan.findMany({ where: { mairieId, category: 'restaurant' } })
+    for (const biz of allBiz) {
+      if (biz.name === 'Restaurant Chez Adja') {
+        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+          { name: 'Thieboudienne poisson', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+          { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+          { name: 'Riz au gras poulet', price: '2000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/2ebdb4001553.jpg' },
+          { name: 'Yassa poulet', price: '2200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/df5e7881e1b3.jpg' },
+        ]) } })
+      } else if (biz.name === 'Téranga Fast Food') {
+        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+          { name: 'Chawarma poulet', price: '1500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
+          { name: 'Chawarma viande', price: '1800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
+          { name: 'Hamburger', price: '1200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/fd6158dea9f2.jpg' },
+          { name: 'Frites + sauce', price: '800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ee590bb6ae73.jpg' },
+        ]) } })
+      } else if (biz.name === 'Le Plateau Gourmet') {
+        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+          { name: 'Filet de boeuf sauce au poivre', price: '6500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/09857f56d922.jpg' },
+          { name: 'Poulet rôti aux herbes', price: '4500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/f8916e153a42.jpg' },
+          { name: 'Salade continentale', price: '3000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/62bc25b480f1.jpg' },
+        ]) } })
+      }
+    }
+    if (allBiz.length > 0) console.log(`✓ Menus restaurant mis à jour avec images (${allBiz.length} restaurants)`)
     console.log(`✓ ${existingBusinesses} commerce(s)/artisan(s) existe(nt) déjà — skip seed`)
     return
   }

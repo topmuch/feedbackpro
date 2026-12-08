@@ -486,6 +486,7 @@ const serialize = (
   distance?: number,
 ) => ({
   id: a.id,
+  qrToken: a.qrToken,
   name: a.name,
   trade: a.trade,
   category: a.category,

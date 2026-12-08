@@ -15313,30 +15313,50 @@ function ShopView({ token, onExit }: { token: string; onExit?: () => void }) {
     <div className="min-h-screen bg-[#FAFAF7]">
       <main className="mx-auto max-w-md px-4 py-6">
         {/* Header commerce */}
-        <div className="rounded-2xl bg-white p-6 shadow-sm text-center">
-          {/* Photo circulaire + badge promo */}
-          <div className="relative mx-auto mb-3 w-24">
-            {business.photoUrl ? (
-              <img src={business.photoUrl} alt={business.name} className="h-24 w-24 rounded-full object-cover mx-auto shadow-sm ring-2 ring-white" />
-            ) : (
-              <div className="flex h-24 w-24 items-center justify-center rounded-full mx-auto shadow-sm ring-2 ring-white" style={{ backgroundColor: `${color}15` }}>
-                {business.category?.toLowerCase() === 'restaurant' ? (
-                  <Utensils className="size-8" style={{ color }} />
-                ) : business.category?.toLowerCase() === 'coiffure' ? (
-                  <Scissors className="size-8" style={{ color }} />
-                ) : (
-                  <ShoppingBag className="size-8" style={{ color }} />
-                )}
-              </div>
-            )}
-            {business.offerText && (
-              <span className="absolute -right-1 -top-1 flex size-9 items-center justify-center rounded-full bg-[#E30613] text-[10px] font-bold text-white shadow-md ring-2 ring-white">
-                {business.offerText.match(/-?\d+%/)?.[0] || 'Promo'}
-              </span>
-            )}
-          </div>
+        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+          {/* Bannière — photo pleine largeur (h-32) ou dégradé couleur catégorie.
+              Affichée AVANT la photo circulaire, qui chevauche son bord
+              inférieur à la manière d'un avatar de profil. */}
+          {business.photoUrl ? (
+            <div className="h-32 w-full overflow-hidden">
+              <img src={business.photoUrl} alt={business.name} className="h-full w-full object-cover" />
+            </div>
+          ) : (
+            <div
+              className="h-32 w-full"
+              style={{
+                background: `linear-gradient(135deg, ${color} 0%, ${color}99 100%)`,
+              }}
+              aria-hidden="true"
+            />
+          )}
 
-          <h1 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>{business.name}</h1>
+          {/* Contenu centré sous la bannière */}
+          <div className="px-6 pb-6 pt-0 text-center">
+            {/* Photo circulaire + badge promo — avatar plus petit chevauchant
+                le bas de la bannière (effet overlap via -mt-10 + ring blanc). */}
+            <div className="relative mx-auto -mt-10 mb-3 w-20">
+              {business.photoUrl ? (
+                <img src={business.photoUrl} alt={business.name} className="h-20 w-20 rounded-full object-cover mx-auto shadow-md ring-4 ring-white" />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-full mx-auto shadow-md ring-4 ring-white" style={{ backgroundColor: `${color}15` }}>
+                  {business.category?.toLowerCase() === 'restaurant' ? (
+                    <Utensils className="size-7" style={{ color }} />
+                  ) : business.category?.toLowerCase() === 'coiffure' ? (
+                    <Scissors className="size-7" style={{ color }} />
+                  ) : (
+                    <ShoppingBag className="size-7" style={{ color }} />
+                  )}
+                </div>
+              )}
+              {business.offerText && (
+                <span className="absolute -right-1 -top-1 flex size-8 items-center justify-center rounded-full bg-[#E30613] text-[10px] font-bold text-white shadow-md ring-2 ring-white">
+                  {business.offerText.match(/-?\d+%/)?.[0] || 'Promo'}
+                </span>
+              )}
+            </div>
+
+            <h1 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>{business.name}</h1>
           <span className="mt-1 inline-block rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ backgroundColor: `${color}20`, color }}>
             {business.category}
           </span>
@@ -15372,6 +15392,7 @@ function ShopView({ token, onExit }: { token: string; onExit?: () => void }) {
               )}
             </p>
           )}
+          </div>
         </div>
 
         {/* Description */}

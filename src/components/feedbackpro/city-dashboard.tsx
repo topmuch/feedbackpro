@@ -204,6 +204,7 @@ type BusinessPriceItem = {
 
 type CityBusiness = {
   id: string
+  qrToken?: string | null
   name: string
   trade: string
   category: string | null
@@ -6360,6 +6361,16 @@ function BusinessCard({
             <span className="text-[#1A1A1A]/50">Soumis</span>
             <span className="font-medium text-[#1A1A1A]">{timeAgo(b.createdAt)}</span>
           </div>
+          {/* QR Boutique — QR code inline + boutons Agrandir/Partager.
+              Visible uniquement sur les commerces approuvés (le QR mène
+              vers /?shop=<qrToken>, disponible seulement si le commerce
+              est actif côté API). */}
+          {mode === 'approved' && (
+            <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#EAE5DC] pt-2">
+              <span className="text-[#1A1A1A]/50">QR Boutique</span>
+              <ShopQrCell qrToken={b.qrToken} name={b.name} />
+            </div>
+          )}
         </div>
 
         {/* Badges premium / sponsorisé (mode approved uniquement) */}
@@ -15638,6 +15649,7 @@ const PROJECT_STATUS_COLORS: Record<string, string> = { planned: '#F59E0B', ongo
 function ProjectsManagementView() {
   const { toast } = useToast()
   const [projects, setProjects] = useState<DashProject[]>([])
+  const [plates, setPlates] = useState<Array<{ id: string; label: string; district: string | null }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sectorFilter, setSectorFilter] = useState('all')
@@ -15647,6 +15659,7 @@ function ProjectsManagementView() {
   const [form, setForm] = useState({
     title: '', description: '', sector: 'Voirie', status: 'ongoing',
     progress: '0', location: '', district: '', endDate: '', budget: '0',
+    plateId: '', plateDistrict: '',
   })
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -15665,6 +15678,35 @@ function ProjectsManagementView() {
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  // Fetch des plaques QR citoyennes — permet d'associer un projet à une
+  // plaque (et donc à son quartier) via un Select dans le formulaire.
+  // La plaque sélectionnée détermine le `district` du projet, ce qui
+  // fait apparaître le projet sur le QR code de cette plaque. L'option
+  // « Toutes les plaques » (plateId='') laisse district vide → le projet
+  // s'affiche sur tous les QR (via le filtre OR null côté API).
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetch('/api/city/plates?pageSize=50', { cache: 'no-store' })
+        const json = await res.json()
+        if (cancelled) return
+        if (json?.ok && Array.isArray(json.data?.plates)) {
+          setPlates(
+            json.data.plates.map((p: { id: string; label: string; district: string | null }) => ({
+              id: p.id,
+              label: p.label,
+              district: p.district,
+            })),
+          )
+        }
+      } catch {
+        /* best-effort : la liste des plaques est optionnelle */
+      }
+    })()
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
@@ -15694,7 +15736,7 @@ function ProjectsManagementView() {
 
   const openAdd = () => {
     setEditingId(null)
-    setForm({ title: '', description: '', sector: 'Voirie', status: 'ongoing', progress: '0', location: '', district: '', endDate: '', budget: '0' })
+    setForm({ title: '', description: '', sector: 'Voirie', status: 'ongoing', progress: '0', location: '', district: '', endDate: '', budget: '0', plateId: '', plateDistrict: '' })
     setModalOpen(true)
   }
   const openEdit = (p: DashProject) => {
@@ -15703,6 +15745,7 @@ function ProjectsManagementView() {
       title: p.title, description: p.description ?? '', sector: p.sector, status: p.status,
       progress: String(p.progress), location: p.location ?? '', district: p.district ?? '',
       endDate: p.endDate ? p.endDate.slice(0, 10) : '', budget: String(p.budget),
+      plateId: '', plateDistrict: '',
     })
     setModalOpen(true)
   }
@@ -15714,6 +15757,11 @@ function ProjectsManagementView() {
     }
     setSaving(true)
     try {
+      // district final : si une plaque a été sélectionnée, on utilise son
+      // quartier (plateDistrict) ; sinon on garde le quartier saisi manuellement.
+      // Une valeur vide → null côté API → le projet s'affiche sur toutes les
+      // plaques (filtre OR null dans le GET public).
+      const finalDistrict = form.plateDistrict.trim() || form.district.trim() || null
       const payload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
@@ -15721,7 +15769,7 @@ function ProjectsManagementView() {
         status: form.status,
         progress: parseInt(form.progress, 10) || 0,
         location: form.location.trim() || null,
-        district: form.district.trim() || null,
+        district: finalDistrict,
         endDate: form.endDate || null,
         budget: parseInt(form.budget, 10) || 0,
       }
@@ -15912,8 +15960,46 @@ function ProjectsManagementView() {
               </div>
               <div className="grid gap-1.5">
                 <Label className="text-xs font-semibold text-[#1A1A1A]/70">Quartier</Label>
-                <Input value={form.district} onChange={(e) => setForm((f) => ({ ...f, district: e.target.value }))} placeholder="Plateau" className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
+                <Input value={form.plateDistrict || form.district} onChange={(e) => setForm((f) => ({ ...f, district: e.target.value, plateId: '', plateDistrict: '' }))} placeholder="Plateau" className="border-[#d5d3d4] focus-visible:border-[#0D4FA5]" />
               </div>
+            </div>
+            {/* Plaque QR — associe le projet à une plaque citoyenne.
+                Sélectionner une plaque renseigne automatiquement son quartier
+                (plateDistrict) → le projet apparaît sur le QR code de cette
+                plaque. L'option « Toutes les plaques » (plateId='') vide le
+                district → le projet s'affiche sur tous les QR citoyens. */}
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Plaque QR</Label>
+              <Select
+                value={form.plateId || '__all__'}
+                onValueChange={(v) => {
+                  if (v === '__all__') {
+                    setForm((f) => ({ ...f, plateId: '', plateDistrict: '' }))
+                  } else {
+                    const plate = plates.find((p) => p.id === v)
+                    setForm((f) => ({
+                      ...f,
+                      plateId: v,
+                      plateDistrict: plate?.district ?? '',
+                    }))
+                  }
+                }}
+              >
+                <SelectTrigger className="border-[#d5d3d4]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Toutes les plaques (visible partout)</SelectItem>
+                  {plates.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.label}{p.district ? ` · ${p.district}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {form.plateId && (
+                <p className="text-[10px] text-[#0D4FA5]/70">
+                  Quartier auto : <strong>{form.plateDistrict || '(plaque sans quartier)'}</strong>
+                </p>
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>

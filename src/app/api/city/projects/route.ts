@@ -64,18 +64,28 @@ export async function GET(req: NextRequest) {
 
     const mairieCtx = await requireCityMairie(req)
     // Construction du where :
-    // - Public : status planned/ongoing seulement
-    // - Mairie : ses projets + ceux sans mairie (null)
+    // - Public : status planned/ongoing seulement (les projets terminés
+    //   ne sont plus affichés sur les QR citoyens).
+    //   IMPORTANT : le paramètre ?status= ne peut pas élargir cette
+    //   restriction — un citoyen ne peut pas forcer ?status=completed.
+    // - Mairie : ses projets + ceux sans mairie (null), tous statuts.
     // - District : si fourni, on inclut aussi les projets SANS district
     //   (null) pour qu'ils s'affichent partout (pas seulement dans un quartier)
     const where: Record<string, unknown> = {}
     if (mairieCtx) {
       where.OR = [{ mairieId: mairieCtx.mairieId }, { mairieId: null }]
+      // Mairie : peut filtrer par n'importe quel statut (planned/ongoing/completed)
+      if (status) where.status = status
     } else {
-      where.status = { in: ['planned', 'ongoing'] }
+      // Public : restriction stricte aux statuts visibles citoyen.
+      // ?status= peut seulement affiner (planned OU ongoing), jamais élargir.
+      if (status && (status === 'planned' || status === 'ongoing')) {
+        where.status = status
+      } else {
+        where.status = { in: ['planned', 'ongoing'] }
+      }
     }
     if (sector) where.sector = sector
-    if (status) where.status = status
     if (district) {
       // Inclut les projets du district + ceux sans district (visibles par tous)
       where.AND = [{ OR: [{ district }, { district: null }] }]
