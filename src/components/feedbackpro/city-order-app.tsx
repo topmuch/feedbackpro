@@ -54,7 +54,72 @@ const CATEGORY_COLORS: Record<string, string> = {
   coiffure: '#7C3AED',
 }
 
+// Convertit un nombre en mots français (5000 → "cinq mille")
 const TITLE_FONT: React.CSSProperties = { fontFamily: 'Arial, Helvetica, sans-serif' }
+
+function nombreEnLettres(n: number): string {
+  if (n === 0) return 'zéro'
+  const unités = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize']
+  const dizaines = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante', 'soixante', 'quatre-vingt', 'quatre-vingt']
+  let mots = ''
+  const milliers = Math.floor(n / 1000)
+  const reste = n % 1000
+  if (milliers > 0) {
+    mots += milliers === 1 ? 'mille' : `${unités[milliers]} mille`
+    if (reste > 0) mots += ' '
+  }
+  const centaines = Math.floor(reste / 100)
+  const resteDizaine = reste % 100
+  if (centaines > 0) {
+    if (centaines === 1) mots += 'cent'
+    else if (centaines === 9 && resteDizaine === 0) mots += `${unités[centaines]} cents`
+    else mots += `${unités[centaines]} cent`
+    if (resteDizaine > 0) mots += ' '
+  }
+  if (resteDizaine > 0) {
+    if (resteDizaine < 17) {
+      mots += unités[resteDizaine]
+    } else if (resteDizaine === 80) {
+      mots += 'quatre-vingts'
+    } else {
+      const d = Math.floor(resteDizaine / 10)
+      const u = resteDizaine % 10
+      if (d === 7 || d === 9) {
+        const base = dizaines[d]
+        const suivant = u === 1 && d !== 9 ? ' et un' : `-${unités[10 + u]}`
+        mots += base + suivant
+      } else if (u === 1 && d > 1 && d !== 8) {
+        mots += `${dizaines[d]} et un`
+      } else if (u === 0) {
+        mots += dizaines[d] + (d === 8 ? 's' : '')
+      } else {
+        mots += `${dizaines[d]}-${unités[u]}`
+      }
+    }
+  }
+  return mots.trim()
+}
+
+// Parle un message puis exécute un callback APRÈS la fin de la voix
+function parlerPuisCallback(message: string, callback: () => void) {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel() // Annule toute voix en cours
+      const utterance = new SpeechSynthesisUtterance(message)
+      utterance.lang = 'fr-FR'
+      utterance.rate = 0.95
+      utterance.onend = () => callback()
+      utterance.onerror = () => callback() // En cas d'erreur, ouvre quand même
+      window.speechSynthesis.speak(utterance)
+      // Safety timeout: si la voix ne se termine pas en 10s, ouvre quand même
+      setTimeout(() => callback(), 10000)
+    } else {
+      callback()
+    }
+  } catch {
+    callback()
+  }
+}
 
 function parsePrice(p: string | number): number {
   if (typeof p === 'number') return p
@@ -133,16 +198,13 @@ export function OrderAppView({ businesses }: { businesses: OrderBusiness[] }) {
     msg += `\nTotal : ${cartTotal.toLocaleString('fr-FR')} FCFA`
     const url = `https://wa.me/${phone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(msg)}`
 
-    // Aminata parle D'ABORD, puis WhatsApp s'ouvre APRÈS (délai 3s)
-    // pour éviter que le navigateur coupe la voix à l'ouverture du nouvel onglet.
-    try {
-      parler(`Votre commande de ${cartCount} article${cartCount > 1 ? 's' : ''} pour un total de ${cartTotal.toLocaleString('fr-FR')} FCFA a été envoyée sur WhatsApp.`)
-    } catch { /* ignore */ }
-
-    // Délai pour laisser Aminata finir de parler avant d'ouvrir WhatsApp
-    setTimeout(() => {
+    // Aminata parle avec les chiffres en LETTRES, puis WhatsApp s'ouvre
+    // APRÈS la fin de la voix (onend callback — plus de coupure)
+    const totalLettres = nombreEnLettres(cartTotal)
+    const msgVocal = `Votre commande de ${cartCount} article${cartCount > 1 ? 's' : ''} pour un total de ${totalLettres} francs C F A a été envoyée sur WhatsApp.`
+    parlerPuisCallback(msgVocal, () => {
       window.open(url, '_blank', 'noopener,noreferrer')
-    }, 3500)
+    })
   }, [selected, cart, cartCount, cartTotal])
 
   // === PAGE RESTAURANT (détail menu + panier) ===
