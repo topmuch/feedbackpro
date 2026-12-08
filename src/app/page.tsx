@@ -202,22 +202,30 @@ export default function Home() {
     // VIP Staff PWA : ?vipStaff=<tag>
     const vipStaffTag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("vipStaff") : null
     if (vipStaffTag) openVipStaff(vipStaffTag)
+    // Ville Connectée — QR code commerce : ?shop=<token>
+    // L'artisan affiche ce QR dans sa boutique → le client scanne et voit
+    // directement la page du commerce (menu, contact, commande).
+    const shopTok = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("shop") : null
+    if (shopTok) {
+      openCityScan(shopTok)
+    }
     // Ville Connectée — Aminata citoyen : ?cityPlate=<token>
-    const cityPlateTok = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityPlate") : null
-    if (cityPlateTok) {
-      openCityScan(cityPlateTok)
-    } else if (typeof window !== "undefined") {
-      // PWA standalone : si la PWA est installée et lancée sans token de plaque,
-      // on redirige vers la DERNIÈRE plaque visitée (stockée en localStorage).
-      // Corrige le bug "la PWA installée affiche le site au lieu de l'app citoyenne".
-      const isStandalone =
-        window.matchMedia?.("(display-mode: standalone)").matches === true ||
-        (navigator as unknown as { standalone?: boolean }).standalone === true
-      if (isStandalone) {
-        const lastPlate = localStorage.getItem("city_last_plate")
-        if (lastPlate) {
-          window.history.replaceState({}, "", `/?cityPlate=${lastPlate}`)
-          openCityScan(lastPlate)
+    else if (typeof window !== "undefined") {
+      const cityPlateTok = new URLSearchParams(window.location.search).get("cityPlate")
+      if (cityPlateTok) {
+        openCityScan(cityPlateTok)
+      } else {
+        // PWA standalone : si la PWA est installée et lancée sans token de plaque,
+        // on redirige vers la DERNIÈRE plaque visitée (stockée en localStorage).
+        const isStandalone =
+          window.matchMedia?.("(display-mode: standalone)").matches === true ||
+          (navigator as unknown as { standalone?: boolean }).standalone === true
+        if (isStandalone) {
+          const lastPlate = localStorage.getItem("city_last_plate")
+          if (lastPlate) {
+            window.history.replaceState({}, "", `/?cityPlate=${lastPlate}`)
+            openCityScan(lastPlate)
+          }
         }
       }
     }

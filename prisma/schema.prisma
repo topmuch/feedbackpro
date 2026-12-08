@@ -1870,6 +1870,7 @@ model CityIncident {
 model CityArtisan {
   id              String   @id @default(cuid())
   mairieId        String?
+  qrToken         String?  @unique                // token QR code commerce (pour ?shop=<token>)
   name            String
   trade           String                          // "Plombier", "Électricien", "Menuisier"
   category        String   @default("artisan")    // artisan | commerce | restaurant | coiffure | mecanicien | telephonie | nettoyage

@@ -15,6 +15,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import crypto from 'crypto'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -178,6 +179,17 @@ export async function GET(req: NextRequest) {
   const lat = url.searchParams.get('lat')
   const lng = url.searchParams.get('lng')
   const radius = url.searchParams.get('radius') ?? '500'
+  const shopToken = url.searchParams.get('shop')
+
+  // Mode QR code commerce : ?shop=<token> → retourne UN seul commerce
+  // (pour le QR code affiché dans la boutique du commerçant)
+  if (shopToken) {
+    const shop = await db.cityArtisan.findFirst({
+      where: { qrToken: shopToken, active: true },
+    })
+    if (!shop) return fail('Commerce introuvable', 404)
+    return ok({ artisans: [serialize(shop)], count: 1 })
+  }
 
   const where: { verified?: boolean; active?: boolean; district?: string } = {
     verified: true,
@@ -295,8 +307,14 @@ export async function POST(req: NextRequest) {
     lng = b.lng
   }
 
+  // Génère un qrToken unique pour le QR code commerce (?shop=<token>)
+  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
+  const rand = crypto.randomBytes(3).toString('hex')
+  const qrToken = `${slug}-${rand}`
+
   const artisan = await db.cityArtisan.create({
     data: {
+      qrToken,
       name,
       trade,
       phone,

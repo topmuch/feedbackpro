@@ -164,6 +164,7 @@ type CityIncident = {
 
 type CityArtisan = {
   id: string
+  qrToken?: string | null
   name: string
   trade: string
   phone: string
@@ -4588,6 +4589,7 @@ function ArtisansView({
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Téléphone</th>
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Badges</th>
                 <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">Note</th>
+                <th className="px-4 py-3 font-semibold text-[#1A1A1A]/70">QR Boutique</th>
                 <th className="px-4 py-3 text-right font-semibold text-[#1A1A1A]/70">Contacts</th>
               </tr>
             </thead>
@@ -4645,6 +4647,9 @@ function ArtisansView({
                     <span className="font-semibold tabular-nums text-[#1A1A1A]">
                       {a.contactCount}
                     </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <ShopQrCell qrToken={a.qrToken} name={a.name} />
                   </td>
                 </tr>
               ))}
@@ -15942,5 +15947,101 @@ function ProjectsManagementView() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+// ============================================================
+// ShopQrCell — QR code inline + bouton Partager (tableau artisans)
+// ============================================================
+
+function ShopQrCell({ qrToken, name }: { qrToken: string | null | undefined; name: string }) {
+  const { toast } = useToast()
+  const [qrUrl, setQrUrl] = useState<string | null>(null)
+  const [showDialog, setShowDialog] = useState(false)
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://feedback.qrbags.com'
+  const shopUrl = qrToken ? `${origin}/?shop=${qrToken}` : null
+
+  useEffect(() => {
+    if (!shopUrl) return
+    let cancelled = false
+    import('qrcode').then((QRCode) => {
+      QRCode.toDataURL(shopUrl, { width: 200, margin: 1, color: { dark: '#0D4FA5', light: '#FFFFFF' } })
+        .then((url: string) => { if (!cancelled) setQrUrl(url) })
+        .catch(() => {})
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [shopUrl])
+
+  if (!qrToken || !shopUrl) {
+    return <span className="text-xs text-[#1A1A1A]/30">—</span>
+  }
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${name} — Commander`, url: shopUrl })
+      } catch { /* annulé */ }
+    } else {
+      try {
+        await navigator.clipboard.writeText(shopUrl)
+        toast({ title: 'Lien copié', description: shopUrl })
+      } catch {
+        toast({ title: 'Lien', description: shopUrl })
+      }
+    }
+  }
+
+  const handleDownload = () => {
+    if (!qrUrl) return
+    const a = document.createElement('a')
+    a.href = qrUrl
+    a.download = `qr-${name.toLowerCase().replace(/\s+/g, '-')}.png`
+    a.click()
+  }
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        {qrUrl && (
+          <img src={qrUrl} alt={`QR ${name}`} className="h-10 w-10 rounded-md border border-[#EAE5DC]" />
+        )}
+        <div className="flex flex-col gap-1">
+          <button onClick={() => setShowDialog(true)} className="rounded-md bg-[#0D4FA5]/10 px-2 py-1 text-[10px] font-bold text-[#0D4FA5] hover:bg-[#0D4FA5]/20">
+            Agrandir
+          </button>
+          <button onClick={handleShare} className="rounded-md bg-[#059669]/10 px-2 py-1 text-[10px] font-bold text-[#059669] hover:bg-[#059669]/20">
+            Partager
+          </button>
+        </div>
+      </div>
+
+      {/* Dialog QR agrandi + téléchargement */}
+      <Dialog open={showDialog} onOpenChange={setShowDialog}>
+        <DialogContent className="sm:max-w-[320px]">
+          <DialogHeader>
+            <DialogTitle className="text-center text-[#0D4FA5]">QR Code — {name}</DialogTitle>
+            <DialogDescription className="text-center">
+              Affichez ce QR dans votre boutique. Les clients scannent et commandent directement.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3 py-4">
+            {qrUrl ? (
+              <img src={qrUrl} alt={`QR ${name}`} className="h-48 w-48 rounded-xl border-2 border-[#EAE5DC]" />
+            ) : (
+              <Loader2 className="h-8 w-8 animate-spin text-[#0D4FA5]" />
+            )}
+            <p className="text-[10px] text-[#1A1A1A]/50 break-all">{shopUrl}</p>
+            <div className="flex gap-2">
+              <Button onClick={handleDownload} className="gap-1.5 bg-[#0D4FA5] text-white hover:bg-[#0A3D82]">
+                <Download className="size-3.5" /> Télécharger PNG
+              </Button>
+              <Button variant="outline" onClick={handleShare} className="gap-1.5">
+                Partager
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

@@ -1686,6 +1686,26 @@ export function CityScanView({
   qrToken: string
   onExit?: () => void
 }) {
+  // --- Mode QR code commerce (?shop=<token>) ---
+  // Si l'URL contient ?shop=, on affiche directement la page du commerce
+  // (menu, contact, commande) au lieu du menu citoyen général.
+  // Wrapper sans hooks → pas de violation des rules-of-hooks.
+  const shopToken = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('shop')
+    : null
+  if (shopToken) {
+    return <ShopView token={shopToken} onExit={onExit} />
+  }
+  return <CityScanViewInner qrToken={qrToken} onExit={onExit} />
+}
+
+function CityScanViewInner({
+  qrToken,
+  onExit,
+}: {
+  qrToken: string
+  onExit?: () => void
+}) {
   const { toast } = useToast()
 
   // --- Langue (i18n) — FR / WO / EN, persistée dans localStorage ---
@@ -15173,3 +15193,277 @@ function MesSignalementsView({
 // ============================================================
 
 export default CityScanView
+
+// ============================================================
+// ShopView — Page commerce directe (QR code artisan)
+// ------------------------------------------------------------
+// Quand un client scanne le QR code d'un commerce (?shop=<token>),
+// cette vue s'affiche à la place du menu citoyen général. Elle montre
+// UNIQUEMENT le commerce : photo, nom, menu/tarifs, contact, commande.
+// ============================================================
+
+function ShopView({ token, onExit }: { token: string; onExit?: () => void }) {
+  const { toast } = useToast()
+  const [business, setBusiness] = useState<CityBusiness | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    ;(async () => {
+      try {
+        const res = await fetch(`/api/city/artisans?shop=${encodeURIComponent(token)}`, { cache: 'no-store' })
+        const json = (await res.json().catch(() => null)) as
+          | { ok: true; data: { artisans?: CityBusiness[] } }
+          | { ok: false; error?: string }
+          | null
+        if (cancelled) return
+        if (json?.ok && json.data?.artisans && json.data.artisans.length > 0) {
+          setBusiness(json.data.artisans[0])
+        } else {
+          setError(json && !json.ok ? (json.error ?? 'Commerce introuvable') : 'Commerce introuvable')
+        }
+      } catch {
+        if (!cancelled) setError('Erreur réseau. Vérifiez votre connexion.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [token])
+
+  // Parse le menu (restaurants premium)
+  const menuItems = useMemo<Array<{ name: string; price: string | number; photoUrl?: string | null }> | null>(() => {
+    if (!business?.menu) return null
+    try {
+      const parsed = typeof business.menu === 'string' ? JSON.parse(business.menu) : business.menu
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((it: unknown): it is Record<string, unknown> => typeof it === 'object' && it !== null && 'name' in it)
+          .slice(0, 8)
+          .map((it) => ({
+            name: String(it.name ?? ''),
+            price: it.price ?? '',
+            photoUrl: (it.photoUrl as string | null | undefined) ?? null,
+          }))
+      }
+    } catch { /* ignore */ }
+    return null
+  }, [business?.menu])
+
+  // Parse la grille tarifaire (artisans premium)
+  const priceGridItems = useMemo<Array<{ service: string; price: string | number; unit?: string }> | null>(() => {
+    if (!business?.priceGrid) return null
+    try {
+      const parsed = typeof business.priceGrid === 'string' ? JSON.parse(business.priceGrid) : business.priceGrid
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((it: unknown): it is Record<string, unknown> => typeof it === 'object' && it !== null && ('service' in it || 'name' in it))
+          .slice(0, 6)
+          .map((it) => ({
+            service: String(it.service ?? it.name ?? ''),
+            price: it.price ?? '',
+            unit: (it.unit as string | undefined) ?? undefined,
+          }))
+      }
+    } catch { /* ignore */ }
+    return null
+  }, [business?.priceGrid])
+
+  /** URL WhatsApp pré-remplie pour commander. */
+  const buildWhatsAppOrderUrl = (): string | null => {
+    if (!business?.whatsapp) return null
+    let msg = `Bonjour ${business.name}, je souhaite commander : `
+    if (menuItems && menuItems.length > 0) {
+      msg += menuItems.map((m) => `${m.name} (${m.price})`).join(', ')
+    } else {
+      msg += '(précisez votre commande)'
+    }
+    return `https://wa.me/${business.whatsapp.replace(/[^\d]/g, '')}?text=${encodeURIComponent(msg)}`
+  }
+
+  const color = business ? businessCategoryColor(business.category) : '#0D4FA5'
+  const orderUrl = business ? buildWhatsAppOrderUrl() : null
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FAFAF7]">
+        <Loader2 className="size-8 animate-spin text-[#0D4FA5]" />
+      </div>
+    )
+  }
+
+  if (error || !business) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAFAF7] p-6 text-center">
+        <AlertTriangle className="size-10 text-[#E30613]" />
+        <p className="text-sm font-semibold text-[#1A1A1A]">{error || 'Commerce introuvable'}</p>
+        <p className="text-xs text-[#1A1A1A]/50">Ce QR code n'est peut-être plus actif.</p>
+        {onExit && (
+          <button onClick={onExit} className="mt-4 rounded-xl bg-[#0D4FA5] px-4 py-2 text-sm font-bold text-white">
+            Retour
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAF7]">
+      <main className="mx-auto max-w-md px-4 py-6">
+        {/* Header commerce */}
+        <div className="rounded-2xl bg-white p-6 shadow-sm text-center">
+          {/* Photo circulaire + badge promo */}
+          <div className="relative mx-auto mb-3 w-24">
+            {business.photoUrl ? (
+              <img src={business.photoUrl} alt={business.name} className="h-24 w-24 rounded-full object-cover mx-auto shadow-sm ring-2 ring-white" />
+            ) : (
+              <div className="flex h-24 w-24 items-center justify-center rounded-full mx-auto shadow-sm ring-2 ring-white" style={{ backgroundColor: `${color}15` }}>
+                {business.category?.toLowerCase() === 'restaurant' ? (
+                  <Utensils className="size-8" style={{ color }} />
+                ) : business.category?.toLowerCase() === 'coiffure' ? (
+                  <Scissors className="size-8" style={{ color }} />
+                ) : (
+                  <ShoppingBag className="size-8" style={{ color }} />
+                )}
+              </div>
+            )}
+            {business.offerText && (
+              <span className="absolute -right-1 -top-1 flex size-9 items-center justify-center rounded-full bg-[#E30613] text-[10px] font-bold text-white shadow-md ring-2 ring-white">
+                {business.offerText.match(/-?\d+%/)?.[0] || 'Promo'}
+              </span>
+            )}
+          </div>
+
+          <h1 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>{business.name}</h1>
+          <span className="mt-1 inline-block rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ backgroundColor: `${color}20`, color }}>
+            {business.category}
+          </span>
+          <p className="mt-1 text-sm text-[#1A1A1A]/65">{business.trade}</p>
+
+          {/* Offre flash */}
+          {business.offerText && (
+            <div className="mt-3 rounded-xl bg-[#E30613]/5 px-3 py-2">
+              <p className="text-xs font-bold text-[#E30613]">🔥 {business.offerText}</p>
+            </div>
+          )}
+
+          {/* Horaires */}
+          {business.hours && (
+            <p className="mt-2 flex items-center justify-center gap-1 text-xs text-[#1A1A1A]/55">
+              <Clock className="size-3" /> {business.hours}
+            </p>
+          )}
+
+          {/* Adresse */}
+          {business.address && (
+            <p className="mt-1 flex items-center justify-center gap-1 text-xs text-[#1A1A1A]/55">
+              <MapPin className="size-3" /> {business.address}
+            </p>
+          )}
+
+          {/* Note */}
+          {typeof business.rating === 'number' && business.rating > 0 && (
+            <p className="mt-1 flex items-center justify-center gap-1 text-xs font-semibold text-[#C9A961]">
+              <Star className="size-3 fill-[#C9A961]" /> {business.rating.toFixed(1)}
+              {typeof business.reviewCount === 'number' && business.reviewCount > 0 && (
+                <span className="font-normal text-[#1A1A1A]/40">({business.reviewCount})</span>
+              )}
+            </p>
+          )}
+        </div>
+
+        {/* Description */}
+        {business.description && (
+          <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm">
+            <p className="text-sm leading-relaxed text-[#1A1A1A]/70">{business.description}</p>
+          </div>
+        )}
+
+        {/* Menu (restaurants) */}
+        {menuItems && menuItems.length > 0 && (
+          <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-[#FF6B00]">🍽️ Menu</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {menuItems.map((item, idx) => (
+                <div key={idx} className="overflow-hidden rounded-xl bg-[#FAFAF7] border border-[#EAE5DC]">
+                  {item.photoUrl ? (
+                    <div className="h-20 w-full overflow-hidden">
+                      <img src={item.photoUrl} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
+                    </div>
+                  ) : null}
+                  <div className="p-2">
+                    <p className="text-xs font-bold text-[#1A1A1A]">{item.name}</p>
+                    <p className="text-xs font-semibold" style={{ color }}>{item.price}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Grille tarifaire (artisans) */}
+        {priceGridItems && priceGridItems.length > 0 && (
+          <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-[#00A651]">🔧 Tarifs</h2>
+            <div className="space-y-2">
+              {priceGridItems.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between rounded-lg bg-[#FAFAF7] px-3 py-2">
+                  <span className="text-xs font-medium text-[#1A1A1A]">{item.service}</span>
+                  <span className="text-xs font-bold" style={{ color }}>{item.price}{item.unit ? ` / ${item.unit}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Boutons d'action */}
+        <div className="mt-4 space-y-2">
+          {/* Appeler */}
+          <button
+            onClick={() => {
+              try { parler(`Mise en relation avec ${business.name}.`) } catch { /* ignore */ }
+              window.location.href = `tel:${business.phone.replace(/\s/g, '')}`
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D4FA5] py-4 text-sm font-bold text-white shadow-lg transition hover:bg-[#0A3D82]"
+          >
+            <Phone className="size-5" />
+            Appeler
+          </button>
+
+          {/* Commander WhatsApp */}
+          {orderUrl && (
+            <button
+              onClick={() => {
+                try { parler('Ouverture de WhatsApp pour commander.') } catch { /* ignore */ }
+                window.open(orderUrl, '_blank', 'noopener,noreferrer')
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#059669] py-4 text-sm font-bold text-white shadow-lg transition hover:bg-[#047857]"
+            >
+              <MessageCircle className="size-5" />
+              Commander sur WhatsApp
+            </button>
+          )}
+
+          {/* Bouton WhatsApp direct (sans commande) */}
+          {business.whatsapp && !orderUrl && (
+            <button
+              onClick={() => window.open(`https://wa.me/${business.whatsapp.replace(/[^\d]/g, '')}`, '_blank', 'noopener,noreferrer')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#059669] py-4 text-sm font-bold text-white shadow-lg transition hover:bg-[#047857]"
+            >
+              <MessageCircle className="size-5" />
+              Contacter sur WhatsApp
+            </button>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="mt-6 text-center">
+          <img src="/feedvoice/logo@2x.png" alt="FeedVoice" className="mx-auto h-8 w-auto opacity-60" />
+          <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Powered by FeedVoice · Ville Connectée</p>
+        </div>
+      </main>
+    </div>
+  )
+}

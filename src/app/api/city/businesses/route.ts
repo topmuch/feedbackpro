@@ -37,6 +37,7 @@ import { ok, fail } from '@/lib/session'
 import { dispatchNotification } from '@/lib/notification-engine'
 import { requireCityMairie } from '@/lib/guards'
 import { limiteTaux } from '@/lib/rate-limit'
+import crypto from 'crypto'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -295,8 +296,14 @@ export async function POST(req: NextRequest) {
     mairieId = plate?.mairieId ?? null
   }
 
+  // Génère un qrToken unique pour le QR code commerce (?shop=<token>)
+  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
+  const rand = crypto.randomBytes(3).toString('hex')
+  const qrToken = `${slug}-${rand}`
+
   const business = await db.cityArtisan.create({
     data: {
+      qrToken,
       name,
       trade,
       category,
