@@ -142,9 +142,7 @@ export function DemoView({ onBack }: { onBack: () => void }) {
             Retour
           </button>
           <div className="flex items-center gap-2">
-            <span className="text-lg font-bold text-[#0D4FA5]" style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
-              FeedVoice
-            </span>
+            <img src="/feedvoice/logo@2x.png" alt="FeedVoice" className="h-7 w-auto" />
             <span className="rounded-full bg-[#FFD700]/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B8860B]">
               Démo
             </span>
@@ -155,6 +153,7 @@ export function DemoView({ onBack }: { onBack: () => void }) {
       <main className="mx-auto max-w-5xl px-4 py-8">
         {/* Hero */}
         <div className="mb-8 text-center">
+          <img src="/feedvoice/logo@2x.png" alt="FeedVoice" className="mx-auto mb-4 h-14 w-auto" />
           <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-[#0D4FA5]/5 px-4 py-1.5">
             <Volume2 size={16} className="text-[#0D4FA5]" />
             <span className="text-xs font-bold uppercase tracking-wide text-[#0D4FA5]">Assistante vocale IA</span>

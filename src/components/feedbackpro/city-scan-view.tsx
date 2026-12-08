@@ -6628,47 +6628,74 @@ function BusinessCard({
         </span>
       )}
 
-      {/* Photo banner — full width, top of card (3x larger than thumbnail) */}
-      {business.photoUrl && (
-        <img
-          src={business.photoUrl}
-          alt={business.name}
-          className="mb-3 h-32 w-full rounded-xl object-cover"
-          loading="lazy"
-        />
-      )}
-
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-              {business.name}
-            </h3>
-            {business.verified && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0066CC]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0066CC]">
-                <BadgeCheck className="size-3" />
-                Vérifié
-              </span>
-            )}
-            {business.isPremium && (
-              <Badge className="bg-[#C9A961]/15 text-[#C9A961]">
-                <Star className="size-3 fill-[#C9A961]" />
-                Premium
-              </Badge>
+      {/* Photo circulaire + badge promo overlay (style carte restaurant moderne) */}
+      <div className="relative mx-auto mb-3 w-24">
+        {business.photoUrl ? (
+          <img
+            src={business.photoUrl}
+            alt={business.name}
+            className="h-24 w-24 rounded-full object-cover mx-auto shadow-sm ring-2 ring-white"
+            loading="lazy"
+          />
+        ) : (
+          <div
+            className="flex h-24 w-24 items-center justify-center rounded-full mx-auto shadow-sm ring-2 ring-white"
+            style={{ backgroundColor: `${color}15` }}
+          >
+            {business.category?.toLowerCase() === 'restaurant' ? (
+              <Utensils className="size-8" style={{ color }} />
+            ) : business.category?.toLowerCase() === 'coiffure' ? (
+              <Scissors className="size-8" style={{ color }} />
+            ) : (
+              <ShoppingBag className="size-8" style={{ color }} />
             )}
           </div>
-          <p className="mt-0.5 text-sm text-[#1A1A1A]/65">{business.trade}</p>
-
-          {/* Badge catégorie coloré */}
-          <span
-            className="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-            style={{ backgroundColor: `${color}20`, color }}
-          >
-            {business.category}
+        )}
+        {/* Badge promo / réduction (overlay circulaire) */}
+        {business.offerText && (
+          <span className="absolute -right-1 -top-1 flex size-9 items-center justify-center rounded-full bg-[#E30613] text-[10px] font-bold text-white shadow-md ring-2 ring-white">
+            {business.offerText.match(/-?\d+%/)?.[0] || 'Promo'}
           </span>
+        )}
+      </div>
+
+      {/* Nom centré */}
+      <div className="text-center">
+        <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+          {business.name}
+        </h3>
+      </div>
+
+      {/* Tag catégorie pill (centré, pastel) */}
+      <div className="mt-1 text-center">
+        <span
+          className="inline-block rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+          style={{ backgroundColor: `${color}20`, color }}
+        >
+          {business.category}
+        </span>
+      </div>
+
+      {/* Badges vérifié/premium (centrés) */}
+      <div className="mt-1.5 flex justify-center gap-1">
+        {business.verified && (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0066CC]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0066CC]">
+            <BadgeCheck className="size-3" />
+            Vérifié
+          </span>
+        )}
+        {business.isPremium && (
+          <Badge className="bg-[#C9A961]/15 text-[#C9A961]">
+            <Star className="size-3 fill-[#C9A961]" />
+            Premium
+          </Badge>
+        )}
+      </div>
+
+      <p className="mt-1 text-center text-sm text-[#1A1A1A]/65">{business.trade}</p>
 
           {/* Métadonnées : distance + heures + indicateur "Ouvert maintenant" */}
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#1A1A1A]/55">
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-xs text-[#1A1A1A]/55">
             {business.distance != null && (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="size-3" />
@@ -6712,12 +6739,10 @@ function BusinessCard({
 
           {/* Description tronquée */}
           {business.description && (
-            <p className="mt-2 line-clamp-2 text-xs text-[#1A1A1A]/65">
+            <p className="mt-2 line-clamp-2 text-center text-xs text-[#1A1A1A]/65">
               {business.description}
             </p>
           )}
-        </div>
-      </div>
 
       {/* Offre sponsorisée */}
       {business.isSponsored && business.sponsoredOffer && (
