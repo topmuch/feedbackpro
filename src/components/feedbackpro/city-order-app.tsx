@@ -132,9 +132,18 @@ export function OrderAppView({ businesses }: { businesses: OrderBusiness[] }) {
     })
     msg += `\nTotal : ${cartTotal.toLocaleString('fr-FR')} FCFA`
     const url = `https://wa.me/${phone.replace(/[^\d]/g, '')}?text=${encodeURIComponent(msg)}`
-    try { parler('Votre commande a été envoyée sur WhatsApp.') } catch { /* ignore */ }
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }, [selected, cart, cartTotal])
+
+    // Aminata parle D'ABORD, puis WhatsApp s'ouvre APRÈS (délai 3s)
+    // pour éviter que le navigateur coupe la voix à l'ouverture du nouvel onglet.
+    try {
+      parler(`Votre commande de ${cartCount} article${cartCount > 1 ? 's' : ''} pour un total de ${cartTotal.toLocaleString('fr-FR')} FCFA a été envoyée sur WhatsApp.`)
+    } catch { /* ignore */ }
+
+    // Délai pour laisser Aminata finir de parler avant d'ouvrir WhatsApp
+    setTimeout(() => {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }, 3500)
+  }, [selected, cart, cartCount, cartTotal])
 
   // === PAGE RESTAURANT (détail menu + panier) ===
   if (selected) {

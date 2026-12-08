@@ -118,32 +118,56 @@ async function main() {
   // 3. Commerces/restaurants/artisans/coiffure de démo (idempotent par name+phone)
   const existingBusinesses = await db.cityArtisan.count({ where: { mairieId } })
   if (existingBusinesses > 0) {
-    // Force-update des menus avec images (corrige l'ancien format photo→photoUrl)
-    const allBiz = await db.cityArtisan.findMany({ where: { mairieId, category: 'restaurant' } })
+    // Force-update des menus + bannières photo avec images
+    const allBiz = await db.cityArtisan.findMany({ where: { mairieId } })
+    const photoMap = {
+      'Restaurant Chez Adja': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/522bb35acefe.jpg',
+      'Téranga Fast Food': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ad772c456e6d.jpg',
+      'Le Plateau Gourmet': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/8a1aea832bc8.jpg',
+      'Boutique Alizé': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/5e155214e203.jpg',
+      'Téléphonie Plateau Mobile': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/87bd2391d7d0.jpg',
+      'Salon Élégance': 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/1f2647bd1f2e.jpeg',
+    }
+    let menuUpdated = 0
+    let photoUpdated = 0
     for (const biz of allBiz) {
+      const updateData = {}
+      // Update bannière photo
+      if (photoMap[biz.name]) {
+        updateData.photoUrl = photoMap[biz.name]
+        photoUpdated++
+      }
+      // Update menu avec images
       if (biz.name === 'Restaurant Chez Adja') {
-        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+        updateData.menu = JSON.stringify([
           { name: 'Thieboudienne poisson', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
           { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
           { name: 'Riz au gras poulet', price: '2000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/2ebdb4001553.jpg' },
           { name: 'Yassa poulet', price: '2200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/df5e7881e1b3.jpg' },
-        ]) } })
+        ])
+        menuUpdated++
       } else if (biz.name === 'Téranga Fast Food') {
-        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+        updateData.menu = JSON.stringify([
           { name: 'Chawarma poulet', price: '1500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
           { name: 'Chawarma viande', price: '1800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
           { name: 'Hamburger', price: '1200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/fd6158dea9f2.jpg' },
           { name: 'Frites + sauce', price: '800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ee590bb6ae73.jpg' },
-        ]) } })
+        ])
+        menuUpdated++
       } else if (biz.name === 'Le Plateau Gourmet') {
-        await db.cityArtisan.update({ where: { id: biz.id }, data: { menu: JSON.stringify([
+        updateData.menu = JSON.stringify([
           { name: 'Filet de boeuf sauce au poivre', price: '6500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/09857f56d922.jpg' },
           { name: 'Poulet rôti aux herbes', price: '4500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/f8916e153a42.jpg' },
           { name: 'Salade continentale', price: '3000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/62bc25b480f1.jpg' },
-        ]) } })
+        ])
+        menuUpdated++
+      }
+      if (Object.keys(updateData).length > 0) {
+        await db.cityArtisan.update({ where: { id: biz.id }, data: updateData })
       }
     }
-    if (allBiz.length > 0) console.log(`✓ Menus restaurant mis à jour avec images (${allBiz.length} restaurants)`)
+    if (menuUpdated > 0) console.log(`✓ Menus restaurant mis à jour avec images (${menuUpdated})`)
+    if (photoUpdated > 0) console.log(`✓ Bannières photo mises à jour (${photoUpdated} commerces)`)
     console.log(`✓ ${existingBusinesses} commerce(s)/artisan(s) existe(nt) déjà — skip seed`)
     return
   }
@@ -175,6 +199,7 @@ async function main() {
       lng: -17.4440,
       hours: 'Lun-Dim 11h-22h',
       description: 'Cuisine sénégalaise traditionnelle. Thieboudienne, yassa, mafé.',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/522bb35acefe.jpg',
       verified: true,
       status: 'approved',
       premium: true,
@@ -194,6 +219,7 @@ async function main() {
       lng: -17.4420,
       hours: 'Lun-Sam 10h-23h',
       description: 'Chawarma, burgers, tacos. Sur place ou à emporter.',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ad772c456e6d.jpg',
       verified: true,
       status: 'approved',
       premium: false,
@@ -211,6 +237,7 @@ async function main() {
       lng: -17.4450,
       hours: 'Mar-Dim 19h-23h30',
       description: 'Restaurant européen-sénégalais. Terrasse climatisée.',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/8a1aea832bc8.jpg',
       verified: true,
       status: 'approved',
       premium: true,
@@ -232,6 +259,7 @@ async function main() {
       lat: 14.6930,
       lng: -17.4410,
       hours: 'Lun-Sam 8h-20h',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/5e155214e203.jpg',
       description: 'Épicerie, produits frais, boissons. Livraison quartier.',
       verified: true,
       status: 'approved',
@@ -248,6 +276,7 @@ async function main() {
       lat: 14.6920,
       lng: -17.4460,
       hours: 'Lun-Sam 9h-19h',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/87bd2391d7d0.jpg',
       description: 'Vente et réparation téléphones, accessoires, recharge credit.',
       verified: true,
       status: 'approved',
@@ -302,6 +331,7 @@ async function main() {
       lat: 14.6945,
       lng: -17.4455,
       hours: 'Mar-Dim 9h-19h',
+      photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/1f2647bd1f2e.jpeg',
       description: 'Coiffure femme, tresses, tissage, soins capillaires.',
       verified: true,
       status: 'approved',
