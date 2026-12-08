@@ -131,6 +131,7 @@ import {
   setLastViewedNow,
   type MyIncident,
 } from '@/lib/citizen-signalements'
+import { OrderAppView } from '@/components/feedbackpro/city-order-app'
 
 // ============================================================
 // Types (contrat API — formes sérialisées par /api/city/*)
@@ -5628,6 +5629,16 @@ function ArtisansView({
         onCancel={() => setShowRegForm(false)}
         onSuccess={() => setShowRegForm(false)}
       />
+    )
+  }
+
+  // App de commande (style Uber Eats) pour les onglets Restaurants et Commerces
+  if (activeTab === 'restaurant' || activeTab === 'commerce') {
+    return (
+      <div>
+        <ServiceBackButton label="Retour aux catégories" onClick={() => setActiveTab(null)} />
+        <OrderAppView businesses={visibleBusinesses} />
+      </div>
     )
   }
 
