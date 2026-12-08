@@ -70,30 +70,30 @@ async function main() {
 
   // 3. Créer les businesses de démo
   const menuRestaurant = JSON.stringify([
-    { name: 'Thieboudienne poisson (thiof)', price: '2500 FCFA', photo: null },
-    { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photo: null },
-    { name: 'Yassa poulet', price: '2000 FCFA', photo: null },
-    { name: 'Mafé viande', price: '2200 FCFA', photo: null },
-    { name: 'Riz gras poulet', price: '2000 FCFA', photo: null },
-    { name: 'Soupe kandia', price: '2500 FCFA', photo: null },
-    { name: 'Attieké poisson', price: '1500 FCFA', photo: null },
-    { name: 'Frites (grande portion)', price: '1000 FCFA', photo: null },
+    { name: 'Thieboudienne poisson (thiof)', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Yassa poulet', price: '2000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/df5e7881e1b3.jpg' },
+    { name: 'Mafé viande', price: '2200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/2ebdb4001553.jpg' },
+    { name: 'Riz gras poulet', price: '2000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/2ebdb4001553.jpg' },
+    { name: 'Soupe kandia', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Attieké poisson', price: '1500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Frites (grande portion)', price: '1000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ee590bb6ae73.jpg' },
   ])
 
   const produitsBoutiqueSac = JSON.stringify([
-    { name: 'Sac à main cuir', price: '15000 FCFA', photo: null },
-    { name: 'Sac à dos femme', price: '12000 FCFA', photo: null },
-    { name: 'Sac de soirée', price: '18000 FCFA', photo: null },
-    { name: 'Portefeuille cuir', price: '5000 FCFA', photo: null },
-    { name: 'Sac shopping', price: '8000 FCFA', photo: null },
+    { name: 'Sac à main cuir', price: '15000 FCFA', photoUrl: null },
+    { name: 'Sac à dos femme', price: '12000 FCFA', photoUrl: null },
+    { name: 'Sac de soirée', price: '18000 FCFA', photoUrl: null },
+    { name: 'Portefeuille cuir', price: '5000 FCFA', photoUrl: null },
+    { name: 'Sac shopping', price: '8000 FCFA', photoUrl: null },
   ])
 
   const produitsChaussures = JSON.stringify([
-    { name: 'Sandales cuir homme', price: '12000 FCFA', photo: null },
-    { name: 'Baskets femme', price: '18000 FCFA', photo: null },
-    { name: 'Mocassins cuir', price: '20000 FCFA', photo: null },
-    { name: 'Tonges (paire)', price: '3000 FCFA', photo: null },
-    { name: 'Bottes pluie', price: '10000 FCFA', photo: null },
+    { name: 'Sandales cuir homme', price: '12000 FCFA', photoUrl: null },
+    { name: 'Baskets femme', price: '18000 FCFA', photoUrl: null },
+    { name: 'Mocassins cuir', price: '20000 FCFA', photoUrl: null },
+    { name: 'Tonges (paire)', price: '3000 FCFA', photoUrl: null },
+    { name: 'Bottes pluie', price: '10000 FCFA', photoUrl: null },
   ])
 
   const priceGridPlombier = JSON.stringify([

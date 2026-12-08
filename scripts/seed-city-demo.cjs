@@ -123,16 +123,16 @@ async function main() {
   }
 
   const menuThieb = JSON.stringify([
-    { name: 'Thieboudienne poisson', price: '2500 FCFA', photo: null },
-    { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photo: null },
-    { name: 'Riz au gras poulet', price: '2000 FCFA', photo: null },
-    { name: 'Yassa poulet', price: '2200 FCFA', photo: null },
+    { name: 'Thieboudienne poisson', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Thiebou yapp (viande)', price: '2500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/c9d4371a4946.webp' },
+    { name: 'Riz au gras poulet', price: '2000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/2ebdb4001553.jpg' },
+    { name: 'Yassa poulet', price: '2200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/df5e7881e1b3.jpg' },
   ])
   const menuFastFood = JSON.stringify([
-    { name: 'Chawarma poulet', price: '1500 FCFA', photo: null },
-    { name: 'Chawarma viande', price: '1800 FCFA', photo: null },
-    { name: 'Hamburger', price: '1200 FCFA', photo: null },
-    { name: 'Frites + sauce', price: '800 FCFA', photo: null },
+    { name: 'Chawarma poulet', price: '1500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
+    { name: 'Chawarma viande', price: '1800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/9937689f2987.jpg' },
+    { name: 'Hamburger', price: '1200 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/fd6158dea9f2.jpg' },
+    { name: 'Frites + sauce', price: '800 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/ee590bb6ae73.jpg' },
   ])
 
   const businesses = [
@@ -189,9 +189,9 @@ async function main() {
       status: 'approved',
       premium: true,
       menu: JSON.stringify([
-        { name: 'Filet de boeuf sauce au poivre', price: '6500 FCFA', photo: null },
-        { name: 'Poulet rôti aux herbes', price: '4500 FCFA', photo: null },
-        { name: 'Salade continentale', price: '3000 FCFA', photo: null },
+        { name: 'Filet de boeuf sauce au poivre', price: '6500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/09857f56d922.jpg' },
+        { name: 'Poulet rôti aux herbes', price: '4500 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/f8916e153a42.jpg' },
+        { name: 'Salade continentale', price: '3000 FCFA', photoUrl: 'https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/62bc25b480f1.jpg' },
       ]),
     },
     // Commerces
@@ -372,6 +372,27 @@ async function seedNewFeatures() {
     }
     const mairieId = mairieUser.id
     const district = 'Plateau'
+
+    // --- Ensure qrToken column exists on CityArtisan (production safety) ---
+    try {
+      await ndb.$executeRawUnsafe(`ALTER TABLE "CityArtisan" ADD COLUMN "qrToken" TEXT`)
+      console.log('✓ Colonne qrToken ajoutée à CityArtisan')
+    } catch { /* colonne déjà existante — ignore */ }
+
+    // --- Backfill qrToken pour les commerces existants sans token ---
+    const withoutToken = await ndb.cityArtisan.findMany({ where: { qrToken: null }, select: { id: true, name: true } })
+    if (withoutToken.length > 0) {
+      const crypto = require('crypto')
+      for (const a of withoutToken) {
+        const slug = a.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
+        const rand = crypto.randomBytes(3).toString('hex')
+        const qrToken = `${slug}-${rand}`
+        await ndb.cityArtisan.update({ where: { id: a.id }, data: { qrToken } })
+      }
+      console.log(`✓ ${withoutToken.length} commerce(s) ont reçu un qrToken`)
+    } else {
+      console.log('✓ Tous les commerces ont déjà un qrToken')
+    }
 
     // --- Ensure tables exist (robustesse production) ---
     try {
