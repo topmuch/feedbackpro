@@ -7,18 +7,25 @@ RUN npm install -g bun
 
 WORKDIR /app
 
-# Téléchargement du code via tarball GitHub avec cache-bust explicite.
-# On n'utilise PAS `ADD <url>` : Docker met en cache le layer ADD selon
-# les en-têtes HTTP de GitHub/codeload (Cache-Control: max-age=300), ce
-# qui fait réutiliser le tarball d'un commit précédent même après un push.
-# Avec RUN curl + ARG CACHEBUST référencé dans la commande, le cache key
-# change à chaque valeur de CACHEBUST → re-téléchargement forcé du
-# tarball = toujours le dernier commit de main.
-ARG CACHEBUST=99
-RUN echo "cachebust=$CACHEBUST" && \
-    curl -fsSL "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
+# Téléchargement du code via tarball GitHub avec cache-bust basé sur
+# le commit SHA. Coolify passe automatiquement SOURCE_COMMIT (git SHA)
+# comme build arg — on l'utilise pour invalider le cache Docker à chaque
+# nouveau commit. Si SOURCE_COMMIT n'est pas défini, le fallback est
+# statique mais le changement régulier du Dockerfile bust le cache.
+#
+# IMPORTANT : Ne JAMAIS utiliser ADD <url> — Docker met en cache le
+# layer ADD selon les en-têtes HTTP Cache-Control de GitHub (max-age=300),
+# ce qui fait réutiliser le tarball d'un commit précédent même après
+# un push. C'est ce qui causait le bug "ya pas de changement après le
+# déploiement".
+ARG SOURCE_COMMIT
+ARG CACHEBUST=force-2026-12-09-v2
+RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
+    rm -rf /app/* /app/.* 2>/dev/null || true && \
+    curl --no-cache -fsSL "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
     tar -xzf /tmp/code.tar.gz -C /app --strip-components=1 && rm /tmp/code.tar.gz && \
-    echo "build-v99-businesses-district-contains-radius-5km" && git log --oneline -1 2>/dev/null || echo "no git log"
+    echo "=== Code downloaded ===" && ls -la /app/scripts/ | head -20 && \
+    echo "=== Latest commit ===" && git log --oneline -5 2>/dev/null || echo "no git log"
 
 RUN bun install
 RUN npx prisma generate
