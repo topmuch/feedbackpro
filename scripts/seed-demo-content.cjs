@@ -41,10 +41,14 @@ async function main() {
   const plateId = plate.id
   const qrToken = plate.qrToken
   const district = plate.district || 'Plateau'
+  console.log(`📍 Plaque: ${plate.label} | district=${district} | token=${qrToken}`)
 
   // === 1. PROJETS MUNICIPAUX ===
-  const existingProjects = await db.cityProject.count({ where: { mairieId } })
-  if (existingProjects === 0) {
+  const existingProjectsRaw = await db.$queryRawUnsafe(`SELECT COUNT(*) as c FROM "CityProject" WHERE "mairieId" = $1`, mairieId)
+  const existingProjects = Number(existingProjectsRaw[0]?.c || 0)
+  // Force-create demo projects for Plateau if none exist with district='Plateau'
+  const plateauProjects = await db.$queryRawUnsafe(`SELECT COUNT(*) as c FROM "CityProject" WHERE "mairieId" = $1 AND ("district" = $2 OR "district" LIKE '%' || $2 || '%')`, mairieId, district)
+  if (Number(plateauProjects[0]?.c || 0) === 0) {
     const projects = [
       { title: 'Réfection Rue Mohamed V', sector: 'Voirie', status: 'ongoing', progress: 65, location: 'Rue Mohamed V', district, description: 'Réfection complète de la chaussée et trottoirs.' },
       { title: 'Rénovation Marché Sandaga', sector: 'Urbanisme', status: 'ongoing', progress: 30, location: 'Marché Sandaga', district, description: 'Rénovation des étals et toiture du marché.' },
@@ -53,48 +57,48 @@ async function main() {
     for (const p of projects) {
       await db.cityProject.create({ data: { mairieId, ...p } })
     }
-    console.log(`✓ ${projects.length} projets créés`)
+    console.log(`✓ ${projects.length} projets créés (district=${district})`)
   } else {
-    console.log(`✓ ${existingProjects} projet(s) existe(nt) déjà`)
+    console.log(`✓ ${plateauProjects[0].c} projet(s) Plateau existe(nt) déjà`)
   }
 
   // === 2. ÉVÉNEMENTS AGENDA CITOYEN ===
-  const existingEvents = await db.cityEvent.count({ where: { mairieId } })
-  if (existingEvents === 0) {
+  const plateauEvents = await db.$queryRawUnsafe(`SELECT COUNT(*) as c FROM "CityEvent" WHERE "mairieId" = $1 AND ("district" = $2 OR "district" LIKE '%' || $2 || '%')`, mairieId, district)
+  if (Number(plateauEvents[0]?.c || 0) === 0) {
     const future = new Date()
     future.setDate(future.getDate() + 30)
     const events = [
       { title: 'Concert tam-tam Place Soweto', type: 'culturel', eventDate: new Date(future.getTime() + 7 * 86400000), location: 'Place Soweto', district, organizerName: 'Association Bamtaare', organizerPhone: '+221770000111' },
       { title: 'Tournoi de football Quartier', type: 'sportif', eventDate: new Date(future.getTime() + 14 * 86400000), location: 'Terrain Plateau', district, organizerName: 'ASC Plateau', organizerPhone: '+221770000222' },
-      { title: 'Marché artisanal de fin d\'année', type: 'marche', eventDate: new Date(future.getTime() + 21 * 86400000), location: 'Place de l\'Indépendance', district, organizerName: 'Mairie de Dakar', organizerPhone: '+221338000000' },
+      { title: "Marché artisanal de fin d'année", type: 'marche', eventDate: new Date(future.getTime() + 21 * 86400000), location: "Place de l'Indépendance", district, organizerName: 'Mairie de Dakar', organizerPhone: '+221338000000' },
       { title: 'Festival de musique urbaine', type: 'festival', eventDate: new Date(future.getTime() + 35 * 86400000), location: 'Corniche Est', district, organizerName: 'Dakar Music', organizerPhone: '+221770000333' },
       { title: 'Réunion publique quartier', type: 'associatif', eventDate: new Date(future.getTime() + 3 * 86400000), location: 'Mairie de Dakar', district, organizerName: 'Conseil de Quartier', organizerPhone: '+221338000000' },
     ]
     for (const e of events) {
       await db.cityEvent.create({ data: { mairieId, plateId, qrToken, ...e } })
     }
-    console.log(`✓ ${events.length} événements créés`)
+    console.log(`✓ ${events.length} événements créés (district=${district})`)
   } else {
-    console.log(`✓ ${existingEvents} événement(s) existe(nt) déjà`)
+    console.log(`✓ ${plateauEvents[0].c} événement(s) Plateau existe(nt) déjà`)
   }
 
   // === 3. BONS PLANS & SORTIES ===
-  const existingDeals = await db.cityWeekendDeal.count({ where: { mairieId } })
-  if (existingDeals === 0) {
+  const plateauDeals = await db.$queryRawUnsafe(`SELECT COUNT(*) as c FROM "CityWeekendDeal" WHERE "mairieId" = $1 AND ("district" = $2 OR "district" LIKE '%' || $2 || '%')`, mairieId, district)
+  if (Number(plateauDeals[0]?.c || 0) === 0) {
     const next = new Date()
     next.setDate(next.getDate() + 5)
     const deals = [
       { title: 'Brunch dominical — Le Plateau Gourmet', category: 'gastronomie', eventDate: new Date(next.getTime() + 2 * 86400000 + 11 * 3600000), location: 'Rue Thiès', district, price: 8500, priceLabel: '8 500 FCFA', organizerName: 'Le Plateau Gourmet', organizerPhone: '+221771234503', isFeatured: true },
       { title: 'Concert live — Jazz au Terra', category: 'nightlife', eventDate: new Date(next.getTime() + 4 * 86400000 + 21 * 3600000), location: 'Terrasse Terra', district, price: 5000, priceLabel: '5 000 FCFA', organizerName: 'Terra Live', organizerPhone: '+221770000222', isFeatured: true },
-      { title: 'Marché artisanal du week-end', category: 'marche', eventDate: new Date(next.getTime() + 1 * 86400000 + 9 * 3600000), location: 'Place de l\'Indépendance', district, price: 0, priceLabel: 'Entrée libre', organizerName: 'Mairie de Dakar', organizerPhone: '+221338000000' },
+      { title: 'Marché artisanal du week-end', category: 'marche', eventDate: new Date(next.getTime() + 1 * 86400000 + 9 * 3600000), location: "Place de l'Indépendance", district, price: 0, priceLabel: 'Entrée libre', organizerName: 'Mairie de Dakar', organizerPhone: '+221338000000' },
       { title: 'Exposition photo — Dakar et ses quartiers', category: 'exposition', eventDate: new Date(next.getTime() + 6 * 86400000 + 10 * 3600000), location: 'Galerie Le Plateau', district, price: 0, priceLabel: 'Gratuit', organizerName: 'Collectif Photo Dakar', organizerPhone: '+221770000444' },
     ]
     for (const d of deals) {
       await db.cityWeekendDeal.create({ data: { mairieId, plateId, qrToken, status: 'active', ...d } })
     }
-    console.log(`✓ ${deals.length} bons plans créés`)
+    console.log(`✓ ${deals.length} bons plans créés (district=${district})`)
   } else {
-    console.log(`✓ ${existingDeals} bon(s) plan(s) existe(nt) déjà`)
+    console.log(`✓ ${plateauDeals[0].c} bon(s) plan(s) Plateau existe(nt) déjà`)
   }
 
   // === 4. OBJETS TROUVÉS/PERDUS ===
