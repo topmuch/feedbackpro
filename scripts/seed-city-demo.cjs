@@ -436,16 +436,18 @@ async function seedNewFeatures() {
     } catch { /* colonne déjà existante — ignore */ }
 
     // --- Backfill qrToken pour les commerces existants sans token ---
-    const withoutToken = await ndb.cityArtisan.findMany({ where: { qrToken: null }, select: { id: true, name: true } })
-    if (withoutToken.length > 0) {
+    // Utilise du SQL raw car le Prisma client peut avoir un cache obsolète
+    // qui ne voit pas les valeurs null correctement après un ALTER TABLE.
+    const withoutTokenRaw = await ndb.$queryRawUnsafe(`SELECT id, name FROM "CityArtisan" WHERE "qrToken" IS NULL`)
+    if (withoutTokenRaw.length > 0) {
       const crypto = require('crypto')
-      for (const a of withoutToken) {
+      for (const a of withoutTokenRaw) {
         const slug = a.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20)
         const rand = crypto.randomBytes(3).toString('hex')
         const qrToken = `${slug}-${rand}`
-        await ndb.cityArtisan.update({ where: { id: a.id }, data: { qrToken } })
+        await ndb.$executeRawUnsafe(`UPDATE "CityArtisan" SET "qrToken" = $1 WHERE "id" = $2`, qrToken, a.id)
       }
-      console.log(`✓ ${withoutToken.length} commerce(s) ont reçu un qrToken`)
+      console.log(`✓ ${withoutTokenRaw.length} commerce(s) ont reçu un qrToken (raw SQL)`)
     } else {
       console.log('✓ Tous les commerces ont déjà un qrToken')
     }

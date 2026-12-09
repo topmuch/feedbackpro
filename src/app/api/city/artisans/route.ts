@@ -127,16 +127,26 @@ function haversine(lat1: number, lng1: number, lat2: number, lng2: number): numb
 // ---------------------------------------------------------------
 function serialize(a: {
   id: string
-  qrToken: string
+  qrToken: string | null
   name: string
   trade: string
+  category?: string
   phone: string
+  whatsapp?: string | null
   district: string | null
   address: string | null
   lat: number | null
   lng: number | null
+  photoUrl?: string | null
+  hours?: string | null
+  description?: string | null
   verified: boolean
   premium: boolean
+  status?: string
+  menu?: string | null
+  priceGrid?: string | null
+  isSponsored?: boolean
+  offerText?: string | null
   rating: number
   reviewCount: number
   contactCount: number
@@ -149,18 +159,28 @@ function serialize(a: {
     qrToken: a.qrToken,
     name: a.name,
     trade: a.trade,
+    category: a.category ?? 'artisan',
     phone: a.phone,
+    whatsapp: a.whatsapp ?? null,
     district: a.district,
     address: a.address,
     lat: a.lat,
     lng: a.lng,
+    photoUrl: a.photoUrl ?? null,
+    hours: a.hours ?? null,
+    description: a.description ?? null,
     verified: a.verified,
     premium: a.premium,
+    status: a.status ?? 'approved',
+    menu: a.menu ?? null,
+    priceGrid: a.priceGrid ?? null,
+    isSponsored: a.isSponsored ?? false,
+    offerText: a.offerText ?? null,
     rating: a.rating,
     reviewCount: a.reviewCount,
     contactCount: a.contactCount,
     active: a.active,
-    distance: distance ?? null, // distance en mètres depuis la plaque
+    distance: distance ?? null,
     createdAt: a.createdAt.toISOString(),
     updatedAt: a.updatedAt.toISOString(),
   }
