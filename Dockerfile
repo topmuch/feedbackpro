@@ -37,4 +37,4 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATABASE_URL=file:/app/data/feedbackpro.db
 
-CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && npx prisma db push --skip-generate 2>/dev/null || true && node scripts/create-admin.cjs && node scripts/seed-city-demo.cjs && node scripts/seed-dieuppeul-demo.cjs && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
+CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && npx prisma db push --skip-generate 2>/dev/null || true && node scripts/create-admin.cjs && node scripts/seed-communes-data.cjs && node scripts/seed-city-demo.cjs && node scripts/seed-dieuppeul-demo.cjs && node scripts/seed-demo-content.cjs && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
