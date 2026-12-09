@@ -2638,3 +2638,38 @@ model CityProject {
   @@index([status])
   @@index([district])
 }
+
+// ============================================================
+// Ville Connectée — Établissements de santé
+// ------------------------------------------------------------
+// Pharmacies, médecins, cliniques, centres de santé.
+// La mairie saisit ces données depuis le dashboard.
+// Le citoyen les voit dans le module Santé du QR code.
+// ============================================================
+
+model CityHealthProvider {
+  id          String   @id @default(cuid())
+  mairieId    String?
+  name        String
+  type        String                          // pharmacie | medecin | clinique | centre_sante
+  specialty   String?
+  phone       String?
+  whatsapp    String?
+  address     String?
+  district    String?
+  lat         Float?
+  lng         Float?
+  hours       String?
+  isOnDuty    Boolean  @default(false)
+  isPremium   Boolean  @default(false)
+  description String?
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([mairieId])
+  @@index([type])
+  @@index([district])
+  @@index([status])
+  @@index([isOnDuty])
+}
