@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     const category = url.searchParams.get('category')
 
     const where: Record<string, unknown> = { status: 'active' }
-    if (district) where.district = district
+    if (district) where.district = { contains: district }
     if (type) where.type = type
     if (category) where.itemCategory = category
 

@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
       status: 'active',
       eventDate: { gte: now },
     }
-    if (district) where.district = district
+    if (district) where.district = { contains: district }
     if (type) where.type = type
 
     await db.$executeRawUnsafe(`SELECT COUNT(*) FROM "CityEvent" LIMIT 1`).catch(async () => {

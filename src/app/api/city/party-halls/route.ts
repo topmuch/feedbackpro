@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
     const available = url.searchParams.get('available')
 
     const where: Record<string, unknown> = { status: 'active' }
-    if (district) where.district = district
+    if (district) where.district = { contains: district }
     if (city) where.city = city
     if (available === '1') where.available = true
 

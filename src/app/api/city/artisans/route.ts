@@ -218,7 +218,7 @@ export async function GET(req: NextRequest) {
     active: true,
   }
   if (district && district.trim().length > 0) {
-    where.district = district.trim()
+    where.district = { contains: district.trim() }
   }
 
   const artisans = await db.cityArtisan.findMany({

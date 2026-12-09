@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   const statusFilter = url.searchParams.get('status')
   if (statusFilter === 'approved') where.status = 'approved'
   if (type && VALID_TYPES.has(type)) where.type = type
-  if (district) where.district = district
+  if (district) where.district = { contains: district }
 
   const schools = await db.citySchool.findMany({
     where,

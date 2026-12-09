@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
 
     const where: Record<string, unknown> = { status: 'active' }
     if (type) where.type = type
-    if (district) where.district = district
+    if (district) where.district = { contains: district }
     if (mairieId) where.mairieId = mairieId
 
     const providers = await db.cityHealthProvider.findMany({

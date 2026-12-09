@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
     const where: Record<string, unknown> = mairieCtx
       ? { OR: [{ mairieId: mairieCtx.mairieId }, { mairieId: null }] }
       : { status: 'active' }
-    if (district) where.district = district
+    if (district) where.district = { contains: district }
     if (city) where.city = city
     if (category) where.category = category
     if (featured === '1') where.isFeatured = true

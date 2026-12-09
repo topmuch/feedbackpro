@@ -9581,12 +9581,18 @@ function DealCard({ deal, featured }: { deal: WeekendDeal; featured?: boolean })
     window.open(deal.website, '_blank', 'noopener,noreferrer')
   }
 
+  // Format date pour le badge (ex: "15" + "DEC")
+  const dateObj = new Date(deal.eventDate)
+  const dayNum = dateObj.getDate()
+  const monthShort = dateObj.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '').toUpperCase()
+  const timeStr = dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+
   return (
     <article
-      className="overflow-hidden rounded-2xl bg-white shadow-sm"
+      className="overflow-hidden rounded-2xl bg-white shadow-sm transition hover:shadow-md"
       style={featured ? { boxShadow: '0 0 0 2px #DB2777' } : undefined}
     >
-      {/* Image / bannière catégorie */}
+      {/* Bannière image ou couleur catégorie */}
       {deal.imageUrl ? (
         <div className="relative h-32 w-full overflow-hidden bg-[#F5F5F5]">
           <img src={deal.imageUrl} alt={deal.title} className="size-full object-cover" />
@@ -9608,20 +9614,37 @@ function DealCard({ deal, featured }: { deal: WeekendDeal; featured?: boolean })
         </div>
       )}
 
+      {/* Contenu carte — style event card avec badge date */}
       <div className="p-4">
-        <h3 className="text-sm font-bold leading-tight text-[#1A1A1A]" style={TITLE_FONT}>{deal.title}</h3>
-        {deal.location && (
-          <p className="mt-1 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
-            <MapPin className="size-3" /> {deal.location}
-          </p>
-        )}
-        <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-[#1A1A1A]/70">
-          <Calendar className="size-3" /> {dealDateLabel(deal.eventDate)}
-        </p>
+        <div className="flex items-start gap-3">
+          {/* Badge date circulaire (style image jointe) */}
+          <div className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#1A1A1A] text-white">
+            <span className="text-lg font-bold leading-none">{dayNum}</span>
+            <span className="text-[9px] font-semibold uppercase tracking-wide opacity-70">{monthShort}</span>
+          </div>
+
+          {/* Titre + lieu + organisateur */}
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-bold leading-tight text-[#1A1A1A]" style={TITLE_FONT}>{deal.title}</h3>
+            {deal.location && (
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
+                <MapPin className="size-3" /> {deal.location}
+              </p>
+            )}
+            <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+              <Clock className="size-3" /> {timeStr}
+            </p>
+            {deal.organizerName && (
+              <p className="mt-0.5 text-[10px] text-[#1A1A1A]/45">par {deal.organizerName}</p>
+            )}
+          </div>
+        </div>
+
         {deal.description && (
           <p className="mt-2 text-xs leading-relaxed text-[#1A1A1A]/65">{deal.description}</p>
         )}
 
+        {/* Prix + actions */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span
             className="rounded-md px-2 py-1 text-[11px] font-bold"

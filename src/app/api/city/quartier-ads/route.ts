@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     status: 'active',
   }
   if (type && VALID_TYPES.has(type)) where.type = type
-  if (district) where.district = district
+  if (district) where.district = { contains: district }
 
   const ads = await db.cityQuartierAd.findMany({
     where,
