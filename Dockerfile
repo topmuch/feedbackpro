@@ -19,10 +19,10 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-09-v2
+ARG CACHEBUST=force-2026-12-09-v4
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
-    rm -rf /app/* /app/.* 2>/dev/null || true && \
-    curl --no-cache -fsSL "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
+    find /app -mindepth 1 -delete 2>/dev/null || true && \
+    curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
     tar -xzf /tmp/code.tar.gz -C /app --strip-components=1 && rm /tmp/code.tar.gz && \
     echo "=== Code downloaded ===" && ls -la /app/scripts/ | head -20 && \
     echo "=== Latest commit ===" && git log --oneline -5 2>/dev/null || echo "no git log"

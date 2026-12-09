@@ -10676,75 +10676,93 @@ function AgendaView({ plate }: { plate: CityPlate }) {
             </span>
           </div>
 
-          {/* Cartes événements */}
+          {/* Cartes événements — style event card avec badge date noir */}
           {events.map((ev) => {
             const color = eventTypeColor(ev.type)
+            const emoji = eventTypeEmoji(ev.type)
+            const typeLabel = eventTypeLabel(ev.type)
+            // Badge date style DealCard (ex: "15" + "DEC")
+            const dateObj = new Date(ev.eventDate)
+            const dayNum = dateObj.getDate()
+            const monthShort = dateObj
+              .toLocaleDateString('fr-FR', { month: 'short' })
+              .replace('.', '')
+              .toUpperCase()
+            const timeStr = dateObj.toLocaleTimeString('fr-FR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
             return (
               <article
                 key={ev.id}
-                className="relative overflow-hidden rounded-2xl bg-white p-4 shadow-sm"
-                style={{ borderLeft: `4px solid ${color}` }}
+                className="overflow-hidden rounded-2xl bg-white shadow-sm transition hover:shadow-md"
               >
-                {/* En-tête : badge type + date */}
-                <div className="mb-2 flex items-center justify-between">
-                  <span
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                    style={{ backgroundColor: `${color}15`, color }}
-                  >
-                    <span aria-hidden>{eventTypeEmoji(ev.type)}</span>
-                    {eventTypeLabel(ev.type)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#1A1A1A]/55">
-                    <Clock className="size-3" />
-                    {formatEventDate(ev.eventDate)}
+                {/* Bandeau couleur type événement */}
+                <div
+                  className="flex h-16 w-full items-center justify-between px-4"
+                  style={{ backgroundColor: color }}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
+                    <span aria-hidden className="text-base">{emoji}</span>
+                    {typeLabel}
                   </span>
                 </div>
 
-                {/* Titre */}
-                <h3 className="text-base font-bold text-[#1A1A1A]" style={TITLE_FONT}>
-                  {ev.title}
-                </h3>
+                {/* Corps carte */}
+                <div className="p-4">
+                  <div className="flex items-start gap-3">
+                    {/* Badge date circulaire noir (style image jointe) */}
+                    <div className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#1A1A1A] text-white">
+                      <span className="text-lg font-bold leading-none">{dayNum}</span>
+                      <span className="text-[9px] font-semibold uppercase tracking-wide opacity-70">{monthShort}</span>
+                    </div>
 
-                {/* Lieu */}
-                {ev.location && ev.location.trim().length > 0 && (
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#1A1A1A]/65">
-                    <MapPin className="size-3" />
-                    {ev.location}
-                  </p>
-                )}
-
-                {/* Description */}
-                {ev.description && ev.description.trim().length > 0 && (
-                  <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#1A1A1A]/75">
-                    {ev.description}
-                  </p>
-                )}
-
-                {/* Organisateur + bouton Contacter */}
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#1A1A1A]/5 pt-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/45">
-                      Organisateur
-                    </p>
-                    <p className="truncate text-xs font-semibold text-[#1A1A1A]">
-                      {ev.organizerName}
-                    </p>
+                    {/* Titre + lieu + heure + organisateur */}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-bold leading-tight text-[#1A1A1A]" style={TITLE_FONT}>
+                        {ev.title}
+                      </h3>
+                      {ev.location && ev.location.trim().length > 0 && (
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-[#1A1A1A]/60">
+                          <MapPin className="size-3" /> {ev.location}
+                        </p>
+                      )}
+                      <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[#1A1A1A]/70">
+                        <Clock className="size-3" /> {timeStr}
+                      </p>
+                      {ev.organizerName && (
+                        <p className="mt-0.5 text-[10px] text-[#1A1A1A]/45">par {ev.organizerName}</p>
+                      )}
+                    </div>
                   </div>
-                  <a
-                    href={`tel:${ev.organizerPhone}`}
-                    onClick={() => {
-                      // VOIX — Aminata confirme l'appel (geste iOS).
-                      try {
-                        parler(`J'appelle ${ev.organizerName}.`)
-                      } catch {
-                        /* ignore — synthèse vocale indisponible */
-                      }
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#6D28D9]"
-                  >
-                    <Phone className="size-3.5" />
-                    Contacter
-                  </a>
+
+                  {/* Description */}
+                  {ev.description && ev.description.trim().length > 0 && (
+                    <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-[#1A1A1A]/65">
+                      {ev.description}
+                    </p>
+                  )}
+
+                  {/* Bouton Contacter */}
+                  {ev.organizerPhone && (
+                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-[#1A1A1A]/5 pt-3">
+                      <a
+                        href={`tel:${ev.organizerPhone}`}
+                        onClick={() => {
+                          // VOIX — Aminata confirme l'appel (geste iOS).
+                          try {
+                            parler(`J'appelle ${ev.organizerName}.`)
+                          } catch {
+                            /* ignore — synthèse vocale indisponible */
+                          }
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#6D28D9]"
+                      >
+                        <Phone className="size-3.5" />
+                        Contacter
+                      </a>
+                    </div>
+                  )}
                 </div>
               </article>
             )
