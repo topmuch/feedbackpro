@@ -107,12 +107,14 @@ import {
   Search,
   Users,
   PartyPopper,
+  Store,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { setTtsLang as setStaffTtsLang, type TtsLang } from '@/lib/staff-tts'
+import { detectIntent, QUICK_SUGGESTIONS } from '@/lib/city-intent-router'
 import {
   Dialog,
   DialogContent,
@@ -1670,7 +1672,7 @@ async function firePointsAward(
 // Composant principal
 // ============================================================
 
-type Phase = 'loading' | 'welcome' | 'error' | 'main' | 'sub' | 'confirmation' | 'mes_signalements'
+type Phase = 'loading' | 'welcome' | 'error' | 'main' | 'sub' | 'confirmation' | 'mes_signalements' | 'commerce_create'
 
 type Confirmation = {
   emoji: string
@@ -1739,6 +1741,9 @@ function CityScanViewInner({
   const [phase, setPhase] = useState<Phase>('loading')
   const [activeModule, setActiveModule] = useState<ModuleId | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  // --- SmartSearchBar : pré-sélection transmise au module après routing ---
+  // (ex: category=eau pour "dégât des eaux", createMode pour "publier événement")
+  const [intentPreselect, setIntentPreselect] = useState<Record<string, unknown> | null>(null)
 
   // --- Données plaque ---
   const [plate, setPlate] = useState<CityPlate | null>(null)
@@ -2370,9 +2375,60 @@ function CityScanViewInner({
   const backToMain = () => {
     setActiveModule(null)
     setConfirmation(null)
+    setIntentPreselect(null)
     // Si on revient d'une sous-vue ouverte depuis SchoolCheckinView,
     // on conserve forceFullMenu=true pour rester sur le menu complet.
     setPhase('main')
+  }
+  // --- SmartSearchBar : route l'intention détectée vers le bon module ---
+  // Appelé après detectIntent(). Ouvre le module + prononce l'intro Aminata.
+  const routeIntent = (
+    module: import('@/lib/city-intent-router').IntentModule,
+    preselect?: import('@/lib/city-intent-router').IntentPreselect,
+    voiceIntro?: string,
+  ) => {
+    // Commerce create → phase dédiée (nouveau formulaire public)
+    if (module === 'commerce_create') {
+      setIntentPreselect(preselect ? (preselect as Record<string, unknown>) : null)
+      setPhase('commerce_create')
+      if (voiceIntro) {
+        try { parler(voiceIntro) } catch { /* ignore */ }
+      }
+      return
+    }
+    // RDV → module mairie (le RDV est dans Mairie Dynamique)
+    if (module === 'rdv') {
+      setIntentPreselect({ rdvFocus: true })
+      setActiveModule('mairie')
+      setPhase('sub')
+      if (voiceIntro) {
+        try { parler(voiceIntro) } catch { /* ignore */ }
+      }
+      return
+    }
+    // Modules standards — mappe IntentModule → ModuleId
+    const moduleIdMap: Partial<Record<string, ModuleId>> = {
+      urgence: 'urgence',
+      signalement: 'signalement',
+      artisans: 'artisans',
+      mairie: 'mairie',
+      tax_fraud: 'tax_fraud',
+      itineraire: 'itineraire',
+      sante: 'sante',
+      quartier_ads: 'quartier_ads',
+      ecoles: 'ecoles',
+      agenda: 'agenda',
+      objets: 'objets',
+      bons_plans: 'bons_plans',
+    }
+    const targetModule = moduleIdMap[module]
+    if (!targetModule) return
+    setIntentPreselect(preselect ? (preselect as Record<string, unknown>) : null)
+    setActiveModule(targetModule)
+    setPhase('sub')
+    if (voiceIntro) {
+      try { parler(voiceIntro) } catch { /* ignore */ }
+    }
   }
   const openFullMenu = () => {
     setForceFullMenu(true)
@@ -2569,6 +2625,24 @@ function CityScanViewInner({
               </div>
             </div>
 
+            {/* SmartSearchBar — barre de recherche intelligente par langage naturel */}
+            <div className="mb-4">
+              <SmartSearchBar
+                onRoute={(module, preselect, voiceIntro) => {
+                  // Le submit est un geste utilisateur → débloque la voix
+                  try { parler(welcomeText) } catch { /* ignore */ }
+                  // Petit délai pour laisser le welcomeText démarrer, puis route
+                  // (routeIntent parlera l'intro du module, qui annulera le welcomeText)
+                  setTimeout(() => routeIntent(module, preselect, voiceIntro), 300)
+                }}
+                onNoMatch={() => {
+                  // Aucune intention détectée → on entre dans le menu normal
+                  try { parler(welcomeText) } catch { /* ignore */ }
+                  setPhase('main')
+                }}
+              />
+            </div>
+
             {/* Bouton principal — panneau jaune signalétique */}
             <button
               type="button"
@@ -2609,6 +2683,22 @@ function CityScanViewInner({
       <div className={rootClass} style={rootStyle}>
         {interFontLinkEl}
         <MesSignalementsView
+          plate={plate}
+          onBack={backToMain}
+        />
+      </div>
+    )
+  }
+
+  // ---------------------------------------------------------------
+  // 6.1d. Phase commerce_create — formulaire public commerce (status=pending)
+  // Ouvert par la SmartSearchBar quand le citoyen tape "créer ma page restaurant"
+  // ---------------------------------------------------------------
+  if (phase === 'commerce_create' && plate) {
+    return (
+      <div className={rootClass} style={rootStyle}>
+        {interFontLinkEl}
+        <CommerceCreateForm
           plate={plate}
           onBack={backToMain}
         />
@@ -15537,6 +15627,512 @@ function ShopView({ token, onExit }: { token: string; onExit?: () => void }) {
           <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Powered by FeedVoice · Ville Connectée</p>
         </div>
       </main>
+    </div>
+  )
+}
+
+// ============================================================
+// SmartSearchBar — Barre de recherche intelligente par langage naturel
+// ------------------------------------------------------------
+// Le citoyen tape (ou parle via 🎤) ce qu'il veut faire.
+// detectIntent() analyse les mots-clés → route vers le bon module.
+// Aminata prononce l'intro du module à l'ouverture.
+//
+// Exemples :
+//   "je signale un dégât des eaux" → Signalement (category=eau)
+//   "publier un événement"         → Agenda (createMode)
+//   "créer ma page restaurant"     → CommerceCreateForm
+//   "pharmacie de garde"           → Santé (onDuty=true)
+//   "j'ai perdu mon téléphone"     → Objets (type=lost)
+// ============================================================
+
+function SmartSearchBar({
+  onRoute,
+  onNoMatch,
+}: {
+  onRoute: (
+    module: import('@/lib/city-intent-router').IntentModule,
+    preselect?: import('@/lib/city-intent-router').IntentPreselect,
+    voiceIntro?: string,
+  ) => void
+  onNoMatch: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [listening, setListening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    const q = query.trim()
+    if (!q) return
+    const intent = detectIntent(q)
+    if (intent) {
+      onRoute(intent.module, intent.preselect, intent.voiceIntro)
+    } else {
+      onNoMatch()
+    }
+  }
+
+  // --- Saisie vocale (ASR via /api/city/voice/asr) ---
+  const startListening = async () => {
+    if (listening || transcribing) return
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mr = new MediaRecorder(stream)
+      chunksRef.current = []
+      mr.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data)
+      }
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
+        // Convert blob to base64
+        const reader = new FileReader()
+        reader.onloadend = async () => {
+          const base64 = (reader.result as string).replace(/^data:audio\/[a-zA-Z]+;base64,/, '')
+          setTranscribing(true)
+          try {
+            const res = await fetch('/api/city/voice/asr', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ audio: base64 }),
+            })
+            const json = await res.json()
+            if (json?.ok && typeof json.text === 'string') {
+              setQuery(json.text)
+              // Auto-submit après transcription
+              const intent = detectIntent(json.text)
+              if (intent) {
+                onRoute(intent.module, intent.preselect, intent.voiceIntro)
+              } else {
+                onNoMatch()
+              }
+            } else {
+              // Erreur ASR — on garde le texte tapé s'il y en a
+            }
+          } catch {
+            /* erreur réseau — ignore */
+          } finally {
+            setTranscribing(false)
+          }
+        }
+        reader.readAsDataURL(blob)
+      }
+      mediaRecorderRef.current = mr
+      mr.start()
+      setListening(true)
+      // Auto-stop après 5 secondes max
+      setTimeout(() => {
+        if (mr.state === 'recording') mr.stop()
+      }, 5000)
+    } catch {
+      /* micro indisponible ou refusé — ignore */
+      setListening(false)
+    }
+  }
+
+  const stopListening = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop()
+    }
+    setListening(false)
+  }
+
+  return (
+    <div className="w-full">
+      {/* Barre de recherche */}
+      <form onSubmit={handleSubmit} className="relative">
+        <div className="flex items-center gap-1.5 rounded-2xl bg-white p-1.5 shadow-md ring-2 ring-[#0026A3]/10">
+          {/* Microphone */}
+          <button
+            type="button"
+            onClick={listening ? stopListening : startListening}
+            disabled={transcribing}
+            aria-label={listening ? 'Arrêter l\'enregistrement' : 'Parler'}
+            className={cn(
+              'flex size-10 shrink-0 items-center justify-center rounded-xl transition',
+              listening
+                ? 'animate-pulse bg-[#E30613] text-white'
+                : 'bg-[#0026A3]/10 text-[#0026A3] hover:bg-[#0026A3]/20',
+              transcribing && 'opacity-50',
+            )}
+          >
+            {transcribing ? (
+              <Loader2 className="size-5 animate-spin" />
+            ) : (
+              <Mic className="size-5" />
+            )}
+          </button>
+
+          {/* Input texte */}
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={listening ? 'Je vous écoute…' : 'Posez votre question ou dites ce que vous voulez faire…'}
+            className="min-w-0 flex-1 bg-transparent text-sm text-[#1A1A1A] placeholder:text-[#1A1A1A]/40 focus:outline-none"
+            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+          />
+
+          {/* Submit */}
+          <button
+            type="submit"
+            disabled={!query.trim() || transcribing}
+            aria-label="Rechercher"
+            className={cn(
+              'flex size-10 shrink-0 items-center justify-center rounded-xl transition',
+              query.trim()
+                ? 'bg-[#FFD700] text-[#1A1A1A] hover:bg-[#FFC700]'
+                : 'bg-[#F5F5F5] text-[#1A1A1A]/30',
+            )}
+          >
+            <ArrowRight className="size-5" />
+          </button>
+        </div>
+      </form>
+
+      {/* Chips de suggestions rapides */}
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {QUICK_SUGGESTIONS.slice(0, 5).map((s) => (
+          <button
+            key={s.label}
+            type="button"
+            onClick={() => {
+              setQuery(s.query)
+              const intent = detectIntent(s.query)
+              if (intent) {
+                onRoute(intent.module, intent.preselect, intent.voiceIntro)
+              } else {
+                onNoMatch()
+              }
+            }}
+            className="rounded-full bg-[#0026A3]/5 px-2.5 py-1 text-[10px] font-semibold text-[#0026A3] transition hover:bg-[#0026A3]/10"
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Indicateur d'écoute */}
+      {listening && (
+        <p className="mt-2 text-center text-[10px] font-medium text-[#E30613]">
+          🎤 Parlez maintenant… (cliquez pour arrêter)
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// CommerceCreateForm — Formulaire public création commerce
+// ------------------------------------------------------------
+// Le commerçant scanne le QR code de la plaque de son quartier,
+// tape "créer ma page restaurant" dans la SmartSearchBar, et
+// arrive sur ce formulaire. Il remplit nom, métier, téléphone…
+// Le commerce est créé avec verified=false (status=pending) →
+// la mairie valide sous 48h via le dashboard.
+//
+// POST /api/city/artisans (endpoint existant) crée l'artisan
+// avec un qrToken unique → le commerçant reçoit son QR code
+// commerce à afficher dans sa boutique.
+// ============================================================
+
+const COMMERCE_TRADES: ReadonlyArray<{ id: string; label: string; emoji: string }> = [
+  { id: 'Restaurant', label: 'Restaurant', emoji: '🍽️' },
+  { id: 'Boutique', label: 'Boutique / Commerce', emoji: '🛍️' },
+  { id: 'Plombier', label: 'Plombier', emoji: '🔧' },
+  { id: 'Électricien', label: 'Électricien', emoji: '⚡' },
+  { id: 'Menuisier', label: 'Menuisier', emoji: '🪚' },
+  { id: 'Coiffeuse', label: 'Coiffeuse', emoji: '💇' },
+  { id: 'Couturière', label: 'Couturière', emoji: '🧵' },
+  { id: 'Mécanicien', label: 'Mécanicien', emoji: '🔧' },
+  { id: 'Maçon', label: 'Maçon', emoji: '🏗️' },
+  { id: 'Pharmacie', label: 'Pharmacie', emoji: '⚕️' },
+  { id: 'Autre', label: 'Autre', emoji: '🏪' },
+]
+
+function CommerceCreateForm({
+  plate,
+  onBack,
+}: {
+  plate: CityPlate
+  onBack: () => void
+}) {
+  const { toast } = useToast()
+  const [name, setName] = useState('')
+  const [trade, setTrade] = useState('Restaurant')
+  const [phone, setPhone] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
+  const [address, setAddress] = useState('')
+  const [hours, setHours] = useState('')
+  const [description, setDescription] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [qrToken, setQrToken] = useState<string | null>(null)
+
+  const handleSubmit = async () => {
+    if (name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Indiquez le nom de votre commerce (min. 2 caractères).' })
+      return
+    }
+    if (phone.trim().length < 6) {
+      toast({ title: 'Téléphone requis', description: 'Indiquez un numéro de téléphone valide.' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/city/artisans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          trade: trade,
+          phone: phone.trim(),
+          whatsapp: whatsapp.trim() || undefined,
+          district: plate.district ?? undefined,
+          address: address.trim() || undefined,
+          hours: hours.trim() || undefined,
+          description: description.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok && json.data?.artisan) {
+        setQrToken(json.data.artisan.qrToken ?? null)
+        setSubmitted(true)
+        try { parler('Votre commerce est inscrit. La mairie validera votre profil sous 48 heures. Vous recevrez votre QR code à afficher dans votre boutique.') } catch { /* ignore */ }
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Inscription impossible. Réessayez.' })
+      }
+    } catch {
+      toast({ title: 'Connexion impossible', description: 'Vérifiez votre réseau et réessayez.' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (submitted) {
+    return (
+      <div className="min-h-screen bg-[#FAFAF7] px-4 py-6">
+        <div className="mx-auto max-w-md">
+          <button
+            onClick={onBack}
+            className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-[#0026A3]"
+          >
+            <ArrowLeft className="size-4" /> Retour
+          </button>
+          <div className="rounded-2xl bg-white p-6 text-center shadow-md">
+            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-[#059669]/10">
+              <CheckCircle2 className="size-8 text-[#059669]" />
+            </div>
+            <h2 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
+              Inscription envoyée !
+            </h2>
+            <p className="mt-2 text-sm text-[#1A1A1A]/70">
+              Votre commerce <strong>{name}</strong> est enregistré. La mairie validera votre profil sous 48 heures.
+            </p>
+            {qrToken && (
+              <div className="mt-4 rounded-xl bg-[#FFD700]/10 p-3">
+                <p className="text-xs font-semibold text-[#1A1A1A]">
+                  Votre QR code commerce :
+                </p>
+                <p className="mt-1 text-[10px] text-[#1A1A1A]/60 break-all">
+                  ?shop={qrToken}
+                </p>
+                <p className="mt-2 text-[10px] text-[#1A1A1A]/50">
+                  Une fois validé, vos clients scanneront ce QR code pour voir votre page et commander.
+                </p>
+              </div>
+            )}
+            <button
+              onClick={onBack}
+              className="mt-5 w-full rounded-xl bg-[#0026A3] py-3 text-sm font-bold text-white transition hover:bg-[#001A6E]"
+            >
+              Retour aux services
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAF7] px-4 py-6">
+      <div className="mx-auto max-w-md">
+        <button
+          onClick={onBack}
+          className="mb-4 flex items-center gap-1.5 text-sm font-semibold text-[#0026A3]"
+        >
+          <ArrowLeft className="size-4" /> Retour
+        </button>
+
+        <div className="mb-4 rounded-2xl bg-gradient-to-br from-[#059669] to-[#047857] p-4 text-white shadow-md">
+          <div className="flex items-center gap-2">
+            <Store className="size-5" />
+            <h2 className="text-sm font-bold uppercase tracking-wide" style={TITLE_FONT}>
+              Créer ma page commerce
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-white/85">
+            Inscrivez votre commerce gratuitement. La mairie valide votre profil sous 48h, puis vous recevrez votre QR code à afficher dans votre boutique.
+          </p>
+        </div>
+
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-md">
+          {/* Nom du commerce */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Nom du commerce *
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onFocus={() => { try { parler('Indiquez le nom de votre commerce.') } catch { /* ignore */ } }}
+              placeholder="Ex : Le Plateau Gourmet"
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Type de commerce */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Type de commerce *
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {COMMERCE_TRADES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTrade(t.id)}
+                  onFocus={() => { try { parler(`Vous êtes ${t.label}`) } catch { /* ignore */ } }}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition',
+                    trade === t.id
+                      ? 'bg-[#059669] text-white'
+                      : 'bg-[#F5F5F5] text-[#1A1A1A]/70 hover:bg-[#EAEAEA]',
+                  )}
+                >
+                  <span>{t.emoji}</span>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Téléphone */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Téléphone *
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onFocus={() => { try { parler('Votre numéro de téléphone pour que les clients vous contactent.') } catch { /* ignore */ } }}
+              placeholder="+221 77 000 00 00"
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* WhatsApp */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              WhatsApp (optionnel)
+            </label>
+            <input
+              type="tel"
+              value={whatsapp}
+              onChange={(e) => setWhatsapp(e.target.value)}
+              onFocus={() => { try { parler('Numéro WhatsApp si différent du téléphone.') } catch { /* ignore */ } }}
+              placeholder="+221 77 000 00 00"
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Adresse */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Adresse (optionnel)
+            </label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onFocus={() => { try { parler('L\'adresse de votre commerce dans le quartier.') } catch { /* ignore */ } }}
+              placeholder="Ex : Rue 10, près du marché"
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Horaires */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Horaires (optionnel)
+            </label>
+            <input
+              type="text"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+              onFocus={() => { try { parler('Vos horaires d\'ouverture, par exemple lundi à vendredi de 8h à 18h.') } catch { /* ignore */ } }}
+              placeholder="Ex : Lun-Ven 8h-18h, Sam 8h-12h"
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Description (optionnel)
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              onFocus={() => { try { parler('Décrivez en une phrase ce que vous proposez.') } catch { /* ignore */ } }}
+              placeholder="Ex : Cuisine sénégalaise traditionnelle. Thieboudienne, yassa, mafé."
+              rows={2}
+              className="w-full rounded-xl border border-[#1A1A1A]/10 px-3 py-2.5 text-sm focus:border-[#059669] focus:outline-none focus:ring-2 focus:ring-[#059669]/20"
+            />
+          </div>
+
+          {/* Quartier (auto du QR code) */}
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              Quartier
+            </label>
+            <input
+              type="text"
+              value={plate.district ?? plate.label ?? ''}
+              disabled
+              className="w-full rounded-xl border border-[#1A1A1A]/10 bg-[#F5F5F5] px-3 py-2.5 text-sm text-[#1A1A1A]/50"
+            />
+            <p className="mt-1 text-[10px] text-[#1A1A1A]/45">
+              Détecté automatiquement depuis la plaque QR scannée.
+            </p>
+          </div>
+
+          {/* Bouton submit */}
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#059669] py-3.5 text-sm font-bold uppercase tracking-wide text-white shadow-md transition hover:bg-[#047857] disabled:opacity-50"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Envoi en cours…
+              </>
+            ) : (
+              <>
+                <Send className="size-4" />
+                Inscrire mon commerce
+              </>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

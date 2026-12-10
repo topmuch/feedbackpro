@@ -271,10 +271,14 @@ export async function POST(req: NextRequest) {
     name?: string
     trade?: string
     phone?: string
+    whatsapp?: string
     district?: string
     address?: string
     lat?: number
     lng?: number
+    hours?: string
+    description?: string
+    category?: string
   }
 
   if (typeof b.name !== 'string' || b.name.trim().length < 2) {
@@ -322,6 +326,37 @@ export async function POST(req: NextRequest) {
     address = b.address.trim().slice(0, 200) || null
   }
 
+  // WhatsApp (optionnel) — normalisé comme le téléphone
+  let whatsapp: string | null = null
+  if (b.whatsapp && typeof b.whatsapp === 'string' && b.whatsapp.trim()) {
+    whatsapp = normalizePhone(b.whatsapp)
+  }
+
+  // Horaires (optionnel) — ex: "Lun-Ven 8h-18h, Sam 8h-12h"
+  let hours: string | null = null
+  if (b.hours && typeof b.hours === 'string') {
+    hours = b.hours.trim().slice(0, 100) || null
+  }
+
+  // Description (optionnel)
+  let description: string | null = null
+  if (b.description && typeof b.description === 'string') {
+    description = b.description.trim().slice(0, 500) || null
+  }
+
+  // Catégorie (optionnel) — dérivée du trade si non fournie
+  let category = 'artisan'
+  if (b.category && typeof b.category === 'string') {
+    category = b.category.trim().slice(0, 30)
+  } else if (trade) {
+    const t = trade.toLowerCase()
+    if (t.includes('restaurant') || t.includes('resto')) category = 'restaurant'
+    else if (t.includes('boutique') || t.includes('commerce')) category = 'commerce'
+    else if (t.includes('coiff')) category = 'coiffure'
+    else if (t.includes('mecan') || t.includes('mécan')) category = 'mecanicien'
+    else if (t.includes('pharma')) category = 'commerce'
+  }
+
   let lat: number | null = null
   let lng: number | null = null
   if (typeof b.lat === 'number' && typeof b.lng === 'number') {
@@ -339,12 +374,17 @@ export async function POST(req: NextRequest) {
       qrToken,
       name,
       trade,
+      category,
       phone,
+      whatsapp,
       district,
       address,
       lat,
       lng,
+      hours,
+      description,
       verified: false,
+      status: 'pending',
       premium: false,
       rating: 5.0,
       reviewCount: 0,
