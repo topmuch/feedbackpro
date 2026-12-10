@@ -19,7 +19,7 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-10-v6-heatmap-plaque-gps
+ARG CACHEBUST=force-2026-12-10-v7-tax-project-maps
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
     find /app -mindepth 1 -delete 2>/dev/null || true && \
     curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \

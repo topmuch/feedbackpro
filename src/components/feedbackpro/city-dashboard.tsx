@@ -7164,6 +7164,9 @@ function TaxReportCard({
           </p>
         )}
 
+        {/* Carte Google Maps de la PLAQUE (GPS renseigné à la création) */}
+        <PlateMapCard plate={r.plate} />
+
         {/* Bloc analyse IA */}
         {ai && (
           <div className="mb-3 rounded-xl border border-[#6B4C9A]/20 bg-[#6B4C9A]/5 p-3">
@@ -15723,7 +15726,7 @@ const PROJECT_STATUS_COLORS: Record<string, string> = { planned: '#F59E0B', ongo
 function ProjectsManagementView() {
   const { toast } = useToast()
   const [projects, setProjects] = useState<DashProject[]>([])
-  const [plates, setPlates] = useState<Array<{ id: string; label: string; district: string | null }>>([])
+  const [plates, setPlates] = useState<Array<{ id: string; label: string; district: string | null; lat: number | null; lng: number | null; address: string | null; plateNumber: string }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sectorFilter, setSectorFilter] = useState('all')
@@ -15738,6 +15741,7 @@ function ProjectsManagementView() {
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [mapProject, setMapProject] = useState<DashProject | null>(null)
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -15769,10 +15773,14 @@ function ProjectsManagementView() {
         if (cancelled) return
         if (json?.ok && Array.isArray(json.data?.plates)) {
           setPlates(
-            json.data.plates.map((p: { id: string; label: string; district: string | null }) => ({
+            json.data.plates.map((p: { id: string; label: string; district: string | null; lat: number | null; lng: number | null; address: string | null; plateNumber: string }) => ({
               id: p.id,
               label: p.label,
               district: p.district,
+              lat: p.lat,
+              lng: p.lng,
+              address: p.address,
+              plateNumber: p.plateNumber,
             })),
           )
         }
@@ -15974,6 +15982,9 @@ function ProjectsManagementView() {
                   <td className="px-4 py-3 text-xs text-[#1A1A1A]/70">{p.location || p.district || '—'}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="ghost" onClick={() => setMapProject(p)} className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5">
+                        <MapPin className="size-3.5" /> Carte
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={() => openEdit(p)} className="h-8 gap-1 px-2 text-[#0D4FA5] hover:bg-[#0D4FA5]/5">
                         <Pencil className="size-3.5" /> Éditer
                       </Button>
@@ -16104,6 +16115,47 @@ function ProjectsManagementView() {
               {deleting ? 'Suppression…' : 'Supprimer'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Carte du projet (GPS de la plaque du même district) */}
+      <Dialog open={!!mapProject} onOpenChange={(v) => !v && setMapProject(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#0D4FA5]">
+              <MapPin className="size-4" />
+              {mapProject?.title ?? 'Projet'}
+            </DialogTitle>
+            <DialogDescription>
+              {mapProject?.location || mapProject?.district || 'Lieu du projet'}
+              {' — '}
+              {(() => {
+                const p = plates.find((pl) =>
+                  pl.district && mapProject?.district &&
+                  pl.district.toLowerCase().includes(mapProject.district.toLowerCase().split('-')[0])
+                )
+                return p ? `Plaque ${p.plateNumber} · ${p.district ?? ''}` : 'Plaque non trouvée'
+              })()}
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            // Trouve la plaque correspondant au district du projet
+            const matchingPlate = plates.find((pl) =>
+              pl.district && mapProject?.district &&
+              pl.district.toLowerCase().includes(mapProject.district.toLowerCase().split('-')[0])
+            )
+            if (!matchingPlate || matchingPlate.lat == null || matchingPlate.lng == null) {
+              return (
+                <div className="py-6 text-center text-sm text-[#1A1A1A]/50">
+                  <MapPin className="mx-auto mb-2 size-8 text-[#1A1A1A]/30" />
+                  Aucune plaque avec GPS trouvée pour ce district.
+                  <br />
+                  Le projet est dans le quartier : <strong>{mapProject?.district ?? 'N/A'}</strong>
+                </div>
+              )
+            }
+            return <PlateMapCard plate={matchingPlate} />
+          })()}
         </DialogContent>
       </Dialog>
     </div>
