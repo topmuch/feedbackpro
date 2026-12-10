@@ -479,6 +479,9 @@ export default function CityDashboard() {
   const [plates, setPlates] = useState<CityPlate[]>([])
   const [incidents, setIncidents] = useState<CityIncident[]>([])
   const [artisans, setArtisans] = useState<CityArtisan[]>([])
+  // Projets + taxes pour la carte des interventions (heatmap)
+  const [projects, setProjects] = useState<DashProject[]>([])
+  const [taxReports, setTaxReports] = useState<CityTaxReport[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   // Compteur "Boîte de réception" — total des demandes en attente (badge sidebar)
   const [inboxCount, setInboxCount] = useState(0)
@@ -588,16 +591,20 @@ export default function CityDashboard() {
   // --- Fetch des données depuis les APIs ---
   const loadData = useCallback(async () => {
     try {
-      const [platesRes, incRes, artRes, annRes, inboxRes] = await Promise.all([
+      const [platesRes, incRes, artRes, annRes, inboxRes, projRes, taxRes] = await Promise.all([
         fetch('/api/city/plates').then((r) => r.json()),
         fetch('/api/city/incidents').then((r) => r.json()),
         fetch('/api/city/artisans').then((r) => r.json()),
         fetch('/api/city/announcements', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/city/inbox', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/city/projects', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/city/tax-reports', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (platesRes?.ok) setPlates(platesRes.data.plates)
       if (incRes?.ok) setIncidents(incRes.data.incidents)
       if (artRes?.ok) setArtisans(artRes.data.artisans)
+      if (projRes?.ok && Array.isArray(projRes.data?.projects)) setProjects(projRes.data.projects)
+      if (taxRes?.ok && Array.isArray(taxRes.data?.reports)) setTaxReports(taxRes.data.reports)
       if (annRes?.ok && Array.isArray(annRes.data?.announcements)) {
         setAnnouncements(annRes.data.announcements)
       }
@@ -1541,7 +1548,7 @@ export default function CityDashboard() {
 
           {/* ====== VUE CARTE INTERVENTIONS (HEATMAP) ====== */}
           {activeNav === 'heatmap' && (
-            <HeatmapView incidents={incidents} />
+            <HeatmapView incidents={incidents} projects={projects} taxReports={taxReports} plates={plates} />
           )}
 
           {/* ====== VUE SLA & PERFORMANCE ====== */}
