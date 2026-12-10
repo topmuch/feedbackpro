@@ -250,6 +250,22 @@ const SECTOR_CONFIG: Record<string, SectorConfig> = {
     emoji: "🛫",
     description: "La plateforme de gestion des opérations pour compagnies aériennes.",
   },
+  hotel: {
+    id: "hotel",
+    name: "HotelHub",
+    tagline: "Super-PWA hôtelière contextuelle",
+    bgColor: "#06B6D4",
+    accentColor: "#F87171",
+    textColor: "#FFFFFF",
+    features: [
+      "QR contextuel — chambre, restaurant, piscine s'adaptent automatiquement",
+      "Room Service, Menu, Bar — commandes en temps réel vers la cuisine",
+      "Voix Aminata — accueille et guide les clients au scan",
+      "Wallboard cuisine + admin, feedback Google Avis, tourisme intégré",
+    ],
+    emoji: "🏨",
+    description: "La plateforme hôtelière qui transforme chaque scan en expérience.",
+  },
 }
 
 // ============================================================

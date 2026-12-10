@@ -93,6 +93,52 @@ export async function requireCityMairie(req: NextRequest): Promise<CityMairieCon
 }
 
 /**
+ * Guard pour le secteur Hôtel Hub (Hôtellerie Connectée).
+ * Vérifie que l'utilisateur est un PRO avec tenantType "hotel"
+ * (ou typeEtablissement contenant "hôtel"/"hotel"), ou qu'il a
+ * un enregistrement Hotel lié (config manuelle / multi-hôtel).
+ * Retourne { user, hotelId } où hotelId = User.id (clé tenant).
+ */
+export type HotelStaffContext = {
+  user: { id: string; email: string; role: string }
+  hotelId: string
+}
+
+export async function requireHotelStaff(req: NextRequest): Promise<HotelStaffContext | null> {
+  const user = await getSessionUser(req)
+  if (!user || user.role !== "PRO" || !user.proId) return null
+
+  const pro = await db.pro.findUnique({ where: { id: user.proId } })
+  if (!pro) return null
+
+  // Le tenantType "hotel" est stocké sur le User, et typeEtablissement
+  // peut contenir "Hôtel" ou "Hôtellerie". On accepte aussi la présence
+  // d'un Hotel pour ce userId (multi-hôtel).
+  const tenantType = (user as unknown as { tenantType?: string }).tenantType ?? ''
+  const typeLower = pro.typeEtablissement.toLowerCase()
+  const isHotel =
+    tenantType.toLowerCase() === 'hotel' ||
+    typeLower.includes('hôtel') ||
+    typeLower.includes('hotel') ||
+    typeLower.includes('hôtellerie')
+
+  if (!isHotel) {
+    const hotel = await db.hotel.findFirst({ where: { hotelId: user.id } })
+    if (!hotel) return null
+  }
+
+  if (pro.suspendu) {
+    refusSuspensionEnCours = true
+    return null
+  }
+
+  return {
+    user: { id: user.id, email: user.email, role: user.role },
+    hotelId: user.id,
+  }
+}
+
+/**
  * Réponse standard pour une requête non autorisée.
  * Si le refus provient d'un compte suspendu (drapeau posé par requirePro/
  * requireCityMairie), renvoie un 403 avec le message dédié.

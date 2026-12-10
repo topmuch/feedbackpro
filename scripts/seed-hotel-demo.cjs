@@ -1,0 +1,268 @@
+// ============================================================
+// scripts/seed-hotel-demo.cjs
+// ------------------------------------------------------------
+// Crée un hôtel de démonstration "Hôtel Le Baobab" avec :
+//   - Compte hotelier (hotel@feedvoice.fr / Hotel2026@)
+//   - 6 chambres (101-106) avec QR tokens
+//   - 8 tables restaurant (T1-T8) avec QR tokens
+//   - 4 transats bar piscine (P1-P4) avec QR tokens
+//   - 15 menu items (room service + restaurant + bar)
+//   - 6 lieux touristiques (Dakar)
+//   - Staff (réceptionniste, serveur, barman)
+//
+// Idempotent — vérifie par email/token avant création.
+// Lancé au démarrage du conteneur (Dockerfile CMD).
+// ============================================================
+
+const { PrismaClient } = require('@prisma/client')
+const crypto = require('crypto')
+const db = new PrismaClient()
+
+function genQrToken(prefix) {
+  return `${prefix}-${crypto.randomBytes(4).toString('hex')}`
+}
+
+function hashPassword(password) {
+  return crypto.createHash('sha256').update(password).digest('hex')
+}
+
+async function main() {
+  console.log('🏨 Seed HotelHub — Hôtel Le Baobab...')
+
+  // 1. Créer ou récupérer le compte hotelier
+  let user = await db.user.findUnique({ where: { email: 'hotel@feedvoice.fr' } })
+  if (!user) {
+    user = await db.user.create({
+      data: {
+        email: 'hotel@feedvoice.fr',
+        passwordHash: hashPassword('Hotel2026@'),
+        role: 'PRO',
+        tenantType: 'hotel',
+      },
+    })
+    console.log('✓ Compte hotelier créé : hotel@feedvoice.fr')
+  } else {
+    // S'assurer que le tenantType est bien "hotel"
+    if (user.tenantType !== 'hotel') {
+      await db.user.update({ where: { id: user.id }, data: { tenantType: 'hotel' } })
+    }
+    console.log('✓ Compte hotelier existe :', user.email)
+  }
+  const hotelId = user.id
+
+  // 2. Créer ou récupérer le Pro
+  let pro = await db.pro.findUnique({ where: { userId: user.id } })
+  if (!pro) {
+    pro = await db.pro.create({
+      data: {
+        userId: user.id,
+        nomEtablissement: 'Hôtel Le Baobab',
+        typeEtablissement: 'Hôtel',
+        adresse: 'Route de la Corniche Est, Dakar',
+        ville: 'Dakar',
+        whatsapp: '+221770000111',
+        email: 'hotel@feedvoice.fr',
+        plan: 'premium',
+        onboardingDone: true,
+      },
+    })
+    console.log('✓ Pro créé :', pro.nomEtablissement)
+  }
+
+  // 3. Créer ou récupérer l'hôtel
+  let hotel = await db.hotel.findFirst({ where: { hotelId } })
+  if (!hotel) {
+    hotel = await db.hotel.create({
+      data: {
+        hotelId,
+        name: 'Hôtel Le Baobab',
+        address: 'Route de la Corniche Est, Dakar',
+        city: 'Dakar',
+        lat: 14.6789,
+        lng: -17.4380,
+        phone: '+221338200000',
+        whatsapp: '+221770000111',
+        email: 'hotel@feedvoice.fr',
+        stars: 4,
+        googleReviewUrl: 'https://www.google.com/maps/place/Hotel+Le+Baobac',
+        emergencyPhone: '+221338200001',
+        conciergePhone: '+221338200000',
+        primaryColor: '#06B6D4',
+        accentColor: '#F87171',
+      },
+    })
+    console.log('✓ Hôtel créé :', hotel.name)
+  } else {
+    console.log('✓ Hôtel existe :', hotel.name)
+  }
+
+  // 4. Chambres (101-106)
+  const existingRooms = await db.hotelLocation.count({ where: { hotelId, loc: 'room' } })
+  if (existingRooms === 0) {
+    const rooms = [
+      { ref: '101', floor: 1, label: 'Chambre 101 — Standard', capacity: 2 },
+      { ref: '102', floor: 1, label: 'Chambre 102 — Standard', capacity: 2 },
+      { ref: '201', floor: 2, label: 'Chambre 201 — Supérieure', capacity: 2 },
+      { ref: '202', floor: 2, label: 'Chambre 202 — Supérieure', capacity: 3 },
+      { ref: '301', floor: 3, label: 'Chambre 301 — Suite Deluxe', capacity: 2 },
+      { ref: '302', floor: 3, label: 'Chambre 302 — Suite Deluxe', capacity: 2, guestName: 'M. Dupont', guestPhone: '+221778001234' },
+    ]
+    for (const r of rooms) {
+      await db.hotelLocation.create({
+        data: { hotelId, qrToken: genQrToken('room'), loc: 'room', ref: r.ref, label: r.label, floor: r.floor, capacity: r.capacity, guestName: r.guestName || null, guestPhone: r.guestPhone || null, status: r.guestName ? 'occupied' : 'vacant' },
+      })
+    }
+    console.log(`✓ ${rooms.length} chambres créées`)
+  } else {
+    console.log(`✓ ${existingRooms} chambre(s) existe(nt) déjà`)
+  }
+
+  // 5. Tables restaurant (T1-T8)
+  const existingTables = await db.hotelLocation.count({ where: { hotelId, loc: 'restaurant' } })
+  if (existingTables === 0) {
+    const tables = [
+      { ref: 'T1', label: 'Table 1 — Terrasse', capacity: 2 },
+      { ref: 'T2', label: 'Table 2 — Terrasse', capacity: 4 },
+      { ref: 'T3', label: 'Table 3 — Salle', capacity: 2 },
+      { ref: 'T4', label: 'Table 4 — Salle', capacity: 4 },
+      { ref: 'T5', label: 'Table 5 — Salle', capacity: 6 },
+      { ref: 'T6', label: 'Table 6 — Fenêtre', capacity: 2 },
+      { ref: 'T7', label: 'Table 7 — Fenêtre', capacity: 4 },
+      { ref: 'T8', label: 'Table 8 — Coin VIP', capacity: 8 },
+    ]
+    for (const t of tables) {
+      await db.hotelLocation.create({
+        data: { hotelId, qrToken: genQrToken('table'), loc: 'restaurant', ref: t.ref, label: t.label, capacity: t.capacity, status: 'active' },
+      })
+    }
+    console.log(`✓ ${tables.length} tables restaurant créées`)
+  } else {
+    console.log(`✓ ${existingTables} table(s) restaurant existe(nt) déjà`)
+  }
+
+  // 6. Transats bar piscine (P1-P4)
+  const existingPool = await db.hotelLocation.count({ where: { hotelId, loc: 'pool' } })
+  if (existingPool === 0) {
+    const pools = [
+      { ref: 'P1', label: 'Transat 1 — Piscine' },
+      { ref: 'P2', label: 'Transat 2 — Piscine' },
+      { ref: 'P3', label: 'Transat 3 — Piscine' },
+      { ref: 'P4', label: 'Transat 4 — Piscine' },
+    ]
+    for (const p of pools) {
+      await db.hotelLocation.create({
+        data: { hotelId, qrToken: genQrToken('pool'), loc: 'pool', ref: p.ref, label: p.label, status: 'active' },
+      })
+    }
+    console.log(`✓ ${pools.length} transats piscine créés`)
+  } else {
+    console.log(`✓ ${existingPool} transat(s) piscine existe(nt) déjà`)
+  }
+
+  // 7. Menu items (15 plats)
+  const existingMenu = await db.hotelMenuItem.count({ where: { hotelId } })
+  if (existingMenu === 0) {
+    const menu = [
+      // Breakfast
+      { name: 'Petit-déjeuner continental', category: 'breakfast', price: 4500, priceLabel: '4 500 FCFA', availableAt: 'room,restaurant', prepTime: 10, isFeatured: true, description: 'Croissant, pain, beurre, confiture, jus, café/thé' },
+      { name: 'Petit-déjeuner sénégalais', category: 'breakfast', price: 3500, priceLabel: '3 500 FCFA', availableAt: 'room,restaurant', prepTime: 12, description: 'Ndambé, pain, lait caillé, bissap' },
+      // Starters
+      { name: 'Salade niçoise', category: 'starter', price: 3500, priceLabel: '3 500 FCFA', availableAt: 'restaurant,pool', prepTime: 8, description: 'Thon, œuf, olives, haricots verts' },
+      { name: 'Avocat aux crevettes', category: 'starter', price: 5000, priceLabel: '5 000 FCFA', availableAt: 'restaurant,pool', prepTime: 10, isFeatured: true, description: 'Avocat, crevettes, sauce cocktail' },
+      // Mains
+      { name: 'Thieboudienne poisson (thiof)', category: 'main', price: 6500, priceLabel: '6 500 FCFA', availableAt: 'room,restaurant,pool', prepTime: 25, isFeatured: true, description: 'Riz au poisson, légumes, poisson thiof' },
+      { name: 'Yassa poulet', category: 'main', price: 5500, priceLabel: '5 500 FCFA', availableAt: 'room,restaurant,pool', prepTime: 20, description: 'Poulet mariné, oignons, riz blanc' },
+      { name: 'Mafé viande', category: 'main', price: 5500, priceLabel: '5 500 FCFA', availableAt: 'room,restaurant,pool', prepTime: 20, description: 'Viande, sauce arachide, riz' },
+      { name: 'Poulet braisé', category: 'main', price: 6000, priceLabel: '6 000 FCFA', availableAt: 'room,restaurant,pool', prepTime: 22, description: 'Poulet braisé, alloco, salade' },
+      { name: 'Filet de boeuf', category: 'main', price: 12000, priceLabel: '12 000 FCFA', availableAt: 'restaurant', prepTime: 25, isFeatured: true, description: 'Filet, sauce au poivre, frites' },
+      // Desserts
+      { name: 'Thiakry', category: 'dessert', price: 2500, priceLabel: '2 500 FCFA', availableAt: 'room,restaurant,pool', prepTime: 5, description: 'Mil, lait, sucre, vanille' },
+      { name: 'Salade de fruits', category: 'dessert', price: 3000, priceLabel: '3 000 FCFA', availableAt: 'room,restaurant,pool', prepTime: 5, description: 'Fruits de saison, miel' },
+      // Drinks
+      { name: 'Jus de bissap', category: 'drink', price: 1500, priceLabel: '1 500 FCFA', availableAt: 'room,restaurant,pool,bar', prepTime: 3, description: 'Hibiscus frais' },
+      { name: 'Eau minérale', category: 'drink', price: 1000, priceLabel: '1 000 FCFA', availableAt: 'room,restaurant,pool,bar', prepTime: 1, description: '50cl' },
+      // Cocktails
+      { name: 'Mojito', category: 'cocktail', price: 4500, priceLabel: '4 500 FCFA', availableAt: 'pool,bar', prepTime: 5, isFeatured: true, description: 'Rhum, menthe, citron vert, soda' },
+      { name: 'Cocktail Safari', category: 'cocktail', price: 5500, priceLabel: '5 500 FCFA', availableAt: 'pool,bar', prepTime: 6, isFeatured: true, description: 'Rhum, jus de fruit, sirop' },
+    ]
+    for (const m of menu) {
+      await db.hotelMenuItem.create({
+        data: { hotelId, ...m, sortOrder: 0 },
+      })
+    }
+    console.log(`✓ ${menu.length} menu items créés`)
+  } else {
+    console.log(`✓ ${existingMenu} menu item(s) existe(nt) déjà`)
+  }
+
+  // 8. Lieux touristiques (6 lieux Dakar)
+  const existingPlaces = await db.hotelTouristPlace.count({ where: { hotelId } })
+  if (existingPlaces === 0) {
+    const places = [
+      { name: 'Île de Gorée', category: 'culture', description: 'Site UNESCO, Maison des Esclaves', lat: 14.6667, lng: -17.3833, distance: '30 min (ferry)', isFeatured: true, sortOrder: 1 },
+      { name: 'African Renaissance Monument', category: 'monument', description: "Plus grande statue d'Afrique (52m)", lat: 14.7194, lng: -17.4953, distance: '5 km', isFeatured: true, sortOrder: 2 },
+      { name: 'Plage de Yoff', category: 'beach', description: 'Plage de sable fin, idéal pour le surf', lat: 14.7467, lng: -17.3708, distance: '8 km', sortOrder: 3 },
+      { name: 'Marché Sandaga', category: 'shopping', description: 'Grand marché central de Dakar', lat: 14.6655, lng: -17.4366, distance: '2 km', sortOrder: 4 },
+      { name: 'Musée Théodore Monod', category: 'culture', description: 'Art et culture ouest-africaine', lat: 14.6710, lng: -17.4409, distance: '1.5 km', sortOrder: 5 },
+      { name: 'Corniche Est', category: 'nature', description: 'Promenade le long de la côte', lat: 14.6789, lng: -17.4380, distance: '0 km (hôtel)', sortOrder: 6 },
+    ]
+    for (const p of places) {
+      await db.hotelTouristPlace.create({ data: { hotelId, ...p } })
+    }
+    console.log(`✓ ${places.length} lieux touristiques créés`)
+  } else {
+    console.log(`✓ ${existingPlaces} lieu(x) touristique(s) existe(nt) déjà`)
+  }
+
+  // 9. Staff
+  const existingStaff = await db.hotelStaff.count({ where: { hotelId } })
+  if (existingStaff === 0) {
+    const staff = [
+      { name: 'Aminata Diop', role: 'receptionist', phone: '+221770001001' },
+      { name: 'Moussa Fall', role: 'server', phone: '+221770001002' },
+      { name: 'Cheikh Ndiaye', role: 'barman', phone: '+221770001003' },
+      { name: 'Fatou Sarr', role: 'housekeeping', phone: '+221770001004' },
+    ]
+    for (const s of staff) {
+      await db.hotelStaff.create({ data: { hotelId, ...s } })
+    }
+    console.log(`✓ ${staff.length} staff créés`)
+  } else {
+    console.log(`✓ ${existingStaff} staff existe(nt) déjà`)
+  }
+
+  // 10. Commandes de démo (3)
+  const existingOrders = await db.hotelOrder.count({ where: { hotelId } })
+  if (existingOrders === 0) {
+    const loc302 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'room', ref: '302' } })
+    const locT5 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'restaurant', ref: 'T5' } })
+    const locP2 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'pool', ref: 'P2' } })
+    if (loc302) {
+      await db.hotelOrder.create({
+        data: { hotelId, locationId: loc302.id, qrToken: loc302.qrToken, orderRef: 'CMD-000001', loc: 'room', locRef: '302', guestName: 'M. Dupont', guestPhone: '+221778001234', items: JSON.stringify([{ itemId: 'demo', name: 'Thieboudienne poisson', price: 6500, qty: 1 }, { itemId: 'demo2', name: 'Jus de bissap', price: 1500, qty: 2 }]), total: 9500, paymentMode: 'room', status: 'preparing' },
+      })
+    }
+    if (locT5) {
+      await db.hotelOrder.create({
+        data: { hotelId, locationId: locT5.id, qrToken: locT5.qrToken, orderRef: 'CMD-000002', loc: 'restaurant', locRef: 'T5', guestName: 'Mme Martin', items: JSON.stringify([{ itemId: 'demo', name: 'Yassa poulet', price: 5500, qty: 2 }]), total: 11000, paymentMode: 'onsite', status: 'pending' },
+      })
+    }
+    if (locP2) {
+      await db.hotelOrder.create({
+        data: { hotelId, locationId: locP2.id, qrToken: locP2.qrToken, orderRef: 'CMD-000003', loc: 'pool', locRef: 'P2', guestName: 'M. Sow', items: JSON.stringify([{ itemId: 'demo', name: 'Mojito', price: 4500, qty: 2 }]), total: 9000, paymentMode: 'onsite', status: 'ready' },
+      })
+    }
+    console.log('✓ 3 commandes de démo créées')
+  } else {
+    console.log(`✓ ${existingOrders} commande(s) existe(nt) déjà`)
+  }
+
+  console.log('✅ Seed HotelHub terminé')
+}
+
+main()
+  .then(() => db.$disconnect())
+  .catch((e) => {
+    console.error('⚠️  Seed HotelHub (non bloquant):', e.message)
+    db.$disconnect()
+  })

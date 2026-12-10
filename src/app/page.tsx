@@ -44,6 +44,8 @@ const CityScanView = nextDynamic(() => import("@/components/feedbackpro/city-sca
 const CityStaffView = nextDynamic(() => import("@/components/feedbackpro/city-staff-view").then(m => ({ default: m.CityStaffView })), { loading: LoadingFallback })
 const VipTableScan = nextDynamic(() => import("@/components/feedbackpro/vip-table-scan").then(m => ({ default: m.VipTableScan })), { loading: LoadingFallback })
 const VipStaffView = nextDynamic(() => import("@/components/feedbackpro/vip-staff-view").then(m => ({ default: m.VipStaffView })), { loading: LoadingFallback })
+const HotelDashboard = nextDynamic(() => import("@/components/feedbackpro/hotel-dashboard").then(m => ({ default: m.HotelDashboard })), { loading: LoadingFallback })
+const HotelScanView = nextDynamic(() => import("@/components/feedbackpro/hotel-scan-view").then(m => ({ default: m.HotelScanView })), { loading: LoadingFallback })
 
 /**
  * Vues qui doivent afficher le pied de page global (AppFooter).
@@ -371,6 +373,30 @@ export default function Home() {
         <CityDashboard />
       </main>
     )
+  }
+
+  // ---------- HotelHub — Dashboard hotelier (tenantType "hotel") ----------
+  if (view === "hotel") {
+    return (
+      <main className="min-h-screen bg-background">
+        <HotelDashboard />
+      </main>
+    )
+  }
+
+  // ---------- HotelHub — PWA client (?hotel=<token>) ----------
+  // QR code contextuel : chambre / restaurant / piscine
+  if (view === "hotel-scan") {
+    const hotelTok = typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("hotel")
+      : null
+    if (hotelTok) {
+      return (
+        <main className="min-h-screen bg-background">
+          <HotelScanView qrToken={hotelTok} onExit={() => window.history.replaceState({}, "", "/")} />
+        </main>
+      )
+    }
   }
 
   // ---------- QR_ROUTING — Vue Nathalie (client salon VIP) ----------

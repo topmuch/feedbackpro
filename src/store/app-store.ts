@@ -9,7 +9,7 @@
 
 import { create } from "zustand"
 
-export type View = "loading" | "landing" | "demo" | "auth" | "auth-admin" | "sector-select" | "dashboard" | "admin" | "scan" | "airport" | "airport-staff" | "airport-ops" | "airline" | "vip" | "vip-table" | "vip-staff" | "city" | "city-scan" | "city-staff" | "onboarding-tenant"
+export type View = "loading" | "landing" | "demo" | "auth" | "auth-admin" | "sector-select" | "dashboard" | "admin" | "scan" | "airport" | "airport-staff" | "airport-ops" | "airline" | "vip" | "vip-table" | "vip-staff" | "city" | "city-scan" | "city-staff" | "hotel" | "hotel-scan" | "onboarding-tenant"
 
 /** Établissement (Pro) tel que renvoyé par /api/auth/me et les routes de session */
 export type ProData = {
@@ -155,6 +155,8 @@ function deriveView(scanToken: string | null, airportTag: string | null, staffTa
     const params = new URLSearchParams(window.location.search)
     if (params.get("cityPlate")) return "city-scan"
     if (params.get("cityStaff")) return "city-staff"
+    // HotelHub — QR code contextuel (chambre/restaurant/piscine)
+    if (params.get("hotel")) return "hotel-scan"
   }
   // TENANT-3 — Vérifie localStorage EN PREMIER (avant !session) car
   // refreshSession/boot peuvent écraser justRegistered. Le flag
@@ -171,6 +173,7 @@ function deriveView(scanToken: string | null, airportTag: string | null, staffTa
   if (tenant === 'airline') return 'airline'
   if (tenant === 'vip_lounge' || tenant === 'vip') return 'vip'
   if (tenant === 'city') return 'city'
+  if (tenant === 'hotel') return 'hotel'
   return 'dashboard'
 }
 

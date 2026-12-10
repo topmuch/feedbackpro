@@ -2673,3 +2673,334 @@ model CityHealthProvider {
   @@index([status])
   @@index([isOnDuty])
 }
+
+// ============================================================
+// HOTEL HUB — Secteur Hôtellerie Connectée
+// ------------------------------------------------------------
+// Super-PWA hôtelière contextuelle : le client scanne un QR code
+// (chambre / table restaurant / transat piscine) et obtient une
+// interface adaptée au lieu. Le dashboard hotelier gère tout :
+// commandes, demandes, menu, feedback, tourisme, conciergerie.
+//
+// Multi-hôtel : chaque hôtel a son `hotelId = User.id` (comme City
+// avec mairieId). Un compte peut gérer plusieurs hôtels.
+//
+// Design : Tropical/Resort (turquoise #06B6D4 + corail #F87171)
+// ============================================================
+
+// --- Configuration hôtel (multi-hôtel par compte) ---
+model Hotel {
+  id              String   @id @default(cuid())
+  hotelId         String                          // = User.id (tenant key)
+  name            String                          // "Hôtel Le Baobab"
+  address         String?
+  city            String?
+  lat             Float?
+  lng             Float?
+  phone           String?
+  whatsapp        String?                         // réception WhatsApp
+  email           String?
+  logoUrl         String?
+  stars           Int      @default(3)            // 1-5 étoiles
+  googleReviewUrl String?                         // Google Business URL (pour feedback ≥4)
+  emergencyPhone  String?                         // sécurité / urgence
+  conciergePhone  String?                         // réception / conciergerie
+  primaryColor    String   @default("#06B6D4")    // turquoise
+  accentColor     String   @default("#F87171")    // corail
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([hotelId])
+}
+
+// --- Emplacements QR (chambres, tables, transats) ---
+// Un seul token QR par emplacement. Le `loc` field détermine le mode PWA.
+model HotelLocation {
+  id          String   @id @default(cuid())
+  hotelId     String                          // = User.id
+  qrToken     String   @unique               // token QR scanné par le client
+  loc         String                          // room | restaurant | pool | bar | spa
+  ref         String                          // "302" (chambre), "15" (table), "bar1" (transat)
+  label       String?                         // "Chambre 302 - 2nd étage"
+  floor       Int?
+  capacity    Int?                            // pour tables restaurant
+  guestName   String?                         // client actuel (chambre)
+  guestPhone  String?
+  checkIn     DateTime?
+  checkOut    DateTime?
+  status      String   @default("active")    // active | occupied | cleaning | vacant
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([loc])
+  @@index([qrToken])
+  @@index([status])
+}
+
+// --- Menu items (plats, boissons, services) ---
+model HotelMenuItem {
+  id            String   @id @default(cuid())
+  hotelId       String
+  name          String                          // "Thieboudienne"
+  description   String?
+  category      String                          // starter | main | dessert | drink | cocktail | snack | breakfast
+  price         Int                             // FCFA
+  priceLabel    String?                         // "5 000 FCFA"
+  photoUrl      String?                         // photo du plat
+  availableAt   String   @default("room,restaurant,pool") // lieux où disponible
+  isAvailable   Boolean  @default(true)         // dispo maintenant (peut être désactivé temporairement)
+  isFeatured    Boolean  @default(false)        // mis en avant
+  prepTime      Int      @default(15)           // temps de préparation (minutes) pour SLA
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([category])
+  @@index([isAvailable])
+}
+
+// --- Commandes (room service, restaurant, bar piscine) ---
+model HotelOrder {
+  id            String   @id @default(cuid())
+  hotelId       String
+  locationId    String?                         // emplacement QR (chambre/table/transat)
+  qrToken       String?                         // token QR scanné
+  orderRef      String                          // "CMD-001234"
+  loc           String                          // room | restaurant | pool | bar
+  locRef        String                          // "302" / "15" / "bar1"
+  guestName     String?
+  guestPhone    String?
+  items         String                          // JSON: [{itemId, name, price, qty, photoUrl}]
+  total         Int                             // FCFA
+  paymentMode   String   @default("room")       // room (porté sur la chambre) | onsite (sur place)
+  status        String   @default("pending")    // pending → preparing → ready → served → cancelled
+  notes         String?                         // notes du client ("sans oignon")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  preparedAt    DateTime?                       // quand la cuisine a commencé
+  readyAt       DateTime?                       // quand la commande est prête
+  servedAt      DateTime?                       // quand la commande a été servie
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([loc])
+  @@index([createdAt])
+}
+
+// --- Demandes de service (ménage, spa, restaurant, conciergerie) ---
+model HotelServiceRequest {
+  id            String   @id @default(cuid())
+  hotelId       String
+  qrToken       String?
+  locationId    String?
+  requestRef    String                          // "DEM-001234"
+  type          String                          // housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | other
+  loc           String?                         // room | restaurant | pool
+  locRef        String?                         // "302"
+  guestName     String?
+  guestPhone    String?
+  details       String?                         // JSON ou texte libre
+  preferredTime String?                         // "14h00"
+  status        String   @default("pending")    // pending → in_progress → resolved
+  assignedTo    String?                         // staff name
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  resolvedAt    DateTime?
+
+  @@index([hotelId])
+  @@index([type])
+  @@index([status])
+}
+
+// --- Signalements / Incidents ---
+model HotelIncident {
+  id            String   @id @default(cuid())
+  hotelId       String
+  qrToken       String?
+  locationId    String?
+  incidentRef   String
+  type          String                          // maintenance | cleanliness | noise | safety | other
+  loc           String?
+  locRef        String?
+  guestName     String?
+  guestPhone    String?
+  description   String?
+  photoUrl      String?
+  status        String   @default("pending")    // pending → in_progress → resolved
+  assignedTo    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  resolvedAt    DateTime?
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([type])
+}
+
+// --- Objets trouvés / perdus ---
+model HotelLostFound {
+  id              String   @id @default(cuid())
+  hotelId         String
+  type            String                          // lost | found
+  itemName        String
+  description     String?
+  category        String?                         // keys | phone | wallet | clothing | electronics | other
+  photoUrl        String?
+  location        String?                         // où trouvé/perdu
+  guestName       String?
+  guestPhone      String?
+  depositLocation String?                         // où déposé (réception)
+  status          String   @default("active")    // active | matched | returned
+  matchedWith     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  expiresAt       DateTime?
+
+  @@index([hotelId])
+  @@index([type])
+  @@index([status])
+}
+
+// --- Feedback / Avis clients ---
+model HotelFeedback {
+  id            String   @id @default(cuid())
+  hotelId       String
+  qrToken       String?
+  locationId    String?
+  guestName     String?
+  guestPhone    String?
+  roomNumber    String?
+  stars         Int                              // 1-5
+  tags          String?                          // JSON: ["clean", "friendly", "breakfast"]
+  comment       String?
+  googleReviewSubmitted Boolean @default(false)  // si redirigé vers Google Avis
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([stars])
+  @@index([createdAt])
+}
+
+// --- Réservations Spa ---
+model HotelSpaBooking {
+  id            String   @id @default(cuid())
+  hotelId       String
+  bookingRef    String
+  guestName     String
+  guestPhone    String?
+  roomNumber    String?
+  treatment     String                          // massage | facial | hammam | other
+  duration      Int      @default(60)           // minutes
+  price         Int                             // FCFA
+  preferredDate String                          // "2024-12-15"
+  preferredTime String                          // "14h00"
+  status        String   @default("pending")    // pending → confirmed → completed → cancelled
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([preferredDate])
+}
+
+// --- Réservations Restaurant ---
+model HotelRestaurantBooking {
+  id            String   @id @default(cuid())
+  hotelId       String
+  bookingRef    String
+  guestName     String
+  guestPhone    String?
+  roomNumber    String?
+  partySize     Int      @default(2)
+  preferredDate String
+  preferredTime String                          // "19h30"
+  tableNumber   String?                         // assigné par l'hôtel
+  specialRequest String?                        // "table fenêtre, chaise bébé"
+  status        String   @default("pending")    // pending → confirmed → seated → completed → cancelled
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([preferredDate])
+}
+
+// --- Messages Conciergerie (chat temps réel) ---
+model HotelConciergeMessage {
+  id          String   @id @default(cuid())
+  hotelId     String
+  qrToken     String?
+  locationId  String?
+  guestName   String?
+  guestPhone  String?
+  message     String                          // texte du message
+  sender      String   @default("guest")      // guest | staff
+  staffName   String?
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([hotelId])
+  @@index([sender])
+  @@index([read])
+  @@index([createdAt])
+}
+
+// --- Lieux touristiques recommandés ---
+model HotelTouristPlace {
+  id          String   @id @default(cuid())
+  hotelId     String
+  name        String
+  category    String                          // culture | gastronomy | shopping | nightlife | nature | beach | monument | other
+  description String?
+  address     String?
+  lat         Float?
+  lng         Float?
+  photoUrl    String?
+  rating      Float    @default(4.5)
+  distance    String?                         // "500m", "2km"
+  walkingTime String?                         // "5 min"
+  isFeatured  Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([category])
+}
+
+// --- Staff Hôtel (rôles) ---
+model HotelStaff {
+  id          String   @id @default(cuid())
+  hotelId     String
+  userId      String?                          // si lié à un User
+  name        String
+  role        String   @default("receptionist") // hotelier | receptionist | server | barman | housekeeping | concierge | security
+  phone       String?
+  pin         String?                          // PIN pour wallboard cuisine (pas de login)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([role])
+}
+
+// --- Notifications push (Web Push API) ---
+model HotelPushSubscription {
+  id          String   @id @default(cuid())
+  hotelId     String
+  qrToken     String?
+  endpoint    String
+  p256dh      String
+  auth        String
+  createdAt   DateTime @default(now())
+
+  @@index([hotelId])
+}
+

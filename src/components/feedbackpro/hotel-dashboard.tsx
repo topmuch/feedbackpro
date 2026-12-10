@@ -1,0 +1,970 @@
+'use client'
+
+// ============================================================
+// HotelDashboard — Centre de Supervision Hôtelière
+// ------------------------------------------------------------
+// Dashboard hotelier pour le secteur HotelHub.
+// Design Tropical/Resort : turquoise #06B6D4 + corail #F87171.
+//
+// Onglets :
+//   Supervision : Vue d'ensemble, Commandes, Demandes, Signalements, Feedback
+//   Services    : Menu, QR Codes, Tourisme, Staff
+//   Admin       : Paramètres
+// ============================================================
+
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import {
+  LayoutDashboard, UtensilsCrossed, Bell, AlertTriangle, Star,
+  QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2,
+  Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
+  ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '@/components/ui/dialog'
+import { useToast } from '@/hooks/use-toast'
+import { useAppStore } from '@/store/app-store'
+
+// --- Types ---
+
+type HotelOrder = {
+  id: string
+  orderRef: string
+  loc: string
+  locRef: string
+  guestName: string | null
+  items: string
+  total: number
+  paymentMode: string
+  status: string
+  notes: string | null
+  createdAt: string
+  preparedAt: string | null
+  readyAt: string | null
+  servedAt: string | null
+}
+
+type HotelServiceRequest = {
+  id: string
+  requestRef: string
+  type: string
+  loc: string | null
+  locRef: string | null
+  guestName: string | null
+  details: string | null
+  preferredTime: string | null
+  status: string
+  createdAt: string
+}
+
+type HotelIncident = {
+  id: string
+  incidentRef: string
+  type: string
+  loc: string | null
+  locRef: string | null
+  guestName: string | null
+  description: string | null
+  photoUrl: string | null
+  status: string
+  createdAt: string
+}
+
+type HotelFeedback = {
+  id: string
+  guestName: string | null
+  stars: number
+  tags: string | null
+  comment: string | null
+  googleReviewSubmitted: boolean
+  createdAt: string
+}
+
+type HotelLocation = {
+  id: string
+  qrToken: string
+  loc: string
+  ref: string
+  label: string | null
+  floor: number | null
+  capacity: number | null
+  guestName: string | null
+  status: string
+}
+
+type HotelMenuItem = {
+  id: string
+  name: string
+  description: string | null
+  category: string
+  price: number
+  priceLabel: string | null
+  photoUrl: string | null
+  availableAt: string
+  isAvailable: boolean
+  isFeatured: boolean
+  prepTime: number
+}
+
+type HotelTouristPlace = {
+  id: string
+  name: string
+  category: string
+  description: string | null
+  distance: string | null
+  isFeatured: boolean
+}
+
+type HotelStaff = {
+  id: string
+  name: string
+  role: string
+  phone: string | null
+  active: boolean
+}
+
+// --- Constants ---
+
+const COLOR_TURQUOISE = '#06B6D4'
+const COLOR_CORAIL = '#F87171'
+const COLOR_DARK = '#064e3b'
+const COLOR_AMBER = '#F59E0B'
+const COLOR_GREEN = '#059669'
+const COLOR_RED = '#DC2626'
+
+const ORDER_STATUS_INFO: Record<string, { label: string; color: string }> = {
+  pending: { label: 'En attente', color: COLOR_CORAIL },
+  preparing: { label: 'En préparation', color: COLOR_AMBER },
+  ready: { label: 'Prête', color: COLOR_TURQUOISE },
+  served: { label: 'Servie', color: COLOR_GREEN },
+  cancelled: { label: 'Annulée', color: COLOR_RED },
+}
+
+const REQUEST_STATUS_INFO: Record<string, { label: string; color: string }> = {
+  pending: { label: 'En attente', color: COLOR_CORAIL },
+  in_progress: { label: 'En cours', color: COLOR_AMBER },
+  resolved: { label: 'Résolu', color: COLOR_GREEN },
+}
+
+const LOC_LABELS: Record<string, string> = {
+  room: 'Chambre',
+  restaurant: 'Restaurant',
+  pool: 'Piscine',
+  bar: 'Bar',
+  spa: 'Spa',
+}
+
+const MENU_CATEGORIES = ['breakfast', 'starter', 'main', 'dessert', 'drink', 'cocktail', 'snack']
+const MENU_CAT_LABELS: Record<string, string> = {
+  breakfast: 'Petit-déjeuner', starter: 'Entrée', main: 'Plat', dessert: 'Dessert',
+  drink: 'Boisson', cocktail: 'Cocktail', snack: 'Snack',
+}
+
+// --- Navigation ---
+
+type NavId =
+  | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback'
+  | 'menu' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
+
+const NAV_SECTIONS = [
+  {
+    title: 'Supervision',
+    items: [
+      { id: 'overview' as NavId, label: "Vue d'ensemble", icon: LayoutDashboard },
+      { id: 'orders' as NavId, label: 'Commandes', icon: UtensilsCrossed },
+      { id: 'requests' as NavId, label: 'Demandes', icon: Bell },
+      { id: 'incidents' as NavId, label: 'Signalements', icon: AlertTriangle },
+      { id: 'feedback' as NavId, label: 'Feedback', icon: Star },
+    ],
+  },
+  {
+    title: 'Services',
+    items: [
+      { id: 'menu' as NavId, label: 'Menu', icon: ShoppingBag },
+      { id: 'qrcodes' as NavId, label: 'QR Codes', icon: QrCode },
+      { id: 'tourism' as NavId, label: 'Tourisme', icon: MapPinned },
+      { id: 'staff' as NavId, label: 'Staff', icon: Users },
+    ],
+  },
+  {
+    title: 'Administration',
+    items: [
+      { id: 'settings' as NavId, label: 'Paramètres', icon: Settings },
+    ],
+  },
+]
+
+// --- Helpers ---
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return "À l'instant"
+  if (mins < 60) return `Il y a ${mins} min`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `Il y a ${hrs}h`
+  return `Il y a ${Math.floor(hrs / 24)}j`
+}
+
+function formatFCFA(amount: number): string {
+  return amount.toLocaleString('fr-FR') + ' FCFA'
+}
+
+function parseItems(itemsJson: string): Array<{ name: string; price: number; qty: number }> {
+  try {
+    return JSON.parse(itemsJson)
+  } catch {
+    return []
+  }
+}
+
+// ============================================================
+// Composant principal
+// ============================================================
+
+export default function HotelDashboard() {
+  const { toast } = useToast()
+  const [activeNav, setActiveNav] = useState<NavId>('overview')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [clock, setClock] = useState(new Date())
+
+  // Data
+  const [orders, setOrders] = useState<HotelOrder[]>([])
+  const [requests, setRequests] = useState<HotelServiceRequest[]>([])
+  const [incidents, setIncidents] = useState<HotelIncident[]>([])
+  const [feedback, setFeedback] = useState<HotelFeedback[]>([])
+  const [menuItems, setMenuItems] = useState<HotelMenuItem[]>([])
+  const [locations, setLocations] = useState<HotelLocation[]>([])
+  const [touristPlaces, setTouristPlaces] = useState<HotelTouristPlace[]>([])
+  const [staff, setStaff] = useState<HotelStaff[]>([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const nav = useAppStore((s) => s.nav)
+
+  const loadData = useCallback(async () => {
+    try {
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes] = await Promise.all([
+        fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/feedback', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/menu', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/locations', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/tourism', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
+      ])
+      if (ordRes?.ok) setOrders(ordRes.data.orders ?? [])
+      if (reqRes?.ok) setRequests(reqRes.data.requests ?? [])
+      if (incRes?.ok) setIncidents(incRes.data.incidents ?? [])
+      if (fbRes?.ok) setFeedback(fbRes.data.feedback ?? [])
+      if (menuRes?.ok) setMenuItems(menuRes.data.items ?? menuRes.data.menuItems ?? [])
+      if (locRes?.ok) setLocations(locRes.data.locations ?? [])
+      if (tourRes?.ok) setTouristPlaces(tourRes.data.places ?? [])
+      if (staffRes?.ok) setStaff(staffRes.data.staff ?? [])
+    } catch (e) {
+      console.error('[hotel-dashboard] fetch error:', e)
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadData()
+    const interval = setInterval(loadData, 30000)
+    return () => clearInterval(interval)
+  }, [loadData])
+
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 1000)
+    return () => clearInterval(t)
+  }, [])
+
+  const handleRefresh = () => {
+    setRefreshing(true)
+    loadData()
+  }
+
+  // --- Stats ---
+  const stats = useMemo(() => {
+    const pendingOrders = orders.filter((o) => o.status === 'pending').length
+    const preparingOrders = orders.filter((o) => o.status === 'preparing').length
+    const activeRequests = requests.filter((r) => r.status !== 'resolved').length
+    const openIncidents = incidents.filter((i) => i.status !== 'resolved').length
+    const avgStars = feedback.length > 0
+      ? (feedback.reduce((sum, f) => sum + f.stars, 0) / feedback.length).toFixed(1)
+      : '—'
+    return { pendingOrders, preparingOrders, activeRequests, openIncidents, avgStars, totalFeedback: feedback.length }
+  }, [orders, requests, incidents, feedback])
+
+  // --- Order status update ---
+  const updateOrderStatus = async (id: string, status: string) => {
+    try {
+      const res = await fetch(`/api/hotel/orders/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Statut mis à jour' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Mise à jour impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen bg-[#F0FDFA]">
+      {/* Sidebar */}
+      <aside className={cn(
+        'fixed inset-y-0 left-0 z-50 w-64 transform bg-[#064e3b] text-white transition-transform lg:relative lg:translate-x-0',
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+      )}>
+        <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
+          <span className="text-2xl">🏨</span>
+          <div>
+            <p className="text-sm font-bold">HotelHub</p>
+            <p className="text-[10px] text-white/50">Supervision hôtelière</p>
+          </div>
+        </div>
+        <nav className="space-y-4 p-3">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title}>
+              <p className="mb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-white/40">{section.title}</p>
+              {section.items.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => { setActiveNav(item.id); setSidebarOpen(false) }}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
+                    activeNav === item.id
+                      ? 'bg-[#06B6D4] text-white shadow'
+                      : 'text-white/70 hover:bg-white/5 hover:text-white',
+                  )}
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="absolute bottom-0 w-full border-t border-white/10 p-3">
+          <button onClick={() => nav.logout()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5">
+            <LogOut className="size-4" /> Déconnexion
+          </button>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex flex-1 flex-col">
+        {/* Header */}
+        <header className="flex h-16 items-center justify-between border-b bg-white px-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden">
+              <LayoutDashboard className="size-5 text-[#064e3b]" />
+            </button>
+            <div>
+              <h1 className="text-sm font-bold text-[#064e3b]">Centre de Supervision Hôtelière</h1>
+              <p className="text-[10px] text-[#1A1A1A]/50">{clock.toLocaleString('fr-FR')}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={handleRefresh} disabled={refreshing}>
+              <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => nav.logout()}>
+              <LogOut className="size-4" />
+            </Button>
+          </div>
+        </header>
+
+        {/* Content */}
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-20">
+              <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
+              <p className="text-sm text-[#1A1A1A]/50">Chargement des données...</p>
+            </div>
+          ) : (
+            <>
+              {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} />}
+              {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
+              {activeNav === 'requests' && <RequestsTab requests={requests} />}
+              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} />}
+              {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
+              {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
+              {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
+              {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
+              {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
+              {activeNav === 'settings' && <SettingsTab />}
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Overview Tab
+// ============================================================
+
+function OverviewTab({ stats, orders, feedback }: {
+  stats: { pendingOrders: number; preparingOrders: number; activeRequests: number; openIncidents: number; avgStars: string; totalFeedback: number }
+  orders: HotelOrder[]
+  feedback: HotelFeedback[]
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard icon={UtensilsCrossed} label="Commandes en attente" value={stats.pendingOrders} color={COLOR_CORAIL} sub={`${stats.preparingOrders} en préparation`} />
+        <StatCard icon={Bell} label="Demandes actives" value={stats.activeRequests} color={COLOR_AMBER} />
+        <StatCard icon={AlertTriangle} label="Incidents ouverts" value={stats.openIncidents} color={COLOR_RED} />
+        <StatCard icon={Star} label="Satisfaction" value={stats.avgStars} color={COLOR_TURQUOISE} sub={`${stats.totalFeedback} avis`} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Recent orders */}
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <h3 className="mb-3 text-sm font-bold text-[#064e3b]">Commandes récentes</h3>
+          {orders.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#1A1A1A]/40">Aucune commande</p>
+          ) : (
+            <div className="space-y-2">
+              {orders.map((o) => {
+                const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
+                return (
+                  <div key={o.id} className="flex items-center gap-2 rounded-lg bg-[#F0FDFA] px-3 py-2">
+                    <span className="size-2 rounded-full" style={{ backgroundColor: st.color }} />
+                    <span className="text-xs font-bold text-[#064e3b]">{o.orderRef}</span>
+                    <span className="text-xs text-[#1A1A1A]/60">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</span>
+                    <span className="ml-auto text-xs font-semibold text-[#1A1A1A]">{formatFCFA(o.total)}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Recent feedback */}
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <h3 className="mb-3 text-sm font-bold text-[#064e3b]">Avis récents</h3>
+          {feedback.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#1A1A1A]/40">Aucun avis</p>
+          ) : (
+            <div className="space-y-2">
+              {feedback.map((f) => (
+                <div key={f.id} className="rounded-lg bg-[#F0FDFA] px-3 py-2">
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} className={cn('size-3', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
+                    ))}
+                    <span className="ml-2 text-xs font-semibold text-[#064e3b]">{f.guestName ?? 'Anonyme'}</span>
+                  </div>
+                  {f.comment && <p className="mt-1 text-xs text-[#1A1A1A]/60 line-clamp-2">{f.comment}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function StatCard({ icon: Icon, label, value, color, sub }: { icon: React.ElementType; label: string; value: string | number; color: string; sub?: string }) {
+  return (
+    <div className="rounded-xl bg-white p-4 shadow-sm">
+      <div className="mb-2 flex items-center gap-2">
+        <div className="flex size-8 items-center justify-center rounded-lg" style={{ backgroundColor: `${color}15` }}>
+          <Icon className="size-4" style={{ color }} />
+        </div>
+        <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">{label}</p>
+      </div>
+      <p className="text-2xl font-bold" style={{ color }}>{value}</p>
+      {sub && <p className="text-[10px] text-[#1A1A1A]/40">{sub}</p>}
+    </div>
+  )
+}
+
+// ============================================================
+// Orders Tab
+// ============================================================
+
+function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateStatus: (id: string, status: string) => void }) {
+  const [filter, setFilter] = useState<string>('all')
+  const filtered = filter === 'all' ? orders : orders.filter((o) => o.status === filter)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {['all', 'pending', 'preparing', 'ready', 'served'].map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            className={cn(
+              'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+              filter === f ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60 hover:bg-[#F0FDFA]',
+            )}
+          >
+            {f === 'all' ? 'Tous' : ORDER_STATUS_INFO[f]?.label ?? f}
+            <span className="ml-1 opacity-60">({f === 'all' ? orders.length : orders.filter((o) => o.status === f).length})</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-[#F0FDFA]">
+              <tr>
+                <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Réf</th>
+                <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Lieu</th>
+                <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Client</th>
+                <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Articles</th>
+                <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Total</th>
+                <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+                <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr><td colSpan={7} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune commande</td></tr>
+              ) : (
+                filtered.map((o) => {
+                  const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
+                  const items = parseItems(o.items)
+                  return (
+                    <tr key={o.id} className="border-t border-[#EAE5DC]/50 hover:bg-[#F0FDFA]/50">
+                      <td className="px-3 py-2.5">
+                        <p className="text-xs font-bold text-[#064e3b]">{o.orderRef}</p>
+                        <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(o.createdAt)}</p>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">
+                        {LOC_LABELS[o.loc] ?? o.loc} {o.locRef}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{o.guestName ?? '—'}</td>
+                      <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">
+                        {items.map((it, i) => (
+                          <span key={i} className="block">{it.qty}x {it.name}</span>
+                        ))}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-xs font-bold text-[#064e3b]">{formatFCFA(o.total)}</td>
+                      <td className="px-3 py-2.5 text-center">
+                        <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex justify-end gap-1">
+                          {o.status === 'pending' && (
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(o.id, 'preparing')}>
+                              Préparer
+                            </Button>
+                          )}
+                          {o.status === 'preparing' && (
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#06B6D4]" onClick={() => onUpdateStatus(o.id, 'ready')}>
+                              Prête
+                            </Button>
+                          )}
+                          {o.status === 'ready' && (
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#059669]" onClick={() => onUpdateStatus(o.id, 'served')}>
+                              Servie
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Requests Tab
+// ============================================================
+
+function RequestsTab({ requests }: { requests: HotelServiceRequest[] }) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-[#F0FDFA]">
+          <tr>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Réf</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Type</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Client</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Détails</th>
+            <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {requests.length === 0 ? (
+            <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune demande</td></tr>
+          ) : (
+            requests.map((r) => {
+              const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#999' }
+              return (
+                <tr key={r.id} className="border-t border-[#EAE5DC]/50">
+                  <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{r.requestRef}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{r.type}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{r.guestName ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{r.details ?? '—'} {r.preferredTime && `(${r.preferredTime})`}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </td>
+                </tr>
+              )
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ============================================================
+// Incidents Tab
+// ============================================================
+
+function IncidentsTab({ incidents }: { incidents: HotelIncident[] }) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-[#F0FDFA]">
+          <tr>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Réf</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Type</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Lieu</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Description</th>
+            <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {incidents.length === 0 ? (
+            <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun incident</td></tr>
+          ) : (
+            incidents.map((i) => {
+              const st = REQUEST_STATUS_INFO[i.status] ?? { label: i.status, color: '#999' }
+              return (
+                <tr key={i.id} className="border-t border-[#EAE5DC]/50">
+                  <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{i.incidentRef}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{i.type}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}` : '—'}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{i.description ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </td>
+                </tr>
+              )
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ============================================================
+// Feedback Tab
+// ============================================================
+
+function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
+  const avg = feedback.length > 0 ? (feedback.reduce((s, f) => s + f.stars, 0) / feedback.length).toFixed(1) : '—'
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <Star className="size-8 fill-[#F59E0B] text-[#F59E0B]" />
+          <div>
+            <p className="text-3xl font-bold text-[#064e3b]">{avg}</p>
+            <p className="text-xs text-[#1A1A1A]/50">{feedback.length} avis au total</p>
+          </div>
+        </div>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {feedback.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <p className="text-sm text-[#1A1A1A]/40">Aucun avis pour le moment</p>
+          </div>
+        ) : (
+          feedback.map((f) => (
+            <div key={f.id} className="rounded-xl bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <Star key={s} className={cn('size-4', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
+                ))}
+                <span className="ml-2 text-xs font-semibold text-[#064e3b]">{f.guestName ?? 'Anonyme'}</span>
+                {f.googleReviewSubmitted && (
+                  <Badge className="ml-auto bg-[#059669]/10 text-[10px] text-[#059669]">Google Avis</Badge>
+                )}
+              </div>
+              {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
+              <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Menu Tab
+// ============================================================
+
+function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<HotelMenuItem | null>(null)
+
+  const toggleAvailable = async (item: HotelMenuItem) => {
+    // For now just show toast — full CRUD would need a PATCH endpoint
+    toast({ title: 'Bientôt disponible', description: 'L\'édition du menu sera bientôt disponible.' })
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#064e3b]">Menu ({items.length} plats)</h2>
+        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={() => { setEditing(null); setModalOpen(true) }}>
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </div>
+      <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-[#F0FDFA]">
+            <tr>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Nom</th>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Catégorie</th>
+              <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Prix</th>
+              <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Dispo</th>
+              <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Lieux</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 ? (
+              <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun plat</td></tr>
+            ) : (
+              items.map((m) => (
+                <tr key={m.id} className="border-t border-[#EAE5DC]/50">
+                  <td className="px-3 py-2.5">
+                    <p className="text-xs font-bold text-[#064e3b]">{m.name}</p>
+                    {m.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{m.description}</p>}
+                  </td>
+                  <td className="px-3 py-2.5"><Badge className="bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{MENU_CAT_LABELS[m.category] ?? m.category}</Badge></td>
+                  <td className="px-3 py-2.5 text-right text-xs font-bold text-[#064e3b]">{formatFCFA(m.price)}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <button onClick={() => toggleAvailable(m)}>
+                      <span className={cn('inline-block size-2.5 rounded-full', m.isAvailable ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
+                    </button>
+                  </td>
+                  <td className="px-3 py-2.5 text-center text-[10px] text-[#1A1A1A]/50">{m.availableAt}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#064e3b]">{editing ? 'Modifier le plat' : 'Nouveau plat'}</DialogTitle>
+            <DialogDescription>Bientôt disponible — édition du menu via API</DialogDescription>
+          </DialogHeader>
+          <p className="py-4 text-center text-sm text-[#1A1A1A]/50">L'édition complète du menu sera disponible prochainement.</p>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// QR Codes Tab (Locations)
+// ============================================================
+
+function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRefresh: () => void }) {
+  const [locFilter, setLocFilter] = useState<string>('room')
+  const filtered = locations.filter((l) => l.loc === locFilter)
+
+  const locTabs = [
+    { id: 'room', label: 'Chambres', icon: BedDouble },
+    { id: 'restaurant', label: 'Tables Restaurant', icon: UtensilsCrossed },
+    { id: 'pool', label: 'Transats Piscine', icon: Waves },
+  ]
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        {locTabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setLocFilter(t.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
+              locFilter === t.id ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60',
+            )}
+          >
+            <t.icon className="size-3.5" /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {filtered.length === 0 ? (
+          <div className="col-span-full rounded-xl bg-white p-8 text-center shadow-sm">
+            <p className="text-sm text-[#1A1A1A]/40">Aucun emplacement</p>
+          </div>
+        ) : (
+          filtered.map((loc) => {
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https://feedback.qrbags.com/?hotel=${loc.qrToken}`
+            return (
+              <div key={loc.id} className="rounded-xl bg-white p-4 shadow-sm">
+                <div className="mb-2 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-[#064e3b]">{loc.ref}</p>
+                    <p className="text-[10px] text-[#1A1A1A]/50">{loc.label ?? loc.loc}</p>
+                  </div>
+                  <Badge className={cn('text-[10px]', loc.status === 'occupied' ? 'bg-[#F87171]/10 text-[#F87171]' : 'bg-[#059669]/10 text-[#059669]')}>
+                    {loc.status === 'occupied' ? 'Occupé' : loc.status === 'active' ? 'Actif' : loc.status}
+                  </Badge>
+                </div>
+                {loc.guestName && (
+                  <p className="mb-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
+                )}
+                <div className="flex justify-center">
+                  <img src={qrUrl} alt={`QR ${loc.ref}`} className="rounded-lg border border-[#EAE5DC]" />
+                </div>
+                <p className="mt-2 break-all text-[8px] text-[#1A1A1A]/30">{loc.qrToken}</p>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Tourism Tab
+// ============================================================
+
+function TourismTab({ places }: { places: HotelTouristPlace[]; onRefresh: () => void }) {
+  return (
+    <div className="space-y-3">
+      <h2 className="text-sm font-bold text-[#064e3b]">Lieux touristiques recommandés ({places.length})</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {places.length === 0 ? (
+          <div className="col-span-full rounded-xl bg-white p-8 text-center shadow-sm">
+            <p className="text-sm text-[#1A1A1A]/40">Aucun lieu touristique</p>
+          </div>
+        ) : (
+          places.map((p) => (
+            <div key={p.id} className="rounded-xl bg-white p-4 shadow-sm">
+              <div className="mb-2 flex items-start justify-between">
+                <div>
+                  <p className="text-sm font-bold text-[#064e3b]">{p.name}</p>
+                  <Badge className="mt-1 bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{p.category}</Badge>
+                </div>
+                {p.isFeatured && <Star className="size-4 fill-[#F59E0B] text-[#F59E0B]" />}
+              </div>
+              {p.description && <p className="text-xs text-[#1A1A1A]/60">{p.description}</p>}
+              {p.distance && <p className="mt-2 text-[10px] text-[#1A1A1A]/40">📍 {p.distance}</p>}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Staff Tab
+// ============================================================
+
+function StaffTab({ staff }: { staff: HotelStaff[]; onRefresh: () => void }) {
+  return (
+    <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+      <table className="w-full text-sm">
+        <thead className="bg-[#F0FDFA]">
+          <tr>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Nom</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Rôle</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Téléphone</th>
+            <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {staff.length === 0 ? (
+            <tr><td colSpan={4} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff</td></tr>
+          ) : (
+            staff.map((s) => (
+              <tr key={s.id} className="border-t border-[#EAE5DC]/50">
+                <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{s.name}</td>
+                <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.role}</td>
+                <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.phone ?? '—'}</td>
+                <td className="px-3 py-2.5 text-center">
+                  <span className={cn('inline-block size-2.5 rounded-full', s.active ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ============================================================
+// Settings Tab
+// ============================================================
+
+function SettingsTab() {
+  const { toast } = useToast()
+  return (
+    <div className="rounded-xl bg-white p-6 shadow-sm">
+      <h2 className="mb-4 text-sm font-bold text-[#064e3b]">Paramètres de l'hôtel</h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l'hôtel</Label>
+          <Input className="mt-1" placeholder="Hôtel Le Baobab" />
+        </div>
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone réception</Label>
+          <Input className="mt-1" placeholder="+221 33 820 00 00" />
+        </div>
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">WhatsApp réception</Label>
+          <Input className="mt-1" placeholder="+221 77 000 01 11" />
+        </div>
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone urgence</Label>
+          <Input className="mt-1" placeholder="+221 33 820 00 01" />
+        </div>
+        <div className="sm:col-span-2">
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (pour avis ≥ 4 étoiles)</Label>
+          <Input className="mt-1" placeholder="https://www.google.com/maps/place/..." />
+        </div>
+      </div>
+      <Button className="mt-4 bg-[#06B6D4] hover:bg-[#0891B2]" onClick={() => toast({ title: 'Bientôt disponible', description: 'Sauvegarde des paramètres bientôt disponible.' })}>
+        Enregistrer
+      </Button>
+    </div>
+  )
+}
