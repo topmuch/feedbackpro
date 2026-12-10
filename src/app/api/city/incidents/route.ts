@@ -133,7 +133,12 @@ function normalizePhone(phone: string | null | undefined): string | null {
 /**
  * Construit le message WhatsApp de notification à destination de l'agent
  * (Police / Senelec / ONAS / Mairie) assigné au signalement. Inclut tous
- * les détails : type, catégorie, description, GPS, plaque, service, date.
+ * les détails : type, catégorie, description, plaque + GPS plaque, service, date.
+ *
+ * NOTE : depuis la refonte GPS, on n'envoie PLUS la position GPS du citoyen
+ * (supprimée du formulaire). À la place, on envoie la géolocalisation de la
+ * PLAQUE (renseignée à la création de la plaque) + un lien Google Maps
+ * cliquable. L'agent n'a plus qu'à cliquer pour voir l'itinéraire.
  */
 function buildAgentNotificationMessage(opts: {
   type: string
@@ -141,11 +146,11 @@ function buildAgentNotificationMessage(opts: {
   description: string | null
   gpsLat: number | null
   gpsLng: number | null
-  plate: { plateNumber: string; label: string; district: string | null } | null
+  plate: { plateNumber: string; label: string; district: string | null; lat: number | null; lng: number | null; address: string | null } | null
   assignedTo: string | null
   createdAt: Date
 }): string {
-  const { type, category, description, gpsLat, gpsLng, plate, assignedTo, createdAt } = opts
+  const { type, category, description, plate, assignedTo, createdAt } = opts
   const typeLabel =
     type === 'emergency'
       ? 'Urgence'
@@ -164,14 +169,18 @@ function buildAgentNotificationMessage(opts: {
   if (description) {
     lines.push(`Description: ${description}`)
   }
-  if (gpsLat != null && gpsLng != null) {
-    lines.push(`Position GPS: ${gpsLat}, ${gpsLng}`)
-    lines.push(`Carte: https://www.google.com/maps?q=${gpsLat},${gpsLng}`)
-  }
   if (plate) {
     lines.push(
       `Plaque: ${plate.plateNumber} - ${plate.label}${plate.district ? ` (${plate.district})` : ''}`,
     )
+    if (plate.address) {
+      lines.push(`Adresse plaque: ${plate.address}`)
+    }
+    // GPS de la PLAQUE (pas du citoyen) + lien Google Maps cliquable
+    if (plate.lat != null && plate.lng != null) {
+      lines.push(`Localisation plaque: ${plate.lat}, ${plate.lng}`)
+      lines.push(`🗺️ Carte: https://www.google.com/maps?q=${plate.lat},${plate.lng}`)
+    }
   }
   if (assignedTo) lines.push(`Service assigné: ${assignedTo}`)
   lines.push(`Date: ${createdAt.toISOString()}`)
@@ -261,6 +270,9 @@ export async function GET(req: NextRequest) {
             plateNumber: true,
             label: true,
             district: true,
+            lat: true,
+            lng: true,
+            address: true,
           },
         },
       },
@@ -279,6 +291,9 @@ export async function GET(req: NextRequest) {
           plateNumber: i.plate.plateNumber,
           label: i.plate.label,
           district: i.plate.district,
+          lat: i.plate.lat,
+          lng: i.plate.lng,
+          address: i.plate.address,
         }
       : null,
     qrToken: i.qrToken,
@@ -492,6 +507,9 @@ export async function POST(req: NextRequest) {
           plateNumber: true,
           label: true,
           district: true,
+          lat: true,
+          lng: true,
+          address: true,
         },
       },
     },
@@ -534,6 +552,9 @@ export async function POST(req: NextRequest) {
         plateNumber: incident.plate.plateNumber,
         label: incident.plate.label,
         district: incident.plate.district,
+        lat: incident.plate.lat,
+        lng: incident.plate.lng,
+        address: incident.plate.address,
       }
     : null
 

@@ -144,6 +144,9 @@ type CityIncident = {
     plateNumber: string
     label: string
     district: string | null
+    lat: number | null
+    lng: number | null
+    address: string | null
   } | null
   qrToken: string | null
   type: string
@@ -246,6 +249,9 @@ type CityTaxReport = {
     plateNumber: string
     label: string
     district: string | null
+    lat: number | null
+    lng: number | null
+    address: string | null
   } | null
   qrToken: string | null
   photoUrl: string | null
@@ -426,6 +432,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       { id: 'plates', label: 'Plaques', icon: MapPin, badge: 'count' },
       { id: 'emergencies', label: 'Urgences', icon: AlertTriangle, badge: 'red' },
       { id: 'inbox', label: 'Boîte de réception', icon: Inbox, badge: 'count' },
+      { id: 'heatmap', label: 'Carte interventions', icon: Map },
       { id: 'history', label: 'Historique', icon: Calendar },
       { id: 'sla', label: 'SLA & Performance', icon: Gauge },
       { id: 'wallboard', label: 'Wallboard TV', icon: Monitor },
@@ -1528,6 +1535,11 @@ export default function CityDashboard() {
           {/* ====== VUE HISTORIQUE (filtre temporel + export CSV/PDF) ====== */}
           {activeNav === 'history' && (
             <HistoryView incidents={incidents} />
+          )}
+
+          {/* ====== VUE CARTE INTERVENTIONS (HEATMAP) ====== */}
+          {activeNav === 'heatmap' && (
+            <HeatmapView incidents={incidents} />
           )}
 
           {/* ====== VUE SLA & PERFORMANCE ====== */}
@@ -3206,6 +3218,61 @@ function PhotoThumb({
 // ---------------------------------------------------------------
 // IncidentCard — carte partagée (urgences + signalements)
 // ---------------------------------------------------------------
+// ============================================================
+// PlateMapCard — Carte Google Maps cliquable de la PLAQUE
+// ------------------------------------------------------------
+// Affiche la localisation de la plaque (GPS renseigné à la création)
+// dans un iframe Google Maps embed (sans clé API). L'agent clique
+// sur "Itinéraire" pour ouvrir Google Maps dans un nouvel onglet.
+//
+// Utilisé dans IncidentCard et la Boîte de réception pour remplacer
+// l'ancien GPS citoyen (supprimé du formulaire de signalement).
+// ============================================================
+
+function PlateMapCard({ plate }: { plate: { lat: number | null; lng: number | null; address?: string | null; label?: string | null; plateNumber?: string | null; district?: string | null } | null }) {
+  if (!plate || plate.lat == null || plate.lng == null) {
+    return null
+  }
+  const lat = plate.lat
+  const lng = plate.lng
+  const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}&z=16&output=embed`
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-[#EAE5DC] bg-white">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0D4FA5]/5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <MapPin className="size-3.5 shrink-0 text-[#0D4FA5]" />
+          <span className="text-[11px] font-semibold text-[#0D4FA5] truncate">
+            Localisation de la plaque
+          </span>
+        </div>
+        <a
+          href={directionsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#0D4FA5] px-2 py-1 text-[10px] font-bold text-white transition hover:bg-[#0A3D82]"
+        >
+          <Navigation className="size-3" />
+          Itinéraire
+        </a>
+      </div>
+      <iframe
+        src={mapsUrl}
+        className="w-full"
+        style={{ height: '180px', border: 0 }}
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+        title={`Carte de la plaque ${plate.plateNumber ?? ''}`}
+      />
+      {plate.address && (
+        <p className="px-3 py-1.5 text-[10px] text-[#1A1A1A]/55 truncate">
+          📍 {plate.address}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // Props :
 //   - inc        : l'incident à afficher
 //   - accent     : couleur de bordure haute (rouge pour urgence, orange pour
@@ -3231,7 +3298,7 @@ function IncidentCard({ inc, accent, onUpdateStatus }: IncidentCardProps) {
   const service = serviceInfo(inc.assignedTo)
   const plateLabel = inc.plate
     ? `${inc.plate.plateNumber}${inc.plate.district ? ` · ${inc.plate.district}` : ''}`
-    : 'GPS citoyen'
+    : 'Plaque inconnue'
 
   const handleChange = (newStatus: 'in_progress' | 'resolved') => {
     if (pending) return
@@ -3316,6 +3383,11 @@ function IncidentCard({ inc, accent, onUpdateStatus }: IncidentCardProps) {
             <span className="font-medium text-[#1A1A1A]">{timeAgo(inc.createdAt)}</span>
           </div>
         </div>
+
+        {/* ---- Carte Google Maps de la PLAQUE (GPS renseigné à la création) ----
+            Remplace l'ancien GPS citoyen. L'agent clique sur "Itinéraire"
+            pour ouvrir Google Maps avec le trajet vers la plaque. */}
+        <PlateMapCard plate={inc.plate} />
 
         {/* ---- SLA : prise en charge + photos avant/après + temps résolution ----
             Les photos sont publiques (transparence) : visibles staff + citoyens. */}
@@ -4186,7 +4258,7 @@ function HistoryView({ incidents }: { incidents: CityIncident[] }) {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-xs text-[#1A1A1A]/80">
-                        {inc.plate?.plateNumber ?? 'GPS citoyen'}
+                        {inc.plate?.plateNumber ?? 'N/A'}
                         {inc.plate?.district && (
                           <span className="ml-1 text-[#1A1A1A]/45">
                             · {inc.plate.district}

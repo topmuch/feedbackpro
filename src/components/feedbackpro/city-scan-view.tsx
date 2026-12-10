@@ -2224,33 +2224,16 @@ function CityScanViewInner({
       }
       setSubmitting(true)
 
-      // GPS : on ne capture QUE si le citoyen a coché le consentement.
-      // Règle absolue — jamais d'envoi GPS sans checkbox.
-      let gpsLat: number | undefined
-      let gpsLng: number | undefined
-      if (gpsConsent) {
-        setGpsLoading(true)
-        const pos = await captureGps()
-        setGpsLoading(false)
-        if (pos) {
-          gpsLat = pos.lat
-          gpsLng = pos.lng
-        } else {
-          toast({
-            title: 'Position indisponible',
-            description:
-              "La géolocalisation a échoué. Votre demande est envoyée sans GPS.",
-          })
-        }
-      }
+      // GPS : PLUS de capture côté citoyen. La géolocalisation utilisée par
+      // la mairie est celle de la PLAQUE (renseignée à la création de la
+      // plaque). L'agent voit directement la carte Google Maps dans le
+      // dashboard. Le citoyen n'a plus à consentir à partager sa position.
 
       const result = await postIncident({
         qrToken: plate.qrToken,
         type: payload.type,
         category: payload.category,
         description: payload.description,
-        gpsLat,
-        gpsLng,
         // Téléphone citoyen (si le citoyen s'est inscrit via la modale
         // d'inscription légère) : permet au serveur de générer un message
         // WhatsApp de confirmation à destination du citoyen.
@@ -2281,10 +2264,8 @@ function CityScanViewInner({
         result.incident.assignedTo ?? payload.confirmation.service
       setConfirmation({
         ...payload.confirmation,
-        service: gpsLat
-          ? `${serviceNotified} alerté · GPS transmis`
-          : `${serviceNotified} notifié`,
-        gpsSent: !!gpsLat,
+        service: `${serviceNotified} notifié`,
+        gpsSent: false,
         timestamp: result.incident.createdAt,
       })
 
@@ -2304,7 +2285,7 @@ function CityScanViewInner({
 
       setPhase('confirmation')
     },
-    [plate, gpsConsent, citizenPhone, toast],
+    [plate, citizenPhone, toast],
   )
 
   // ---------------------------------------------------------------
@@ -4087,24 +4068,10 @@ function SignalementView({
             </p>
           </div>
 
-          {/* GPS optionnel */}
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 shadow-sm">
-            <input
-              type="checkbox"
-              checked={gpsConsent}
-              onChange={(e) => setGpsConsent(e.target.checked)}
-              className="mt-1 size-5 accent-[#FF6B00]"
-            />
-            <span className="text-sm text-[#1A1A1A]/80">
-              <strong className="font-semibold">
-                Joindre ma position GPS
-              </strong>
-              <br />
-              <span className="text-xs text-[#1A1A1A]/50">
-                Aide l&apos;équipe à localiser précisément l&apos;incident.
-              </span>
-            </span>
-          </label>
+          {/* Note : la géolocalisation est désormais celle de la PLAQUE
+              (renseignée à la création), pas celle du citoyen. L'agent
+              de la mairie voit directement la carte Google Maps de la
+              plaque dans le dashboard. Plus de consentement GPS à demander. */}
 
           {/* Bouton envoyer */}
           <Button
