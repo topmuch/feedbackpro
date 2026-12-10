@@ -65,6 +65,7 @@ import {
   Sparkles,
   Camera,
   Map,
+  Navigation,
   Save,
   Key,
   Gauge,
@@ -109,6 +110,7 @@ import { parler } from '@/lib/staff-tts'
 import { composeQrPremium, qrServerUrl } from '@/lib/qr-premium'
 import { CityWallboardTab } from '@/components/feedbackpro/city-wallboard-tab'
 import { BrandMark } from '@/components/feedbackpro/brand-mark'
+import { HeatmapView } from '@/components/feedbackpro/heatmap-view'
 import { DAKAR_REGION, ALL_COMMUNES } from '@/lib/city-seed-data'
 import type { CommuneSeed } from '@/lib/city-seed-data'
 
