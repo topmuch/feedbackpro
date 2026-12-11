@@ -12,10 +12,10 @@
 //   Admin       : Paramètres
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
   LayoutDashboard, UtensilsCrossed, Bell, AlertTriangle, Star,
-  QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2,
+  QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2, VolumeX,
   Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
   Monitor, ExternalLink,
@@ -258,9 +258,49 @@ export default function HotelDashboard() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
+  // --- Notifications (sound + voice Aminata) ---
+  const [soundOn, setSoundOn] = useState(() => {
+    try { return localStorage.getItem('hotel_dash_sound') === '1' } catch { return false }
+  })
+  const seenOrderIds = useRef<Set<string>>(new Set())
+  const seenRequestIds = useRef<Set<string>>(new Set())
+  const seenIncidentIds = useRef<Set<string>>(new Set())
+  const firstLoad = useRef(true)
+
+  const playDing = useCallback(() => {
+    if (!soundOn) return
+    try {
+      const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.frequency.setValueAtTime(880, ctx.currentTime)
+      osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.15)
+      gain.gain.setValueAtTime(0.2, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.4)
+    } catch { /* ignore */ }
+  }, [soundOn])
+
+  const speak = useCallback((text: string) => {
+    if (!soundOn) return
+    try {
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = 'fr-FR'
+      u.rate = 1.1
+      window.speechSynthesis.cancel()
+      window.speechSynthesis.speak(u)
+    } catch { /* ignore */ }
+  }, [soundOn])
+
   const logout = useAppStore((s) => s.logout)
 
   const loadData = useCallback(async () => {
+    let nextOrders: HotelOrder[] = []
+    let nextRequests: HotelServiceRequest[] = []
+    let nextIncidents: HotelIncident[] = []
     try {
       const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
@@ -272,9 +312,9 @@ export default function HotelDashboard() {
         fetch('/api/hotel/tourism', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
       ])
-      if (ordRes?.ok) setOrders(ordRes.data.orders ?? [])
-      if (reqRes?.ok) setRequests(reqRes.data.requests ?? [])
-      if (incRes?.ok) setIncidents(incRes.data.incidents ?? [])
+      if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
+      if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
+      if (incRes?.ok) { nextIncidents = incRes.data.incidents ?? []; setIncidents(nextIncidents) }
       if (fbRes?.ok) setFeedback(fbRes.data.feedback ?? [])
       if (menuRes?.ok) setMenuItems(menuRes.data.items ?? menuRes.data.menuItems ?? [])
       if (locRes?.ok) setLocations(locRes.data.locations ?? [])
@@ -286,7 +326,21 @@ export default function HotelDashboard() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+
+    // Notifications : détecter les nouveaux items et annoncer
+    if (!firstLoad.current) {
+      const newOrders = nextOrders.filter((o) => !seenOrderIds.current.has(o.id) && o.status === 'pending')
+      const newRequests = nextRequests.filter((r) => !seenRequestIds.current.has(r.id))
+      const newIncidents = nextIncidents.filter((i) => !seenIncidentIds.current.has(i.id))
+      if (newOrders.length > 0) { playDing(); speak(`Nouvelle commande. ${newOrders[0].locRef}.`) }
+      if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }
+      if (newIncidents.length > 0) { playDing(); speak(`Nouveau signalement. ${newIncidents[0].type}.`) }
+    }
+    firstLoad.current = false
+    nextOrders.forEach((o) => seenOrderIds.current.add(o.id))
+    nextRequests.forEach((r) => seenRequestIds.current.add(r.id))
+    nextIncidents.forEach((i) => seenIncidentIds.current.add(i.id))
+  }, [playDing, speak])
 
   useEffect(() => {
     loadData()
@@ -334,6 +388,53 @@ export default function HotelDashboard() {
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
     }
+  }
+
+  // --- Request status update ---
+  const updateRequestStatus = async (id: string, status: string) => {
+    try {
+      const res = await fetch(`/api/hotel/requests/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Statut mis à jour' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  // --- Incident status update ---
+  const updateIncidentStatus = async (id: string, status: string) => {
+    try {
+      const res = await fetch(`/api/hotel/incidents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Statut mis à jour' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const toggleSound = () => {
+    const v = !soundOn
+    setSoundOn(v)
+    try { localStorage.setItem('hotel_dash_sound', v ? '1' : '0') } catch { /* ignore */ }
+    if (v) speak('Son activé.')
   }
 
   return (
@@ -412,6 +513,9 @@ export default function HotelDashboard() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={toggleSound} title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
+              {soundOn ? <Volume2 className="size-4 text-[#06B6D4]" /> : <VolumeX className="size-4 text-[#1A1A1A]/40" />}
+            </Button>
             <Button size="sm" variant="ghost" onClick={handleRefresh} disabled={refreshing}>
               <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
             </Button>
@@ -432,8 +536,8 @@ export default function HotelDashboard() {
             <>
               {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} />}
               {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
-              {activeNav === 'requests' && <RequestsTab requests={requests} />}
-              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} />}
+              {activeNav === 'requests' && <RequestsTab requests={requests} onUpdateStatus={updateRequestStatus} />}
+              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} onUpdateStatus={updateIncidentStatus} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
@@ -651,7 +755,10 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
 // Requests Tab
 // ============================================================
 
-function RequestsTab({ requests }: { requests: HotelServiceRequest[] }) {
+function RequestsTab({ requests, onUpdateStatus }: {
+  requests: HotelServiceRequest[]
+  onUpdateStatus: (id: string, status: string) => void
+}) {
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm">
       <table className="w-full text-sm">
@@ -662,11 +769,12 @@ function RequestsTab({ requests }: { requests: HotelServiceRequest[] }) {
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Client</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Détails</th>
             <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+            <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
           </tr>
         </thead>
         <tbody>
           {requests.length === 0 ? (
-            <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune demande</td></tr>
+            <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune demande</td></tr>
           ) : (
             requests.map((r) => {
               const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#999' }
@@ -678,6 +786,23 @@ function RequestsTab({ requests }: { requests: HotelServiceRequest[] }) {
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{r.details ?? '—'} {r.preferredTime && `(${r.preferredTime})`}</td>
                   <td className="px-3 py-2.5 text-center">
                     <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      {r.status === 'pending' && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(r.id, 'in_progress')}>
+                          Prendre en charge
+                        </Button>
+                      )}
+                      {r.status === 'in_progress' && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#059669]" onClick={() => onUpdateStatus(r.id, 'resolved')}>
+                          Résoudre
+                        </Button>
+                      )}
+                      {r.status === 'resolved' && (
+                        <Check className="ml-auto size-4 text-[#059669]" />
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
@@ -693,7 +818,10 @@ function RequestsTab({ requests }: { requests: HotelServiceRequest[] }) {
 // Incidents Tab
 // ============================================================
 
-function IncidentsTab({ incidents }: { incidents: HotelIncident[] }) {
+function IncidentsTab({ incidents, onUpdateStatus }: {
+  incidents: HotelIncident[]
+  onUpdateStatus: (id: string, status: string) => void
+}) {
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm">
       <table className="w-full text-sm">
@@ -704,11 +832,12 @@ function IncidentsTab({ incidents }: { incidents: HotelIncident[] }) {
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Lieu</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Description</th>
             <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+            <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
           </tr>
         </thead>
         <tbody>
           {incidents.length === 0 ? (
-            <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun incident</td></tr>
+            <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun incident</td></tr>
           ) : (
             incidents.map((i) => {
               const st = REQUEST_STATUS_INFO[i.status] ?? { label: i.status, color: '#999' }
@@ -720,6 +849,23 @@ function IncidentsTab({ incidents }: { incidents: HotelIncident[] }) {
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{i.description ?? '—'}</td>
                   <td className="px-3 py-2.5 text-center">
                     <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      {i.status === 'pending' && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(i.id, 'in_progress')}>
+                          Prendre en charge
+                        </Button>
+                      )}
+                      {i.status === 'in_progress' && (
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#059669]" onClick={() => onUpdateStatus(i.id, 'resolved')}>
+                          Résoudre
+                        </Button>
+                      )}
+                      {i.status === 'resolved' && (
+                        <Check className="ml-auto size-4 text-[#059669]" />
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
@@ -1033,6 +1179,13 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
 
+  // Couleurs par type de lieu pour le bandeau dégradé des cartes QR
+  const locColors: Record<string, { bg: string; text: string }> = {
+    room: { bg: 'from-[#06B6D4] to-[#0891B2]', text: 'Chambre' },
+    restaurant: { bg: 'from-[#F59E0B] to-[#D97706]', text: 'Table' },
+    pool: { bg: 'from-[#0EA5E9] to-[#0284C7]', text: 'Transat' },
+  }
+
   const filtered = locations.filter((l) => l.loc === locFilter)
 
   const locTabs = [
@@ -1131,32 +1284,42 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
           </div>
         ) : (
           filtered.map((loc) => {
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://feedback.qrbags.com/?hotel=${loc.qrToken}`
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https://feedback.qrbags.com/?hotel=${loc.qrToken}`
             const scanUrl = `https://feedback.qrbags.com/?hotel=${loc.qrToken}`
+            const locColor = locColors[loc.loc] ?? locColors.room
             return (
-              <div key={loc.id} className="rounded-xl bg-white p-4 shadow-sm">
-                <div className="mb-2 flex items-center justify-between">
+              <div key={loc.id} className="overflow-hidden rounded-2xl bg-white shadow-md">
+                {/* Bandeau dégradé selon le type de lieu */}
+                <div className={cn('flex items-center justify-between bg-gradient-to-r p-3 text-white', locColor.bg)}>
                   <div>
-                    <p className="text-sm font-bold text-[#064e3b]">{loc.ref}</p>
-                    <p className="text-[10px] text-[#1A1A1A]/50">{loc.label ?? locLabels[loc.loc] ?? loc.loc}</p>
+                    <p className="text-lg font-bold leading-tight">{loc.ref}</p>
+                    <p className="text-[10px] opacity-80">{loc.label ?? locColor.text}</p>
                   </div>
-                  <button onClick={() => handleDelete(loc.id)} className="text-[#DC2626]/50 hover:text-[#DC2626]">
+                  <button
+                    onClick={() => handleDelete(loc.id)}
+                    className="flex size-7 items-center justify-center rounded-lg bg-white/15 text-white transition hover:bg-white/25"
+                    title="Supprimer"
+                  >
                     <Trash2 className="size-3.5" />
                   </button>
                 </div>
                 {loc.guestName && (
-                  <p className="mb-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
+                  <p className="px-4 pt-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
                 )}
-                {/* QR code — cliquable, ouvre la page PWA dans un nouvel onglet */}
-                <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
-                  <div className="relative flex justify-center">
-                    <img src={qrUrl} alt={`QR ${loc.ref} — cliquez pour ouvrir`} className="rounded-lg border border-[#EAE5DC] transition group-hover:border-[#06B6D4] group-hover:shadow-md" />
-                    <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-[#06B6D4]/0 opacity-0 transition group-hover:bg-[#06B6D4]/10 group-hover:opacity-100">
-                      <ExternalLink className="size-6 text-[#06B6D4]" />
-                    </div>
-                  </div>
-                </a>
-                <div className="mt-2 space-y-1">
+                {/* QR code 200x200 — cliquable, ouvre la page PWA dans un nouvel onglet */}
+                <div className="flex justify-center p-4">
+                  <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
+                    <img
+                      src={qrUrl}
+                      alt={`QR ${loc.ref} — cliquez pour ouvrir`}
+                      width={200}
+                      height={200}
+                      className="rounded-xl transition group-hover:shadow-lg"
+                    />
+                  </a>
+                </div>
+                {/* Boutons d'action */}
+                <div className="space-y-1.5 px-4 pb-4">
                   <a
                     href={scanUrl}
                     target="_blank"
@@ -1172,16 +1335,21 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                     Copier le lien
                   </button>
                   <a
-                    href={qrUrl.replace('size=150x150', 'size=400x400')}
+                    href={qrUrl.replace('size=200x200', 'size=400x400')}
                     download={`qr-${loc.loc}-${loc.ref}.png`}
                     className="block w-full rounded-lg bg-[#064e3b] px-2 py-1.5 text-center text-[10px] font-bold text-white hover:bg-[#065f46]"
                   >
                     Télécharger QR
                   </a>
+                  <a
+                    href={scanUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 block break-all text-center text-[9px] text-[#06B6D4]/60 hover:text-[#06B6D4]"
+                  >
+                    {scanUrl}
+                  </a>
                 </div>
-                <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block break-all text-[8px] text-[#06B6D4]/40 hover:text-[#06B6D4]">
-                  {scanUrl}
-                </a>
               </div>
             )
           })

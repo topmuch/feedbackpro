@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Volume2, VolumeX, Clock, Loader2, LayoutDashboard,
   UtensilsCrossed, Bell, AlertTriangle, MessageCircle, Star,
+  Maximize, Minimize,
 } from 'lucide-react'
 
 type WallOrder = {
@@ -123,7 +124,12 @@ export default function HotelWallboardAdmin() {
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('hotel_admin_sound') === '1' } catch { return false }
   })
+  const [notification, setNotification] = useState<string | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const seenOrderIdsRef = useRef<Set<string>>(new Set())
+  const seenRequestIdsRef = useRef<Set<string>>(new Set())
+  const seenIncidentIdsRef = useRef<Set<string>>(new Set())
+  const seenMessageIdsRef = useRef<Set<string>>(new Set())
   const firstPollRef = useRef(true)
 
   const playDing = useCallback(() => {
@@ -142,29 +148,78 @@ export default function HotelWallboardAdmin() {
     } catch { /* ignore */ }
   }, [soundOn])
 
+  const speak = useCallback((text: string) => {
+    if (!soundOn) return
+    try {
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = 'fr-FR'
+      u.rate = 1.1
+      window.speechSynthesis.cancel()
+      window.speechSynthesis.speak(u)
+    } catch { /* ignore */ }
+  }, [soundOn])
+
+  // Annonce combinée : voix + bannière visuelle temporaire
+  const announce = useCallback((text: string) => {
+    speak(text)
+    setNotification(text)
+    setTimeout(() => setNotification(null), 5000)
+  }, [speak])
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.()
+      setIsFullscreen(true)
+    } else {
+      document.exitFullscreen?.()
+      setIsFullscreen(false)
+    }
+  }, [])
+
   const poll = useCallback(async () => {
     try {
       const res = await fetch('/api/hotel/wallboard', { cache: 'no-store' })
       const json = await res.json()
       if (json?.ok && json.data) {
-        const oldIds = seenOrderIdsRef.current
-        const newOrders = (json.data.recentOrders ?? []).filter(
-          (o: WallOrder) => !oldIds.has(o.id)
-        )
-        if (!firstPollRef.current && newOrders.length > 0) {
-          playDing()
+        const orders: WallOrder[] = json.data.recentOrders ?? []
+        const reqs: WallRequest[] = json.data.recentRequests ?? []
+        const incs: WallIncident[] = json.data.recentIncidents ?? []
+        const msgs: WallMessage[] = json.data.recentMessages ?? []
+        if (!firstPollRef.current) {
+          const newOrders = orders.filter((o) => !seenOrderIdsRef.current.has(o.id))
+          const newRequests = reqs.filter((r) => !seenRequestIdsRef.current.has(r.id))
+          const newIncidents = incs.filter((i) => !seenIncidentIdsRef.current.has(i.id))
+          const newMessages = msgs.filter((m) => !seenMessageIdsRef.current.has(m.id))
+          if (newOrders.length > 0) {
+            playDing()
+            announce(`Nouvelle commande ${newOrders[0].orderRef}.`)
+          }
+          if (newRequests.length > 0) {
+            playDing()
+            announce(`Nouvelle demande ${newRequests[0].type}.`)
+          }
+          if (newIncidents.length > 0) {
+            playDing()
+            announce(`Nouveau signalement ${newIncidents[0].type}.`)
+          }
+          if (newMessages.length > 0) {
+            playDing()
+            announce('Nouveau message conciergerie.')
+          }
         }
         firstPollRef.current = false
-        ;(json.data.recentOrders ?? []).forEach((o: WallOrder) => seenOrderIdsRef.current.add(o.id))
+        orders.forEach((o) => seenOrderIdsRef.current.add(o.id))
+        reqs.forEach((r) => seenRequestIdsRef.current.add(r.id))
+        incs.forEach((i) => seenIncidentIdsRef.current.add(i.id))
+        msgs.forEach((m) => seenMessageIdsRef.current.add(m.id))
         setData(json.data)
       }
     } catch { /* ignore */ }
     setLoading(false)
-  }, [playDing])
+  }, [playDing, announce])
 
   useEffect(() => {
     // poll() is async (fetch.then) — setState happens asynchronously
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     poll()
     const interval = setInterval(poll, 5000)
     return () => clearInterval(interval)
@@ -179,6 +234,7 @@ export default function HotelWallboardAdmin() {
     const v = !soundOn
     setSoundOn(v)
     try { localStorage.setItem('hotel_admin_sound', v ? '1' : '0') } catch { /* ignore */ }
+    if (v) speak('Son activé.')
   }
 
   if (loading) {
@@ -191,6 +247,12 @@ export default function HotelWallboardAdmin() {
 
   return (
     <div className="min-h-screen bg-[#064e3b] text-white">
+      {/* Bannière de notification flottante */}
+      {notification && (
+        <div className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full bg-[#06B6D4] px-6 py-2 text-sm font-bold text-white shadow-lg">
+          🔔 {notification}
+        </div>
+      )}
       {/* Header */}
       <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
         <div className="flex items-center gap-3">
@@ -205,7 +267,10 @@ export default function HotelWallboardAdmin() {
             <p className="text-2xl font-bold tabular-nums">{clock.toLocaleTimeString('fr-FR')}</p>
             <p className="text-xs text-white/50">{clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
           </div>
-          <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-lg bg-white/10">
+          <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
+            {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+          </button>
+          <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
             {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
           </button>
         </div>

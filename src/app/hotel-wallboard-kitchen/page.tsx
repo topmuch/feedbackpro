@@ -12,7 +12,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, Clock, Check, Loader2, UtensilsCrossed, AlertTriangle } from 'lucide-react'
+import { Volume2, VolumeX, Clock, Check, Loader2, UtensilsCrossed, AlertTriangle, Maximize, Minimize } from 'lucide-react'
 
 type WallOrder = {
   id: string
@@ -64,7 +64,10 @@ export default function HotelWallboardKitchen() {
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('hotel_kitchen_sound') === '1' } catch { return false }
   })
+  const [notification, setNotification] = useState<string | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const seenIdsRef = useRef<Set<string>>(new Set())
+  const prevStatusesRef = useRef<Map<string, string>>(new Map())
   const firstPollRef = useRef(true)
 
   const playDing = useCallback(() => {
@@ -95,6 +98,23 @@ export default function HotelWallboardKitchen() {
     } catch { /* ignore */ }
   }, [soundOn])
 
+  // Annonce combinée : voix + bannière visuelle temporaire
+  const announce = useCallback((text: string) => {
+    speak(text)
+    setNotification(text)
+    setTimeout(() => setNotification(null), 5000)
+  }, [speak])
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.()
+      setIsFullscreen(true)
+    } else {
+      document.exitFullscreen?.()
+      setIsFullscreen(false)
+    }
+  }, [])
+
   const markStatus = async (id: string, status: string) => {
     try {
       await fetch(`/api/hotel/orders/${id}`, {
@@ -110,22 +130,32 @@ export default function HotelWallboardKitchen() {
       const res = await fetch('/api/hotel/wallboard', { cache: 'no-store' })
       const json = await res.json()
       if (json?.ok && json.data) {
-        const oldIds = seenIdsRef.current
-        const newOrders = (json.data.recentOrders ?? []).filter(
-          (o: WallOrder) => o.status === 'pending' && !oldIds.has(o.id)
-        )
-        if (!firstPollRef.current && newOrders.length > 0) {
-          playDing()
-          const first = newOrders[0]
-          speak(`Nouvelle commande. ${LOC_LABELS[first.loc] ?? first.loc} ${first.locRef}.`)
+        const orders: WallOrder[] = json.data.recentOrders ?? []
+        if (!firstPollRef.current) {
+          for (const o of orders) {
+            const prev = prevStatusesRef.current.get(o.id)
+            if (!prev && o.status === 'pending') {
+              // Nouvelle commande
+              playDing()
+              announce(`Nouvelle commande. ${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef}.`)
+            } else if (prev === 'pending' && o.status === 'preparing') {
+              announce(`Commande ${o.orderRef} en préparation.`)
+            } else if (prev === 'preparing' && o.status === 'ready') {
+              playDing()
+              announce(`Commande ${o.orderRef} prête à servir.`)
+            }
+          }
         }
         firstPollRef.current = false
-        ;(json.data.recentOrders ?? []).forEach((o: WallOrder) => seenIdsRef.current.add(o.id))
+        for (const o of orders) {
+          seenIdsRef.current.add(o.id)
+          prevStatusesRef.current.set(o.id, o.status)
+        }
         setData(json.data)
       }
     } catch { /* ignore */ }
     setLoading(false)
-  }, [playDing, speak])
+  }, [playDing, announce])
 
   useEffect(() => {
     // poll() is async (fetch.then) — setState happens asynchronously
@@ -153,6 +183,12 @@ export default function HotelWallboardKitchen() {
 
   return (
     <div className="min-h-screen bg-[#064e3b] text-white">
+      {/* Bannière de notification flottante */}
+      {notification && (
+        <div className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full bg-[#06B6D4] px-6 py-2 text-sm font-bold text-white shadow-lg">
+          🔔 {notification}
+        </div>
+      )}
       <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
         <div className="flex items-center gap-3">
           <UtensilsCrossed className="size-8 text-[#06B6D4]" />
@@ -166,7 +202,10 @@ export default function HotelWallboardKitchen() {
             <p className="text-2xl font-bold tabular-nums">{clock.toLocaleTimeString('fr-FR')}</p>
             <p className="text-xs text-white/50">{clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
           </div>
-          <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-lg bg-white/10">
+          <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
+            {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+          </button>
+          <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
             {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
           </button>
         </div>
