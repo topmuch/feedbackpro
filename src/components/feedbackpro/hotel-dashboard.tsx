@@ -435,6 +435,26 @@ function OverviewTab({ stats, orders, feedback }: {
         <StatCard icon={Star} label="Satisfaction" value={stats.avgStars} color={COLOR_TURQUOISE} sub={`${stats.totalFeedback} avis`} />
       </div>
 
+      {/* Wallboard links */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <a href="/hotel-wallboard-kitchen" target="_blank" rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-xl bg-gradient-to-br from-[#06B6D4] to-[#0891B2] p-4 text-white shadow-sm transition hover:shadow-md">
+          <UtensilsCrossed className="size-8" />
+          <div>
+            <p className="text-sm font-bold">Wallboard Cuisine</p>
+            <p className="text-[10px] text-white/80">Écran TV — commandes temps réel + SLA</p>
+          </div>
+        </a>
+        <a href="/hotel-wallboard-admin" target="_blank" rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-xl bg-gradient-to-br from-[#064e3b] to-[#065f46] p-4 text-white shadow-sm transition hover:shadow-md">
+          <LayoutDashboard className="size-8" />
+          <div>
+            <p className="text-sm font-bold">Wallboard Admin</p>
+            <p className="text-[10px] text-white/80">Écran TV — toutes demandes temps réel</p>
+          </div>
+        </a>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Recent orders */}
         <div className="rounded-xl bg-white p-4 shadow-sm">
