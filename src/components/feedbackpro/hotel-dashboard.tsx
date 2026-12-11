@@ -1180,10 +1180,10 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
   const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
 
   // Couleurs par type de lieu pour le bandeau dégradé des cartes QR
-  const locColors: Record<string, { bg: string; text: string }> = {
-    room: { bg: 'from-[#06B6D4] to-[#0891B2]', text: 'Chambre' },
-    restaurant: { bg: 'from-[#F59E0B] to-[#D97706]', text: 'Table' },
-    pool: { bg: 'from-[#0EA5E9] to-[#0284C7]', text: 'Transat' },
+  const locColors: Record<string, { bg: string; text: string; img: string }> = {
+    room: { bg: 'from-[#06B6D4] to-[#0891B2]', text: 'Chambre', img: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400&h=200&fit=crop' },
+    restaurant: { bg: 'from-[#F59E0B] to-[#D97706]', text: 'Table', img: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=200&fit=crop' },
+    pool: { bg: 'from-[#0EA5E9] to-[#0284C7]', text: 'Transat', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400&h=200&fit=crop' },
   }
 
   const filtered = locations.filter((l) => l.loc === locFilter)
@@ -1288,59 +1288,76 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
             const scanUrl = `https://feedback.qrbags.com/?hotel=${loc.qrToken}`
             const locColor = locColors[loc.loc] ?? locColors.room
             return (
-              <div key={loc.id} className="overflow-hidden rounded-2xl bg-white shadow-md">
-                {/* Bandeau dégradé selon le type de lieu */}
-                <div className={cn('flex items-center justify-between bg-gradient-to-r p-3 text-white', locColor.bg)}>
-                  <div>
-                    <p className="text-lg font-bold leading-tight">{loc.ref}</p>
-                    <p className="text-[10px] opacity-80">{loc.label ?? locColor.text}</p>
+              <div key={loc.id} className="overflow-hidden rounded-2xl bg-[#0F172A] shadow-lg">
+                {/* Grande image réelle en hero avec overlay sombre */}
+                <div className="relative h-32 w-full overflow-hidden">
+                  <img src={locColor.img} alt={locColor.text} className="size-full object-cover" loading="lazy" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/40 to-transparent" />
+                  {/* Texte sur l'image */}
+                  <div className="absolute bottom-2 left-3 right-3 flex items-end justify-between">
+                    <div>
+                      <p className="text-2xl font-bold leading-none text-white drop-shadow-lg">{loc.ref}</p>
+                      <p className="mt-0.5 text-[10px] font-medium text-white/80 drop-shadow">{loc.label ?? locColor.text}</p>
+                    </div>
+                    <span className="rounded-full bg-white/20 px-2 py-0.5 text-[9px] font-bold uppercase text-white backdrop-blur-sm">
+                      {locColor.text}
+                    </span>
                   </div>
+                  {/* Bouton supprimer */}
                   <button
                     onClick={() => handleDelete(loc.id)}
-                    className="flex size-7 items-center justify-center rounded-lg bg-white/15 text-white transition hover:bg-white/25"
+                    className="absolute right-2 top-2 flex size-6 items-center justify-center rounded-lg bg-black/40 text-white/70 transition hover:bg-[#DC2626] hover:text-white"
                     title="Supprimer"
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-3" />
                   </button>
                 </div>
+                {/* Guest name si présent */}
                 {loc.guestName && (
-                  <p className="px-4 pt-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
+                  <p className="px-4 pt-2 text-xs text-white/60">👤 {loc.guestName}</p>
                 )}
-                {/* QR code 200x200 — cliquable, ouvre la page PWA dans un nouvel onglet */}
-                <div className="flex justify-center p-4">
+                {/* QR code 200x200 sur fond sombre — cliquable */}
+                <div className="flex justify-center py-3">
                   <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
-                    <img
-                      src={qrUrl}
-                      alt={`QR ${loc.ref} — cliquez pour ouvrir`}
-                      width={200}
-                      height={200}
-                      className="rounded-xl transition group-hover:shadow-lg"
-                    />
+                    <div className="relative rounded-2xl bg-white p-3 transition group-hover:shadow-xl group-hover:ring-2 group-hover:ring-[#06B6D4]">
+                      <img
+                        src={qrUrl}
+                        alt={`QR ${loc.ref} — cliquez pour ouvrir`}
+                        width={180}
+                        height={180}
+                        className="rounded-lg"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#06B6D4]/0 opacity-0 transition group-hover:bg-[#06B6D4]/10 group-hover:opacity-100">
+                        <ExternalLink className="size-8 text-[#06B6D4]" />
+                      </div>
+                    </div>
                   </a>
                 </div>
-                {/* Boutons d'action */}
+                {/* Boutons d'action sur fond sombre */}
                 <div className="space-y-1.5 px-4 pb-4">
                   <a
                     href={scanUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#06B6D4] px-2 py-1.5 text-[10px] font-bold text-white hover:bg-[#0891B2]"
+                    className="flex w-full items-center justify-center gap-1 rounded-xl bg-[#06B6D4] px-2 py-2 text-[10px] font-bold text-white transition hover:bg-[#0891B2]"
                   >
                     <ExternalLink className="size-3" /> Ouvrir la page
                   </a>
-                  <button
-                    onClick={() => { navigator.clipboard?.writeText(scanUrl); toast({ title: 'Lien copié', description: scanUrl }) }}
-                    className="w-full rounded-lg bg-[#F0FDFA] px-2 py-1.5 text-[10px] font-bold text-[#06B6D4] hover:bg-[#06B6D4]/10"
-                  >
-                    Copier le lien
-                  </button>
-                  <a
-                    href={qrUrl.replace('size=200x200', 'size=400x400')}
-                    download={`qr-${loc.loc}-${loc.ref}.png`}
-                    className="block w-full rounded-lg bg-[#064e3b] px-2 py-1.5 text-center text-[10px] font-bold text-white hover:bg-[#065f46]"
-                  >
-                    Télécharger QR
-                  </a>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => { navigator.clipboard?.writeText(scanUrl); toast({ title: 'Lien copié', description: scanUrl }) }}
+                      className="flex-1 rounded-xl bg-white/10 px-2 py-1.5 text-[10px] font-bold text-white/80 transition hover:bg-white/20"
+                    >
+                      Copier
+                    </button>
+                    <a
+                      href={qrUrl.replace('size=200x200', 'size=400x400')}
+                      download={`qr-${loc.loc}-${loc.ref}.png`}
+                      className="flex-1 rounded-xl bg-white/10 px-2 py-1.5 text-center text-[10px] font-bold text-white/80 transition hover:bg-white/20"
+                    >
+                      Télécharger
+                    </a>
+                  </div>
                   <a
                     href={scanUrl}
                     target="_blank"
