@@ -18,6 +18,7 @@ import {
   QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2,
   Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
+  Monitor, ExternalLink,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -171,6 +172,13 @@ const MENU_CAT_LABELS: Record<string, string> = {
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback'
   | 'menu' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
+  | 'wallboard-kitchen' | 'wallboard-admin'
+
+// Special nav items that open in a new tab (external wallboard pages)
+const WALLBOARD_LINKS: Array<{ id: NavId; label: string; icon: React.ElementType; href: string; color: string }> = [
+  { id: 'wallboard-kitchen', label: 'Wallboard Cuisine', icon: UtensilsCrossed, href: '/hotel-wallboard-kitchen', color: '#06B6D4' },
+  { id: 'wallboard-admin', label: 'Wallboard Admin', icon: Monitor, href: '/hotel-wallboard-admin', color: '#064e3b' },
+]
 
 const NAV_SECTIONS = [
   {
@@ -182,6 +190,10 @@ const NAV_SECTIONS = [
       { id: 'incidents' as NavId, label: 'Signalements', icon: AlertTriangle },
       { id: 'feedback' as NavId, label: 'Feedback', icon: Star },
     ],
+  },
+  {
+    title: 'Wallboards TV',
+    items: WALLBOARD_LINKS.map(w => ({ id: w.id, label: w.label, icon: w.icon })),
   },
   {
     title: 'Services',
@@ -342,21 +354,40 @@ export default function HotelDashboard() {
           {NAV_SECTIONS.map((section) => (
             <div key={section.title}>
               <p className="mb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-white/40">{section.title}</p>
-              {section.items.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => { setActiveNav(item.id); setSidebarOpen(false) }}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
-                    activeNav === item.id
-                      ? 'bg-[#06B6D4] text-white shadow'
-                      : 'text-white/70 hover:bg-white/5 hover:text-white',
-                  )}
-                >
-                  <item.icon className="size-4" />
-                  {item.label}
-                </button>
-              ))}
+              {section.items.map((item) => {
+                // Wallboard links open in a new tab
+                const wallboardLink = WALLBOARD_LINKS.find((w) => w.id === item.id)
+                if (wallboardLink) {
+                  return (
+                    <a
+                      key={item.id}
+                      href={wallboardLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+                    >
+                      <item.icon className="size-4" style={{ color: wallboardLink.color }} />
+                      {item.label}
+                      <ExternalLink className="ml-auto size-3 text-white/30" />
+                    </a>
+                  )
+                }
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => { setActiveNav(item.id); setSidebarOpen(false) }}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
+                      activeNav === item.id
+                        ? 'bg-[#06B6D4] text-white shadow'
+                        : 'text-white/70 hover:bg-white/5 hover:text-white',
+                    )}
+                  >
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </button>
+                )
+              })}
             </div>
           ))}
         </nav>

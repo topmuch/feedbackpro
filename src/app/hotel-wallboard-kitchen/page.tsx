@@ -95,12 +95,12 @@ export default function HotelWallboardKitchen() {
     } catch { /* ignore */ }
   }, [soundOn])
 
-  const markReady = async (id: string) => {
+  const markStatus = async (id: string, status: string) => {
     try {
       await fetch(`/api/hotel/orders/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'ready' }),
+        body: JSON.stringify({ status }),
       })
     } catch { /* ignore */ }
   }
@@ -148,6 +148,8 @@ export default function HotelWallboardKitchen() {
   }
 
   const activeOrders = data?.recentOrders?.filter(o => o.status === 'pending' || o.status === 'preparing') ?? []
+  const readyOrders = data?.recentOrders?.filter(o => o.status === 'ready') ?? []
+  const allDisplayOrders = [...activeOrders, ...readyOrders]
 
   return (
     <div className="min-h-screen bg-[#064e3b] text-white">
@@ -181,7 +183,7 @@ export default function HotelWallboardKitchen() {
           <div className="flex justify-center py-20">
             <Loader2 className="size-10 animate-spin text-[#06B6D4]" />
           </div>
-        ) : activeOrders.length === 0 ? (
+        ) : allDisplayOrders.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-white/40">
             <Check className="size-16 mb-4" />
             <p className="text-2xl font-bold">Aucune commande en cours</p>
@@ -189,15 +191,16 @@ export default function HotelWallboardKitchen() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {activeOrders.map((o) => {
+            {allDisplayOrders.map((o) => {
               const items = parseItems(o.items)
               const elapsed = timeElapsed(o.createdAt)
               const isLate = elapsed.mins >= 15
+              const borderColor = o.status === 'pending' ? COLOR_CORAIL : o.status === 'preparing' ? COLOR_AMBER : COLOR_GREEN
               return (
                 <div
                   key={o.id}
                   className="overflow-hidden rounded-2xl bg-white text-[#1A1A1A] shadow-xl"
-                  style={{ borderTop: `4px solid ${o.status === 'pending' ? COLOR_CORAIL : COLOR_AMBER}` }}
+                  style={{ borderTop: `4px solid ${borderColor}` }}
                 >
                   <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
                     <div>
@@ -231,19 +234,26 @@ export default function HotelWallboardKitchen() {
                   </div>
                   {o.status === 'pending' ? (
                     <button
-                      onClick={() => markReady(o.id)}
+                      onClick={() => markStatus(o.id, 'preparing')}
                       className="w-full bg-[#F59E0B] py-3 text-sm font-bold text-white transition hover:bg-[#D97706]"
                     >
                       Commencer la préparation
                     </button>
-                  ) : (
+                  ) : o.status === 'preparing' ? (
                     <button
-                      onClick={() => markReady(o.id)}
-                      className="w-full bg-[#059669] py-3 text-sm font-bold text-white transition hover:bg-[#047857]"
+                      onClick={() => markStatus(o.id, 'ready')}
+                      className="w-full bg-[#06B6D4] py-3 text-sm font-bold text-white transition hover:bg-[#0891B2]"
                     >
                       <Check className="inline size-4" /> Marquer comme prête
                     </button>
-                  )}
+                  ) : o.status === 'ready' ? (
+                    <button
+                      onClick={() => markStatus(o.id, 'served')}
+                      className="w-full bg-[#059669] py-3 text-sm font-bold text-white transition hover:bg-[#047857]"
+                    >
+                      <Check className="inline size-4" /> Marquer comme servie
+                    </button>
+                  ) : null}
                 </div>
               )
             })}

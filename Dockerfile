@@ -19,7 +19,7 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-10-v14-hotel-db-fix
+ARG CACHEBUST=force-2026-12-11-v15-hotel-wallboard-tabs
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
     find /app -mindepth 1 -delete 2>/dev/null || true && \
     curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
