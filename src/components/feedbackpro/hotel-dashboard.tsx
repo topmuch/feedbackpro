@@ -246,7 +246,7 @@ export default function HotelDashboard() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
-  const nav = useAppStore((s) => s.nav)
+  const logout = useAppStore((s) => s.logout)
 
   const loadData = useCallback(async () => {
     try {
@@ -361,7 +361,7 @@ export default function HotelDashboard() {
           ))}
         </nav>
         <div className="absolute bottom-0 w-full border-t border-white/10 p-3">
-          <button onClick={() => nav.logout()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5">
+          <button onClick={() => logout()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5">
             <LogOut className="size-4" /> Déconnexion
           </button>
         </div>
@@ -384,7 +384,7 @@ export default function HotelDashboard() {
             <Button size="sm" variant="ghost" onClick={handleRefresh} disabled={refreshing}>
               <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => nav.logout()}>
+            <Button size="sm" variant="ghost" onClick={() => logout()}>
               <LogOut className="size-4" />
             </Button>
           </div>
