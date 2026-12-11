@@ -123,7 +123,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [error, setError] = useState<string | null>(null)
   const [config, setConfig] = useState<HotelConfig | null>(null)
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
-  const [view, setView] = useState<'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge'>('home')
+  const [view, setView] = useState<'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'>('home')
   // Multi-langue FR/EN/ES — auto-détection navigateur + sélection manuelle
   const [lang, setLang] = useState<HotelLang>(() => detectHotelLang())
   const t = makeHotelT(lang)
@@ -316,6 +316,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   if (view === 'feedback') return <FeedbackForm qrToken={qrToken} location={location} config={config} onBack={() => setView('home')} />
   if (view === 'tourism') return <TourismView qrToken={qrToken} config={config} onBack={() => setView('home')} />
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'capsule') return <CapsuleView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
   // Default: service grid
   const services = [
@@ -323,7 +324,8 @@ function RoomMode({ config, location, qrToken, view, setView }: {
     { id: 'services', label: 'Ménage / Spa', emoji: '🧺', desc: 'Services de chambre', color: '#F59E0B' },
     { id: 'concierge', label: 'Conciergerie', emoji: '🛎️', desc: 'Discuter avec la réception', color: '#064e3b' },
     { id: 'incidents', label: 'Signaler', emoji: '⚠️', desc: 'Problème / objet perdu', color: '#F87171' },
-    { id: 'tourism', label: 'Tourisme', emoji: '🗺️', desc: 'Découvrir la ville', color: '#059669' },
+    { id: 'tourism', label: 'Tourisme', emoji: '🗺️', desc: "Découvrir la ville + retour hôtel", color: '#059669' },
+    { id: 'capsule', label: 'Capsule Temporelle', emoji: '💌', desc: 'Message pour le prochain client', color: '#A855F7' },
     { id: 'feedback', label: 'Noter mon séjour', emoji: '⭐', desc: 'Laisser un avis', color: '#F59E0B' },
   ]
 
@@ -992,21 +994,34 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       </Button>
       <h2 className="text-lg font-bold text-[#064e3b]">🗺️ Découvrir la ville</h2>
 
-      {/* Retour à l'hôtel */}
-      {config.lat && config.lng && (
-        <a
-          href={`https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#06B6D4] to-[#0891B2] p-4 text-white shadow-lg"
-        >
+      {/* Retour à l'hôtel — GPS + adresse + appel réception (sécurité batterie/data) */}
+      <div className="rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0891B2] p-5 text-white shadow-lg">
+        <div className="mb-3 flex items-center gap-2">
           <Navigation className="size-6" />
           <div>
             <p className="text-sm font-bold">Retour à l'hôtel</p>
-            <p className="text-[10px] text-white/80">Navigation GPS Google Maps</p>
+            <p className="text-[10px] text-white/80">{config.name}</p>
           </div>
+        </div>
+        {/* Adresse complète en clair (sécurité batterie/data) */}
+        {config.lat && config.lng && (
+          <a
+            href={`https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
+          >
+            <Navigation className="size-4" /> Itinéraire GPS Google Maps
+          </a>
+        )}
+        {/* Appel direct réception (à côté du GPS) */}
+        <a
+          href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
+        >
+          <Phone className="size-4" /> Appeler la réception
         </a>
-      )}
+      </div>
 
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#06B6D4]" /></div>
@@ -1130,6 +1145,159 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
           {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
         </Button>
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Capsule Temporelle — Message pour le prochain client
+// ------------------------------------------------------------
+// Le client découvre un message laissé par le précédent client
+// dans la même chambre, puis peut laisser le sien.
+// Crée une connexion humaine entre les voyageurs.
+// ============================================================
+
+function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+  const { toast } = useToast()
+  const [discovery, setDiscovery] = useState<{ guestName: string | null; message: string; mood: string; createdAt: string } | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const [message, setMessage] = useState('')
+  const [guestName, setGuestName] = useState(location.guestName ?? '')
+  const [mood, setMood] = useState('positive')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+
+  // Discover existing capsule
+  useEffect(() => {
+    fetch(`/api/hotel/capsule?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.ok && json.data?.capsule) {
+          setDiscovery(json.data.capsule)
+        }
+      })
+      .finally(() => setLoading(false))
+  }, [qrToken])
+
+  const handleSubmit = async () => {
+    if (message.trim().length < 5) {
+      toast({ title: 'Message trop court', description: 'Min. 5 caractères' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/hotel/capsule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          message: message.trim(),
+          guestName: guestName.trim() || undefined,
+          mood,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        try { parler('Votre capsule temporelle a été déposée. Le prochain client la découvrira.') } catch { /* ignore */ }
+        toast({ title: 'Capsule déposée !', description: 'Le prochain client la découvrira à son arrivée.' })
+        setSubmitted(true)
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Dépôt impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const moodEmoji: Record<string, string> = { positive: '😊', neutral: '中性', romantic: '❤️', family: '👨‍👩‍👧', business: '💼', celebration: '🎉' }
+
+  if (submitted) {
+    return (
+      <div className="space-y-4">
+        <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft className="size-4" /> Retour</Button>
+        <div className="rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
+          <span className="text-6xl">💌</span>
+          <h2 className="mt-4 text-xl font-bold">Capsule temporelle déposée !</h2>
+          <p className="mt-2 text-sm text-white/80">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée.</p>
+        </div>
+        <Button onClick={onBack} className="w-full bg-[#A855F7] hover:bg-[#7C3AED]">Retour aux services</Button>
+      </div>
+    )
+  }
+
+  if (showForm) {
+    return (
+      <div className="space-y-4">
+        <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}><ArrowLeft className="size-4" /> Retour</Button>
+        <h2 className="text-lg font-bold text-[#A855F7]">💌 Laisser un message</h2>
+        <p className="text-xs text-[#1A1A1A]/60">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Créez une connexion humaine entre voyageurs !</p>
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+          <div>
+            <label className="text-xs font-bold uppercase text-[#064e3b]">Votre message *</label>
+            <Textarea value={message} onChange={(e) => setMessage(e.target.value)} onFocus={() => { try { parler('Écrivez un message pour le prochain client.') } catch { /* ignore */ } }}
+              className="mt-1" placeholder="Cher futur voyageur, ne manquez pas le coucher de soleil depuis le balcon..." rows={4} maxLength={500} />
+            <p className="text-right text-[10px] text-[#1A1A1A]/40">{message.length}/500</p>
+          </div>
+          <div>
+            <label className="text-xs font-bold uppercase text-[#064e3b]">Votre nom (optionnel)</label>
+            <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Anonyme" />
+          </div>
+          <div>
+            <label className="text-xs font-bold uppercase text-[#064e3b]">Humeur</label>
+            <div className="mt-2 flex gap-2">
+              {Object.entries(moodEmoji).map(([id, emoji]) => (
+                <button key={id} onClick={() => setMood(id)}
+                  className={cn('flex size-10 items-center justify-center rounded-lg text-lg transition', mood === id ? 'bg-[#A855F7] ring-2 ring-[#A855F7]' : 'bg-[#F0FDFA]')}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-[#A855F7] py-5 hover:bg-[#7C3AED]">
+          {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+          Déposer ma capsule
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft className="size-4" /> Retour</Button>
+      <h2 className="text-lg font-bold text-[#A855F7]">💌 Capsule Temporelle</h2>
+
+      {/* Discovery — message from previous guest */}
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#A855F7]" /></div>
+      ) : discovery ? (
+        <div className="rounded-2xl bg-gradient-to-br from-[#A855F7]/10 to-[#7C3AED]/5 p-5 shadow-sm">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="text-2xl">{moodEmoji[discovery.mood] ?? '💌'}</span>
+            <div>
+              <p className="text-xs font-bold text-[#A855F7]">Message d'un précédent voyageur</p>
+              <p className="text-[10px] text-[#1A1A1A]/50">{discovery.guestName ?? 'Anonyme'} · {new Date(discovery.createdAt).toLocaleDateString('fr-FR')}</p>
+            </div>
+          </div>
+          <p className="text-sm italic leading-relaxed text-[#1A1A1A]/80">"{discovery.message}"</p>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-[#F0FDFA] p-6 text-center">
+          <span className="text-4xl">📭</span>
+          <p className="mt-2 text-sm font-semibold text-[#064e3b]">Aucun message trouvé</p>
+          <p className="text-xs text-[#1A1A1A]/50">Soyez le premier à laisser une capsule pour le prochain client !</p>
+        </div>
+      )}
+
+      {/* Leave a message button */}
+      <button onClick={() => { setShowForm(true); try { parler('Laissez un message pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#A855F7] to-[#7C3AED] py-4 text-sm font-bold text-white shadow-md transition hover:shadow-lg">
+        <Send className="size-4" /> Laisser un message pour le prochain client
+      </button>
     </div>
   )
 }

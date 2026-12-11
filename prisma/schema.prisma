@@ -3004,3 +3004,69 @@ model HotelPushSubscription {
   @@index([hotelId])
 }
 
+// --- Capsule Temporelle — message pour le prochain client ---
+model HotelTimeCapsule {
+  id          String   @id @default(cuid())
+  hotelId     String
+  locationId  String?
+  qrToken     String?
+  roomRef     String
+  guestName   String?
+  message     String
+  audioUrl    String?
+  mood        String   @default("positive")
+  isRead      Boolean  @default(false)
+  readBy      String?
+  readAt      DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([hotelId])
+  @@index([roomRef])
+  @@index([isRead])
+}
+
+// --- Pourboires numériques du personnel ---
+model HotelTip {
+  id            String   @id @default(cuid())
+  hotelId       String
+  requestId     String?
+  staffId       String?
+  staffName     String?
+  guestName     String?
+  guestPhone    String?
+  roomRef       String?
+  amount        Int
+  paymentMethod String   @default("orange_money")
+  message       String?
+  status        String   @default("pending")
+  createdAt     DateTime @default(now())
+
+  @@index([hotelId])
+  @@index([staffId])
+  @@index([status])
+}
+
+// --- Offres upsell (yield management temps réel) ---
+model HotelUpsellOffer {
+  id            String   @id @default(cuid())
+  hotelId       String
+  type          String
+  title         String
+  description   String?
+  originalPrice Int?
+  offerPrice    Int
+  roomFrom      String?
+  roomTo        String?
+  targetQrToken String?
+  guestName     String?
+  status        String   @default("draft")
+  sentAt        DateTime?
+  acceptedAt    DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([type])
+}
