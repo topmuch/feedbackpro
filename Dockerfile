@@ -19,7 +19,7 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-10-v13-hotel-crud-demo
+ARG CACHEBUST=force-2026-12-10-v14-hotel-db-fix
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
     find /app -mindepth 1 -delete 2>/dev/null || true && \
     curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
@@ -44,4 +44,4 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATABASE_URL=file:/app/data/feedbackpro.db
 
-CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && npx prisma db push --skip-generate 2>/dev/null || true && node scripts/create-admin.cjs && node scripts/seed-communes-data.cjs && node scripts/seed-city-demo.cjs && node scripts/seed-dieuppeul-demo.cjs && node scripts/seed-demo-content.cjs && node scripts/seed-hotel-demo.cjs && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
+CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && echo '=== Prisma db push ===' && npx prisma db push --skip-generate --accept-data-loss 2>&1 && echo '=== Create admin ===' && node scripts/create-admin.cjs && echo '=== Seed communes ===' && node scripts/seed-communes-data.cjs && echo '=== Seed city demo ===' && node scripts/seed-city-demo.cjs && echo '=== Seed dieuppeul ===' && node scripts/seed-dieuppeul-demo.cjs && echo '=== Seed demo content ===' && node scripts/seed-demo-content.cjs && echo '=== Seed hotel ===' && node scripts/seed-hotel-demo.cjs && echo '=== Starting server ===' && if [ -n \"$Z_AI_CONFIG\" ]; then echo \"$Z_AI_CONFIG\" > /etc/.z-ai-config; fi && exec node .next/standalone/server.js"
