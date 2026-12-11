@@ -343,10 +343,10 @@ function RoomMode({ config, location, qrToken, view, setView }: {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
         <div className="absolute bottom-3 left-4 right-4">
-          <p className="text-lg font-bold text-white drop-shadow-lg">{t('welcome')}{location.guestName ? `, ${location.guestName}` : ''}</p>
-          <p className="text-xs text-white/80 drop-shadow">{t('room')} {location.ref} · {config.name}</p>
+          <p className="text-lg font-bold text-white drop-shadow-lg">Bienvenue{location.guestName ? `, ${location.guestName}` : ''}</p>
+          <p className="text-xs text-white/80 drop-shadow">Chambre {location.ref} · {config.name}</p>
           {location.checkOut && (
-            <p className="mt-0.5 text-[10px] text-white/60">{lang === 'en' ? 'Until' : lang === 'es' ? 'Hasta' : "Séjour jusqu'au"} {new Date(location.checkOut).toLocaleDateString('fr-FR')}</p>
+            <p className="mt-0.5 text-[10px] text-white/60">Séjour jusqu'au {new Date(location.checkOut).toLocaleDateString('fr-FR')}</p>
           )}
         </div>
       </div>
