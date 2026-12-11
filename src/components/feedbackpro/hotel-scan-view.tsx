@@ -310,6 +310,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   view: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge'
   setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void
 }) {
+  const loc = location.loc
   if (view === 'menu') return <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
