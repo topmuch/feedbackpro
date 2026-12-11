@@ -1,0 +1,117 @@
+// ============================================================
+// /api/hotel/settings
+// ------------------------------------------------------------
+// Hôtellerie Connectée — Paramètres de l'hôtel (dashboard hotelier)
+//
+// GET  (guarded requireHotelStaff)
+//   Retourne le Hotel lié à la session : nom, téléphones, WhatsApp,
+//   couleurs, bannières QR (room / restaurant / pool), etc.
+//
+// PATCH (guarded requireHotelStaff)
+//   Body (tous les champs optionnels) :
+//     { name?, phone?, whatsapp?, emergencyPhone?, conciergePhone?,
+//       googleReviewUrl?, primaryColor?, accentColor?,
+//       bannerRoomUrl?, bannerRestaurantUrl?, bannerPoolUrl? }
+//   - Retourne { hotel } mis à jour.
+// ============================================================
+
+import { NextRequest } from 'next/server'
+import { db } from '@/lib/db'
+import { ok, fail } from '@/lib/session'
+import { requireHotelStaff, unauthorized } from '@/lib/guards'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+function serializeHotel(h: {
+  id: string
+  hotelId: string
+  name: string
+  address: string | null
+  city: string | null
+  phone: string | null
+  whatsapp: string | null
+  email: string | null
+  logoUrl: string | null
+  stars: number
+  googleReviewUrl: string | null
+  emergencyPhone: string | null
+  conciergePhone: string | null
+  primaryColor: string
+  accentColor: string
+  bannerRoomUrl: string | null
+  bannerRestaurantUrl: string | null
+  bannerPoolUrl: string | null
+}) {
+  return {
+    id: h.id,
+    hotelId: h.hotelId,
+    name: h.name,
+    address: h.address,
+    city: h.city,
+    phone: h.phone,
+    whatsapp: h.whatsapp,
+    email: h.email,
+    logoUrl: h.logoUrl,
+    stars: h.stars,
+    googleReviewUrl: h.googleReviewUrl,
+    emergencyPhone: h.emergencyPhone,
+    conciergePhone: h.conciergePhone,
+    primaryColor: h.primaryColor,
+    accentColor: h.accentColor,
+    bannerRoomUrl: h.bannerRoomUrl,
+    bannerRestaurantUrl: h.bannerRestaurantUrl,
+    bannerPoolUrl: h.bannerPoolUrl,
+  }
+}
+
+async function findHotel(hotelId: string) {
+  return db.hotel.findFirst({ where: { hotelId } })
+}
+
+// ---------------------------------------------------------------
+// GET — paramètres de l'hôtel (guarded)
+// ---------------------------------------------------------------
+export async function GET(req: NextRequest) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+
+  const hotel = await findHotel(ctx.hotelId)
+  if (!hotel) return fail('Hôtel introuvable', 404)
+
+  return ok({ hotel: serializeHotel(hotel) })
+}
+
+// ---------------------------------------------------------------
+// PATCH — mettre à jour les paramètres (guarded)
+// ---------------------------------------------------------------
+export async function PATCH(req: NextRequest) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+
+  const hotel = await findHotel(ctx.hotelId)
+  if (!hotel) return fail('Hôtel introuvable', 404)
+
+  let body: unknown
+  try { body = await req.json() } catch { return fail('Payload JSON invalide', 400) }
+  const b = body as Record<string, unknown>
+
+  const data: Record<string, unknown> = {}
+  if (typeof b.name === 'string' && b.name.trim().length >= 2) data.name = b.name.trim().slice(0, 120)
+  if (typeof b.phone === 'string') data.phone = b.phone.trim().slice(0, 40) || null
+  if (typeof b.whatsapp === 'string') data.whatsapp = b.whatsapp.trim().slice(0, 40) || null
+  if (typeof b.emergencyPhone === 'string') data.emergencyPhone = b.emergencyPhone.trim().slice(0, 40) || null
+  if (typeof b.conciergePhone === 'string') data.conciergePhone = b.conciergePhone.trim().slice(0, 40) || null
+  if (typeof b.googleReviewUrl === 'string') data.googleReviewUrl = b.googleReviewUrl.trim().slice(0, 500) || null
+  if (typeof b.primaryColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(b.primaryColor)) data.primaryColor = b.primaryColor
+  if (typeof b.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(b.accentColor)) data.accentColor = b.accentColor
+  if (typeof b.bannerRoomUrl === 'string') data.bannerRoomUrl = b.bannerRoomUrl.trim().slice(0, 1000) || null
+  if (typeof b.bannerRestaurantUrl === 'string') data.bannerRestaurantUrl = b.bannerRestaurantUrl.trim().slice(0, 1000) || null
+  if (typeof b.bannerPoolUrl === 'string') data.bannerPoolUrl = b.bannerPoolUrl.trim().slice(0, 1000) || null
+
+  if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
+
+  const updated = await db.hotel.update({ where: { id: hotel.id }, data })
+
+  return ok({ hotel: serializeHotel(updated) })
+}

@@ -2707,6 +2707,10 @@ model Hotel {
   conciergePhone  String?                         // réception / conciergerie
   primaryColor    String   @default("#06B6D4")    // turquoise
   accentColor     String   @default("#F87171")    // corail
+  // --- Bannières des pages QR (personnalisables depuis l'onglet Bannière) ---
+  bannerRoomUrl       String?                     // bannière QR chambres (room service)
+  bannerRestaurantUrl String?                     // bannière QR restaurant
+  bannerPoolUrl       String?                     // bannière QR piscine / bar
   status          String   @default("active")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -2776,6 +2780,7 @@ model HotelOrder {
   items         String                          // JSON: [{itemId, name, price, qty, photoUrl}]
   total         Int                             // FCFA
   paymentMode   String   @default("room")       // room (porté sur la chambre) | onsite (sur place)
+  channel       String   @default("kitchen")    // kitchen (wallboard cuisine) | whatsapp (commande WhatsApp)
   status        String   @default("pending")    // pending → preparing → ready → served → cancelled
   notes         String?                         // notes du client ("sans oignon")
   createdAt     DateTime @default(now())
@@ -3002,6 +3007,30 @@ model HotelPushSubscription {
   createdAt   DateTime @default(now())
 
   @@index([hotelId])
+}
+
+// --- Alertes client → Wallboard (appels serveur/barman, réception,
+//     conciergerie, urgence) — apparaissent en temps réel sur les
+//     wallboards TV et le dashboard ---
+model HotelAlert {
+  id          String   @id @default(cuid())
+  hotelId     String
+  qrToken     String?
+  locationId  String?
+  alertRef    String                          // "NOT-XXXXXX"
+  type        String                          // call_waiter | call_barman | reception | concierge | emergency
+  message     String?
+  loc         String?                         // room | restaurant | pool | bar | spa
+  locRef      String?                         // "302" / "T5" / "P3"
+  guestName   String?
+  status      String   @default("new")        // new → acknowledged → done
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  doneAt      DateTime?
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([type])
 }
 
 // --- Capsule Temporelle — message pour le prochain client ---

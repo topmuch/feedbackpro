@@ -38,6 +38,10 @@ type TranslationKey =
   | 'stars' | 'comment' | 'leaveGoogleReview' | 'later'
   | 'returnToHotel' | 'discoverCity' | 'noOrders' | 'noMenu' | 'loading'
   | 'message' | 'conciergeChat' | 'typeMessage'
+  | 'reception' | 'callNow' | 'sendNotification' | 'notificationSent'
+  | 'contactTitle' | 'viewCart' | 'orderToKitchen' | 'orderViaWhatsapp'
+  | 'voiceReview' | 'recordVoice' | 'stopRecording' | 'voiceNoteReady' | 'voiceSent'
+  | 'incidents' | 'visitCity' | 'capsule'
 
 const TRANSLATIONS: Record<TranslationKey, Record<HotelLang, string>> = {
   welcome: { fr: 'Bienvenue', en: 'Welcome', es: 'Bienvenido' },
@@ -49,8 +53,24 @@ const TRANSLATIONS: Record<TranslationKey, Record<HotelLang, string>> = {
   roomService: { fr: 'Room Service', en: 'Room Service', es: 'Servicio de habitaciones' },
   housekeeping: { fr: 'Ménage / Spa', en: 'Housekeeping / Spa', es: 'Limpieza / Spa' },
   concierge: { fr: 'Conciergerie', en: 'Concierge', es: 'Conserjería' },
-  report: { fr: 'Signaler', en: 'Report', es: 'Reportar' },
-  tourism: { fr: 'Tourisme', en: 'Tourism', es: 'Turismo' },
+  report: { fr: 'Signalement', en: 'Report', es: 'Reportar' },
+  incidents: { fr: 'Signalement', en: 'Report an issue', es: 'Reportar' },
+  tourism: { fr: 'Visiter la ville', en: 'Visit the city', es: 'Visitar la ciudad' },
+  visitCity: { fr: 'Visiter la ville', en: 'Visit the city', es: 'Visitar la ciudad' },
+  capsule: { fr: 'Avis vocal', en: 'Voice note', es: 'Nota de voz' },
+  voiceReview: { fr: 'Avis vocal', en: 'Voice note', es: 'Nota de voz' },
+  recordVoice: { fr: 'Enregistrer un message vocal', en: 'Record a voice message', es: 'Grabar un mensaje de voz' },
+  stopRecording: { fr: 'Arrêter l\'enregistrement', en: 'Stop recording', es: 'Detener la grabación' },
+  voiceNoteReady: { fr: 'Message vocal prêt', en: 'Voice message ready', es: 'Mensaje de voz listo' },
+  voiceSent: { fr: 'Votre message vocal a été déposé. Le prochain client le découvrira.', en: 'Your voice message has been saved. The next guest will discover it.', es: 'Su mensaje de voz ha sido guardado. El próximo huésped lo descubrirá.' },
+  reception: { fr: 'Réception', en: 'Front desk', es: 'Recepción' },
+  callNow: { fr: 'Appeler maintenant', en: 'Call now', es: 'Llamar ahora' },
+  sendNotification: { fr: 'Envoyer une notification', en: 'Send a notification', es: 'Enviar una notificación' },
+  notificationSent: { fr: 'Notification envoyée à l\'équipe. Une réponse arrive !', en: 'Notification sent to the team. Help is on the way!', es: 'Notificación enviada al equipo. ¡Ayuda en camino!' },
+  contactTitle: { fr: 'Comment souhaitez-vous contacter', en: 'How would you like to contact', es: 'Cómo desea contactar' },
+  viewCart: { fr: 'Voir le panier', en: 'View cart', es: 'Ver cesta' },
+  orderToKitchen: { fr: 'Commander à la cuisine', en: 'Send to kitchen', es: 'Enviar a la cocina' },
+  orderViaWhatsapp: { fr: 'Commander via WhatsApp', en: 'Order via WhatsApp', es: 'Pedir por WhatsApp' },
   feedback: { fr: 'Noter mon séjour', en: 'Rate my stay', es: 'Calificar mi estancia' },
   all: { fr: 'Tout', en: 'All', es: 'Todo' },
   breakfast: { fr: 'Petit-déjeuner', en: 'Breakfast', es: 'Desayuno' },
@@ -70,9 +90,9 @@ const TRANSLATIONS: Record<TranslationKey, Record<HotelLang, string>> = {
   send: { fr: 'Envoyer', en: 'Send', es: 'Enviar' },
   cancel: { fr: 'Annuler', en: 'Cancel', es: 'Cancelar' },
   back: { fr: 'Retour', en: 'Back', es: 'Volver' },
-  emergency: { fr: 'URGENCE', en: 'EMERGENCY', es: 'EMERGENCIA' },
-  callServer: { fr: 'Appeler Serveur', en: 'Call Waiter', es: 'Llamar camarero' },
-  callBartender: { fr: 'Appeler Barman', en: 'Call Bartender', es: 'Llamar barman' },
+  emergency: { fr: 'Urgence', en: 'Emergency', es: 'Emergencia' },
+  callServer: { fr: 'Appeler le serveur', en: 'Call waiter', es: 'Llamar al camarero' },
+  callBartender: { fr: 'Appeler le barman', en: 'Call bartender', es: 'Llamar al barman' },
   orderSent: { fr: 'Votre commande a été envoyée en cuisine.', en: 'Your order has been sent to the kitchen.', es: 'Su pedido ha sido enviado a la cocina.' },
   requestSent: { fr: 'Votre demande a été envoyée à la réception.', en: 'Your request has been sent to reception.', es: 'Su solicitud ha sido enviada a recepción.' },
   incidentSent: { fr: 'Votre signalement a été envoyé.', en: 'Your report has been sent.', es: 'Su reporte ha sido enviado.' },

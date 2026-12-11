@@ -18,7 +18,7 @@ import {
   QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2, VolumeX,
   Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
-  Monitor, ExternalLink,
+  Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -152,6 +152,30 @@ type HotelStaff = {
   active: boolean
 }
 
+type HotelAlert = {
+  id: string
+  alertRef: string
+  type: string
+  message: string | null
+  loc: string | null
+  locRef: string | null
+  guestName: string | null
+  status: string
+  createdAt: string
+}
+
+type HotelSettings = {
+  name: string
+  phone: string | null
+  whatsapp: string | null
+  emergencyPhone: string | null
+  conciergePhone: string | null
+  googleReviewUrl: string | null
+  bannerRoomUrl: string | null
+  bannerRestaurantUrl: string | null
+  bannerPoolUrl: string | null
+}
+
 // --- Constants ---
 
 const COLOR_TURQUOISE = '#06B6D4'
@@ -183,6 +207,21 @@ const LOC_LABELS: Record<string, string> = {
   spa: 'Spa',
 }
 
+const ALERT_TYPE_INFO: Record<string, { label: string; color: string }> = {
+  call_waiter: { label: 'Appel serveur', color: COLOR_TURQUOISE },
+  call_barman: { label: 'Appel barman', color: COLOR_GREEN },
+  reception: { label: 'Réception', color: '#064e3b' },
+  concierge: { label: 'Conciergerie', color: COLOR_AMBER },
+  emergency: { label: 'Urgence', color: COLOR_RED },
+}
+
+const MENU_AVAILABLE_AT: Array<{ id: string; label: string }> = [
+  { id: 'room', label: 'Room Service (chambre)' },
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'pool', label: 'Piscine' },
+  { id: 'bar', label: 'Bar' },
+]
+
 const MENU_CATEGORIES = ['breakfast', 'starter', 'main', 'dessert', 'drink', 'cocktail', 'snack']
 const MENU_CAT_LABELS: Record<string, string> = {
   breakfast: 'Petit-déjeuner', starter: 'Entrée', main: 'Plat', dessert: 'Dessert',
@@ -193,7 +232,7 @@ const MENU_CAT_LABELS: Record<string, string> = {
 
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback'
-  | 'menu' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
+  | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
   | 'wallboard-kitchen' | 'wallboard-admin'
 
 // Special nav items that open in a new tab (external wallboard pages)
@@ -221,6 +260,7 @@ const NAV_SECTIONS = [
     title: 'Services',
     items: [
       { id: 'menu' as NavId, label: 'Menu', icon: ShoppingBag },
+      { id: 'banner' as NavId, label: 'Bannière', icon: ImageIcon },
       { id: 'qrcodes' as NavId, label: 'QR Codes', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', icon: MapPinned },
       { id: 'staff' as NavId, label: 'Staff', icon: Users },
@@ -277,6 +317,7 @@ export default function HotelDashboard() {
   const [locations, setLocations] = useState<HotelLocation[]>([])
   const [touristPlaces, setTouristPlaces] = useState<HotelTouristPlace[]>([])
   const [staff, setStaff] = useState<HotelStaff[]>([])
+  const [alerts, setAlerts] = useState<HotelAlert[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -287,6 +328,7 @@ export default function HotelDashboard() {
   const seenOrderIds = useRef<Set<string>>(new Set())
   const seenRequestIds = useRef<Set<string>>(new Set())
   const seenIncidentIds = useRef<Set<string>>(new Set())
+  const seenAlertIds = useRef<Set<string>>(new Set())
   const firstLoad = useRef(true)
 
   const playDing = useCallback(() => {
@@ -323,8 +365,9 @@ export default function HotelDashboard() {
     let nextOrders: HotelOrder[] = []
     let nextRequests: HotelServiceRequest[] = []
     let nextIncidents: HotelIncident[] = []
+    let nextAlerts: HotelAlert[] = []
     try {
-      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes] = await Promise.all([
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
@@ -333,6 +376,7 @@ export default function HotelDashboard() {
         fetch('/api/hotel/locations', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/tourism', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/alerts', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
       if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
@@ -342,6 +386,7 @@ export default function HotelDashboard() {
       if (locRes?.ok) setLocations(locRes.data.locations ?? [])
       if (tourRes?.ok) setTouristPlaces(tourRes.data.places ?? [])
       if (staffRes?.ok) setStaff(staffRes.data.staff ?? [])
+      if (alertRes?.ok) { nextAlerts = alertRes.data.alerts ?? []; setAlerts(nextAlerts) }
     } catch (e) {
       console.error('[hotel-dashboard] fetch error:', e)
     } finally {
@@ -354,14 +399,21 @@ export default function HotelDashboard() {
       const newOrders = nextOrders.filter((o) => !seenOrderIds.current.has(o.id) && o.status === 'pending')
       const newRequests = nextRequests.filter((r) => !seenRequestIds.current.has(r.id))
       const newIncidents = nextIncidents.filter((i) => !seenIncidentIds.current.has(i.id))
+      const newAlerts = nextAlerts.filter((a) => !seenAlertIds.current.has(a.id) && a.status === 'new')
       if (newOrders.length > 0) { playDing(); speak(`Nouvelle commande. ${newOrders[0].locRef}.`) }
       if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }
       if (newIncidents.length > 0) { playDing(); speak(`Nouveau signalement. ${newIncidents[0].type}.`) }
+      if (newAlerts.length > 0) {
+        playDing()
+        const info = ALERT_TYPE_INFO[newAlerts[0].type]
+        speak(`Notification client. ${info?.label ?? newAlerts[0].type}. ${newAlerts[0].loc ?? ''} ${newAlerts[0].locRef ?? ''}.`)
+      }
     }
     firstLoad.current = false
     nextOrders.forEach((o) => seenOrderIds.current.add(o.id))
     nextRequests.forEach((r) => seenRequestIds.current.add(r.id))
     nextIncidents.forEach((i) => seenIncidentIds.current.add(i.id))
+    nextAlerts.forEach((a) => seenAlertIds.current.add(a.id))
   }, [playDing, speak])
 
   useEffect(() => {
@@ -386,11 +438,32 @@ export default function HotelDashboard() {
     const preparingOrders = orders.filter((o) => o.status === 'preparing').length
     const activeRequests = requests.filter((r) => r.status !== 'resolved').length
     const openIncidents = incidents.filter((i) => i.status !== 'resolved').length
+    const newAlerts = alerts.filter((a) => a.status === 'new').length
     const avgStars = feedback.length > 0
       ? (feedback.reduce((sum, f) => sum + f.stars, 0) / feedback.length).toFixed(1)
       : '—'
-    return { pendingOrders, preparingOrders, activeRequests, openIncidents, avgStars, totalFeedback: feedback.length }
-  }, [orders, requests, incidents, feedback])
+    return { pendingOrders, preparingOrders, activeRequests, openIncidents, newAlerts, avgStars, totalFeedback: feedback.length }
+  }, [orders, requests, incidents, feedback, alerts])
+
+  // --- Alert status update ---
+  const updateAlertStatus = async (id: string, status: string) => {
+    try {
+      const res = await fetch(`/api/hotel/alerts/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Notification mise à jour' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
 
   // --- Order status update ---
   const updateOrderStatus = async (id: string, status: string) => {
@@ -556,12 +629,13 @@ export default function HotelDashboard() {
             </div>
           ) : (
             <>
-              {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} />}
+              {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} alerts={alerts.slice(0, 6)} onAck={updateAlertStatus} />}
               {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
               {activeNav === 'requests' && <RequestsTab requests={requests} onUpdateStatus={updateRequestStatus} />}
               {activeNav === 'incidents' && <IncidentsTab incidents={incidents} onUpdateStatus={updateIncidentStatus} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
+              {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
@@ -578,10 +652,12 @@ export default function HotelDashboard() {
 // Overview Tab
 // ============================================================
 
-function OverviewTab({ stats, orders, feedback }: {
-  stats: { pendingOrders: number; preparingOrders: number; activeRequests: number; openIncidents: number; avgStars: string; totalFeedback: number }
+function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
+  stats: { pendingOrders: number; preparingOrders: number; activeRequests: number; openIncidents: number; newAlerts: number; avgStars: string; totalFeedback: number }
   orders: HotelOrder[]
   feedback: HotelFeedback[]
+  alerts: HotelAlert[]
+  onAck: (id: string, status: string) => void
 }) {
   return (
     <div className="space-y-4">
@@ -590,6 +666,45 @@ function OverviewTab({ stats, orders, feedback }: {
         <StatCard icon={Bell} label="Demandes actives" value={stats.activeRequests} color={COLOR_AMBER} />
         <StatCard icon={AlertTriangle} label="Incidents ouverts" value={stats.openIncidents} color={COLOR_RED} />
         <StatCard icon={Star} label="Satisfaction" value={stats.avgStars} color={COLOR_TURQUOISE} sub={`${stats.totalFeedback} avis`} />
+      </div>
+
+      {/* Notifications client (wallboard) — appels serveur/barman, réception, urgence */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#064e3b]">
+            <BellRing className="size-4 text-[#F59E0B]" /> Notifications client
+            {stats.newAlerts > 0 && (
+              <span className="rounded-full bg-[#F87171] px-2 py-0.5 text-[10px] font-bold text-white">{stats.newAlerts} nouvelle(s)</span>
+            )}
+          </h3>
+          <span className="text-[10px] text-[#1A1A1A]/40">Appels serveur / barman / réception / urgence</span>
+        </div>
+        {alerts.length === 0 ? (
+          <p className="py-4 text-center text-xs text-[#1A1A1A]/40">Aucune notification client</p>
+        ) : (
+          <div className="space-y-2">
+            {alerts.map((a) => {
+              const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
+              return (
+                <div key={a.id} className={cn('flex items-center gap-2 rounded-lg px-3 py-2', a.status === 'new' ? 'bg-[#F59E0B]/10' : 'bg-[#F0FDFA]')}>
+                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: info.color }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[#064e3b]">
+                      {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
+                      {a.status === 'new' && <span className="ml-2 rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>}
+                    </p>
+                    <p className="text-[10px] text-[#1A1A1A]/50">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
+                  </div>
+                  {a.status === 'new' && (
+                    <button onClick={() => onAck(a.id, 'acknowledged')} className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#064e3b] shadow-sm hover:bg-[#F0FDFA]">
+                      Vu
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Wallboard links */}
@@ -952,31 +1067,81 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<HotelMenuItem | null>(null)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: '', description: '', category: 'main', price: '', photoUrl: '',
-    availableAt: 'room,restaurant,pool', prepTime: '15', isFeatured: false,
+    visible: ['room', 'restaurant', 'pool'] as string[],
+    prepTime: '15', isFeatured: false,
   })
+
+  const KNOWN_LOCS = MENU_AVAILABLE_AT.map((l) => l.id)
+
+  const toggleVisible = (locId: string) => {
+    setForm((f) => ({
+      ...f,
+      visible: f.visible.includes(locId) ? f.visible.filter((v) => v !== locId) : [...f.visible, locId],
+    }))
+  }
+
+  /** Calcule availableAt : cases cochées + valeurs personnalisées préservées (ex: spa). */
+  const computeAvailableAt = (visible: string[], original?: string): string => {
+    const extras = (original ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && !KNOWN_LOCS.includes(s))
+    return [...visible, ...extras].join(',') || 'room'
+  }
 
   const openAdd = () => {
     setEditing(null)
-    setForm({ name: '', description: '', category: 'main', price: '', photoUrl: '', availableAt: 'room,restaurant,pool', prepTime: '15', isFeatured: false })
+    setForm({ name: '', description: '', category: 'main', price: '', photoUrl: '', visible: ['room', 'restaurant', 'pool'], prepTime: '15', isFeatured: false })
     setModalOpen(true)
   }
 
   const openEdit = (item: HotelMenuItem) => {
     setEditing(item)
+    const locs = item.availableAt.split(',').map((s) => s.trim()).filter(Boolean)
     setForm({
       name: item.name,
       description: item.description ?? '',
       category: item.category,
       price: String(item.price),
       photoUrl: item.photoUrl ?? '',
-      availableAt: item.availableAt,
+      visible: KNOWN_LOCS.filter((id) => locs.includes(id)),
       prepTime: String(item.prepTime),
       isFeatured: item.isFeatured,
     })
     setModalOpen(true)
+  }
+
+  // Upload d'image (téléchargement depuis l'appareil) → /api/hotel/upload
+  const handleUploadImage = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast({ title: 'Fichier invalide', description: 'Choisissez une image (jpg, png, webp…).' })
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop lourde', description: 'Maximum 8 Mo.' })
+      return
+    }
+    setUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const json = await res.json()
+      if (json?.ok && json.data?.url) {
+        setForm((f) => ({ ...f, photoUrl: json.data.url }))
+        toast({ title: 'Image téléchargée' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Upload impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setUploading(false)
+    }
   }
 
   const toggleAvailable = async (item: HotelMenuItem) => {
@@ -1016,7 +1181,7 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
         category: form.category,
         price,
         photoUrl: form.photoUrl.trim() || undefined,
-        availableAt: form.availableAt,
+        availableAt: computeAvailableAt(form.visible, editing?.availableAt),
         prepTime: parseInt(form.prepTime, 10) || 15,
         isFeatured: form.isFeatured,
       }
@@ -1101,7 +1266,15 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
                       <span className={cn('inline-block size-2.5 rounded-full transition', m.isAvailable ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
                     </button>
                   </td>
-                  <td className="px-3 py-2.5 text-center text-[10px] text-[#1A1A1A]/50">{m.availableAt}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {m.availableAt.split(',').map((s) => s.trim()).filter(Boolean).map((loc) => (
+                        <span key={loc} className="rounded-full bg-[#06B6D4]/10 px-2 py-0.5 text-[9px] font-bold text-[#06B6D4]">
+                          {LOC_LABELS[loc] ?? loc}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
                   <td className="px-3 py-2.5">
                     <div className="flex justify-end gap-1">
                       <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#0D4FA5]" onClick={() => openEdit(m)}>
@@ -1149,17 +1322,73 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Lieux disponibles</Label>
-                <Input value={form.availableAt} onChange={(e) => setForm((f) => ({ ...f, availableAt: e.target.value }))} placeholder="room,restaurant,pool" className="mt-1" />
-              </div>
-              <div>
                 <Label className="text-xs font-semibold text-[#1A1A1A]/70">Temps préparation (min)</Label>
                 <Input type="number" value={form.prepTime} onChange={(e) => setForm((f) => ({ ...f, prepTime: e.target.value }))} className="mt-1" />
               </div>
+              <div />
             </div>
+
+            {/* Visibilité par emplacement (cases à cocher) */}
             <div>
-              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo URL (optionnel)</Label>
-              <Input value={form.photoUrl} onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))} placeholder="https://..." className="mt-1" />
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Afficher ce produit sur</Label>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {MENU_AVAILABLE_AT.map((l) => (
+                  <label key={l.id} className={cn(
+                    'flex items-center gap-2 rounded-lg border px-3 py-2.5 transition cursor-pointer',
+                    form.visible.includes(l.id) ? 'border-[#06B6D4] bg-[#06B6D4]/5' : 'border-[#EAE5DC]',
+                  )}>
+                    <input
+                      type="checkbox"
+                      checked={form.visible.includes(l.id)}
+                      onChange={() => toggleVisible(l.id)}
+                      className="size-4 accent-[#06B6D4]"
+                    />
+                    <span className="text-xs font-semibold text-[#1A1A1A]/80">{l.label}</span>
+                  </label>
+                ))}
+              </div>
+              {form.visible.length === 0 && (
+                <p className="mt-1 text-[10px] text-[#DC2626]">Aucun lieu coché — le produit ne sera visible nulle part.</p>
+              )}
+            </div>
+
+            {/* Photo : téléchargement depuis l'appareil + aperçu */}
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo du produit</Label>
+              <div className="mt-2 flex items-start gap-3">
+                {form.photoUrl ? (
+                  <ImgSmart sources={[form.photoUrl]} alt="Aperçu" className="size-16 shrink-0 rounded-lg border border-[#EAE5DC]" />
+                ) : (
+                  <div className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#EAE5DC] text-[#1A1A1A]/30">
+                    <ImagePlus className="size-6" />
+                  </div>
+                )}
+                <div className="flex-1 space-y-2">
+                  <label className={cn(
+                    'inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#06B6D4] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0891B2]',
+                    uploading && 'opacity-60 pointer-events-none',
+                  )}>
+                    {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                    {uploading ? 'Téléchargement…' : 'Télécharger une image'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handleUploadImage(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <Input
+                    value={form.photoUrl}
+                    onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))}
+                    placeholder="ou collez une URL https://…"
+                    className="text-xs"
+                  />
+                </div>
+              </div>
             </div>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.isFeatured} onChange={(e) => setForm((f) => ({ ...f, isFeatured: e.target.checked }))} className="size-4 accent-[#06B6D4]" />
@@ -1541,36 +1770,280 @@ function StaffTab({ staff }: { staff: HotelStaff[]; onRefresh: () => void }) {
 // Settings Tab
 // ============================================================
 
+// ============================================================
+// Bannière Tab — Personnaliser les bannières des pages QR
+// ------------------------------------------------------------
+// Les bannières définies ici remplacent l'image d'accueil des
+// pages QR codes : room service (chambre), restaurant, piscine/bar.
+// ============================================================
+
+const BANNER_TARGETS: Array<{ key: 'bannerRoomUrl' | 'bannerRestaurantUrl' | 'bannerPoolUrl'; label: string; desc: string; fallbackImg: string }> = [
+  { key: 'bannerRoomUrl', label: 'Chambre — Room Service', desc: 'Page QR scannée dans les chambres', fallbackImg: 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=600&q=80&auto=format&fit=crop' },
+  { key: 'bannerRestaurantUrl', label: 'Restaurant', desc: 'Page QR scannée aux tables du restaurant', fallbackImg: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=600&q=80&auto=format&fit=crop' },
+  { key: 'bannerPoolUrl', label: 'Piscine / Bar', desc: 'Page QR scannée aux transats et au bar', fallbackImg: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=80&auto=format&fit=crop' },
+]
+
+function BannerTab() {
+  const { toast } = useToast()
+  const [settings, setSettings] = useState<HotelSettings | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Record<string, string>>({})
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/settings', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setSettings(json.data.hotel)
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { loadSettings() }, [loadSettings])
+
+  const valueOf = (key: string) => edits[key] ?? settings?.[key as keyof HotelSettings] ?? ''
+
+  const handleUpload = async (key: string, file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast({ title: 'Fichier invalide', description: 'Choisissez une image (jpg, png, webp…).' })
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop lourde', description: 'Maximum 8 Mo.' })
+      return
+    }
+    setUploadingKey(key)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const json = await res.json()
+      if (json?.ok && json.data?.url) {
+        setEdits((e) => ({ ...e, [key]: json.data.url }))
+        toast({ title: 'Image téléchargée', description: 'Cliquez sur Enregistrer pour appliquer.' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Upload impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setUploadingKey(null)
+    }
+  }
+
+  const handleSave = async (key: string) => {
+    setSavingKey(key)
+    try {
+      const res = await fetch('/api/hotel/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: valueOf(key).trim() || null }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setSettings(json.data.hotel)
+        setEdits((e) => { const n = { ...e }; delete n[key]; return n })
+        toast({ title: 'Bannière enregistrée', description: 'Les pages QR affichent la nouvelle bannière immédiatement.' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSavingKey(null)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="size-7 animate-spin text-[#06B6D4]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-[#064e3b]">
+          <ImageIcon className="size-4 text-[#06B6D4]" /> Bannières des pages QR
+        </h2>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">
+          Changez la grande image d&apos;accueil affichée sur les QR codes du room service (chambres), du restaurant et de la piscine.
+          Laissez vide pour utiliser la photo par défaut.
+        </p>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        {BANNER_TARGETS.map((t) => {
+          const val = valueOf(t.key)
+          return (
+            <div key={t.key} className="overflow-hidden rounded-xl bg-white shadow-sm">
+              <div className="relative h-36">
+                <ImgSmart sources={val ? [val, t.fallbackImg] : [t.fallbackImg]} alt={t.label} className="h-36 w-full" />
+                <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                  {t.label}
+                </span>
+              </div>
+              <div className="space-y-2 p-3">
+                <p className="text-[10px] text-[#1A1A1A]/50">{t.desc}</p>
+                <div className="flex items-center gap-2">
+                  <label className={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#06B6D4] px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#0891B2]',
+                    uploadingKey === t.key && 'pointer-events-none opacity-60',
+                  )}>
+                    {uploadingKey === t.key ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+                    {uploadingKey === t.key ? 'Envoi…' : 'Télécharger'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handleUpload(t.key, f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <button
+                    onClick={() => handleSave(t.key)}
+                    disabled={savingKey === t.key}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#059669] px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#047857] disabled:opacity-60"
+                  >
+                    {savingKey === t.key ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                    Enregistrer
+                  </button>
+                </div>
+                <Input
+                  value={val}
+                  onChange={(e) => setEdits((prev) => ({ ...prev, [t.key]: e.target.value }))}
+                  placeholder="URL image (optionnel)"
+                  className="text-xs"
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Settings Tab (Paramètres — fonctionnels)
+// ============================================================
+
 function SettingsTab() {
   const { toast } = useToast()
+  const [settings, setSettings] = useState<HotelSettings | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
+  })
+
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/settings', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) {
+        const h = json.data.hotel as HotelSettings
+        setSettings(h)
+        setForm({
+          name: h.name ?? '',
+          phone: h.phone ?? '',
+          whatsapp: h.whatsapp ?? '',
+          emergencyPhone: h.emergencyPhone ?? '',
+          conciergePhone: h.conciergePhone ?? '',
+          googleReviewUrl: h.googleReviewUrl ?? '',
+        })
+      }
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { loadSettings() }, [loadSettings])
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/hotel/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          phone: form.phone.trim() || null,
+          whatsapp: form.whatsapp.trim() || null,
+          emergencyPhone: form.emergencyPhone.trim() || null,
+          conciergePhone: form.conciergePhone.trim() || null,
+          googleReviewUrl: form.googleReviewUrl.trim() || null,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setSettings(json.data.hotel)
+        toast({ title: 'Paramètres enregistrés', description: 'Les pages QR utilisent ces informations immédiatement.' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="size-7 animate-spin text-[#06B6D4]" />
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-xl bg-white p-6 shadow-sm">
-      <h2 className="mb-4 text-sm font-bold text-[#064e3b]">Paramètres de l'hôtel</h2>
+      <h2 className="mb-4 text-sm font-bold text-[#064e3b]">Paramètres de l&apos;hôtel</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l'hôtel</Label>
-          <Input className="mt-1" placeholder="Hôtel Le Baobab" />
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l&apos;hôtel</Label>
+          <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Hôtel Le Baobab" />
         </div>
         <div>
           <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone réception</Label>
-          <Input className="mt-1" placeholder="+221 33 820 00 00" />
+          <Input className="mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+221 33 820 00 00" />
         </div>
         <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">WhatsApp réception</Label>
-          <Input className="mt-1" placeholder="+221 77 000 01 11" />
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">WhatsApp réception (commandes)</Label>
+          <Input className="mt-1" value={form.whatsapp} onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))} placeholder="+221 77 000 01 11" />
         </div>
         <div>
           <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone urgence</Label>
-          <Input className="mt-1" placeholder="+221 33 820 00 01" />
+          <Input className="mt-1" value={form.emergencyPhone} onChange={(e) => setForm((f) => ({ ...f, emergencyPhone: e.target.value }))} placeholder="+221 33 820 00 01" />
         </div>
-        <div className="sm:col-span-2">
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (pour avis ≥ 4 étoiles)</Label>
-          <Input className="mt-1" placeholder="https://www.google.com/maps/place/..." />
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone conciergerie</Label>
+          <Input className="mt-1" value={form.conciergePhone} onChange={(e) => setForm((f) => ({ ...f, conciergePhone: e.target.value }))} placeholder="+221 33 820 00 02" />
+        </div>
+        <div>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (avis ≥ 4 étoiles)</Label>
+          <Input className="mt-1" value={form.googleReviewUrl} onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))} placeholder="https://www.google.com/maps/place/..." />
         </div>
       </div>
-      <Button className="mt-4 bg-[#06B6D4] hover:bg-[#0891B2]" onClick={() => toast({ title: 'Bientôt disponible', description: 'Sauvegarde des paramètres bientôt disponible.' })}>
-        Enregistrer
-      </Button>
+      <div className="mt-4 flex items-center gap-3">
+        <Button className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={handleSave} disabled={saving}>
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+          Enregistrer
+        </Button>
+        {settings?.whatsapp && (
+          <p className="text-[10px] text-[#1A1A1A]/50">WhatsApp configuré — les clients peuvent commander via WhatsApp.</p>
+        )}
+      </div>
     </div>
   )
 }

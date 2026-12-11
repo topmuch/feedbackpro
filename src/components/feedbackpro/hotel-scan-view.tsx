@@ -19,11 +19,11 @@
 //   • Grandes images héro + grilles de photos (plats circulaires)
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo, createContext, useContext } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext } from 'react'
 import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
-  Sun, Moon,
+  Sun, Moon, BellRing, Mic, Square, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -54,6 +54,9 @@ type HotelConfig = {
   googleReviewUrl: string | null
   lat: number | null
   lng: number | null
+  bannerRoomUrl: string | null
+  bannerRestaurantUrl: string | null
+  bannerPoolUrl: string | null
 }
 
 type HotelLocationInfo = {
@@ -233,6 +236,8 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [config, setConfig] = useState<HotelConfig | null>(null)
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
   const [view, setView] = useState<'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'>('home')
+  // Dialogue contact (Réception / Conciergerie / Urgence / Serveur / Barman)
+  const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null)
   // Multi-langue FR/EN/ES — auto-détection navigateur + sélection manuelle
   const [lang, setLang] = useState<HotelLang>(() => detectHotelLang())
   const t = makeHotelT(lang)
@@ -376,39 +381,45 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         <main className="mx-auto max-w-md px-4 py-4 pb-24">
           {/* Mode-specific content */}
           {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void} />}
-          {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} />}
-          {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} />}
+          {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
+          {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />}
           {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
         </main>
 
-        {/* Sticky footer: Urgence + Conciergerie */}
+        {/* Sticky footer: Réception + Conciergerie + Urgence */}
         <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
           <div className="mx-auto flex max-w-md items-center gap-2">
-            <a
-              href={`tel:${config.emergencyPhone ?? config.phone ?? ''}`}
-              onClick={() => { try { parler(lang === 'en' ? "Emergency call started." : lang === 'es' ? "Llamada de emergencia iniciada." : "Appel d'urgence lancé.") } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <Phone className="size-4" /> {t('emergency')}
-            </a>
-            <a
-              href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
+            <button
+              onClick={() => { setContactTarget('reception'); try { parler('Réception. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
             >
+              <Phone className="size-4" /> {t('reception')}
+            </button>
+            <button
+              onClick={() => { setContactTarget('concierge'); try { parler('Conciergerie. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white"
+            >
               <Phone className="size-4" /> {t('concierge')}
-            </a>
-            {config.whatsapp && (
-              <a
-                href={`https://wa.me/${config.whatsapp.replace(/[^\d]/g, '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 py-2.5 text-xs font-bold text-white"
-              >
-                <MessageCircle className="size-4" /> WhatsApp
-              </a>
-            )}
+            </button>
+            <button
+              onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
+            >
+              <AlertTriangle className="size-4" /> {t('emergency')}
+            </button>
           </div>
         </footer>
+
+        {/* Dialogue : Appeler ou envoyer une notification (wallboard) */}
+        {contactTarget && (
+          <ContactActionDialog
+            target={contactTarget}
+            config={config}
+            qrToken={qrToken}
+            lang={lang}
+            onClose={() => setContactTarget(null)}
+          />
+        )}
       </div>
     </HotelThemeCtx.Provider>
   )
@@ -418,19 +429,23 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 // Hero contextuel — grande image réelle par lieu
 // ============================================================
 
-function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources }: {
+function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources, bannerUrl }: {
   loc: string
   hotelName: string
   title: string
   subtitle: string
   checkOut?: string | null
   heroSources: string[]
+  bannerUrl?: string | null
 }) {
   const { p } = useContext(HotelThemeCtx)
   void loc
+  // Bannière personnalisée (onglet Bannière du dashboard) en priorité,
+  // avec chaîne de secours vers les photos Unsplash par défaut.
+  const sources = bannerUrl ? [bannerUrl, ...heroSources] : heroSources
   return (
     <div className="relative overflow-hidden rounded-3xl shadow-xl">
-      <SmartImg sources={heroSources} alt={hotelName} className="h-48 w-full" />
+      <SmartImg sources={sources} alt={hotelName} className="h-48 w-full" />
       <div className={cn('absolute inset-0 bg-gradient-to-t', p.overlayFrom)} />
       <div className="absolute bottom-4 left-4 right-4">
         <p className="text-xl font-extrabold text-white drop-shadow-lg">{title}</p>
@@ -438,6 +453,177 @@ function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources }
         {checkOut && (
           <p className="mt-0.5 text-[10px] text-white/65">Séjour jusqu'au {new Date(checkOut).toLocaleDateString('fr-FR')}</p>
         )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// ContactActionDialog — Appeler OU notifier le wallboard
+// ------------------------------------------------------------
+// Depuis le footer QR (Réception / Conciergerie / Urgence) et les
+// boutons "Appeler le serveur / barman", le client choisit :
+//   1. Appeler maintenant (tel:)
+//   2. Envoyer une notification → wallboard + dashboard (HotelAlert)
+//   3. WhatsApp (si configuré)
+// ============================================================
+
+type ContactTarget = 'reception' | 'concierge' | 'emergency' | 'call_waiter' | 'call_barman'
+
+const CONTACT_META: Record<ContactTarget, {
+  title: string
+  desc: string
+  alertType: string
+  alertLabel: string
+  phoneOf: (c: HotelConfig) => string | null
+  accent: string
+}> = {
+  reception: {
+    title: 'Réception',
+    desc: 'Joindre la réception de l\u2019hôtel',
+    alertType: 'reception',
+    alertLabel: 'Réception',
+    phoneOf: (c) => c.conciergePhone ?? c.phone,
+    accent: '#064e3b',
+  },
+  concierge: {
+    title: 'Conciergerie',
+    desc: 'Demandes, conseils, réservations',
+    alertType: 'concierge',
+    alertLabel: 'Conciergerie',
+    phoneOf: (c) => c.conciergePhone ?? c.phone,
+    accent: '#06B6D4',
+  },
+  emergency: {
+    title: 'Urgence',
+    desc: 'Assistance immédiate 24/7',
+    alertType: 'emergency',
+    alertLabel: 'Urgence',
+    phoneOf: (c) => c.emergencyPhone ?? c.phone,
+    accent: '#DC2626',
+  },
+  call_waiter: {
+    title: 'Appeler le serveur',
+    desc: 'Table — restaurant',
+    alertType: 'call_waiter',
+    alertLabel: 'Appel serveur',
+    phoneOf: (c) => c.conciergePhone ?? c.phone,
+    accent: '#06B6D4',
+  },
+  call_barman: {
+    title: 'Appeler le barman',
+    desc: 'Piscine / bar',
+    alertType: 'call_barman',
+    alertLabel: 'Appel barman',
+    phoneOf: (c) => c.conciergePhone ?? c.phone,
+    accent: '#064e3b',
+  },
+}
+
+function ContactActionDialog({ target, config, qrToken, lang, onClose }: {
+  target: ContactTarget
+  config: HotelConfig
+  qrToken: string
+  lang: HotelLang
+  onClose: () => void
+}) {
+  const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
+  const [sending, setSending] = useState(false)
+  const meta = CONTACT_META[target]
+  const phone = meta.phoneOf(config)
+  const whatsappDigits = config.whatsapp?.replace(/[^\d]/g, '') ?? ''
+
+  const sendNotification = async () => {
+    setSending(true)
+    try {
+      const res = await fetch('/api/hotel/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrToken, type: meta.alertType }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        const sentMsg = lang === 'en'
+          ? 'Notification sent to the team. Help is on the way!'
+          : lang === 'es'
+            ? '¡Notificación enviada al equipo. Ayuda en camino!'
+            : `Notification envoyée à l'équipe (${meta.alertLabel}). Une réponse arrive !`
+        try { parler(sentMsg) } catch { /* ignore */ }
+        toast({
+          title: lang === 'en' ? 'Notification sent' : lang === 'es' ? 'Notificación enviada' : 'Notification envoyée',
+          description: `${meta.alertLabel} · Réf ${json.data?.alert?.alertRef ?? ''}`,
+        })
+        onClose()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={meta.title}>
+      <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-label="Fermer" />
+      <div className={cn('relative w-full max-w-md rounded-t-3xl p-5 pb-6 shadow-2xl', p.card)}>
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-current opacity-20" />
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className={cn('text-lg font-extrabold', p.textMain)} style={{ color: meta.accent }}>
+              {meta.title}
+            </h3>
+            <p className={cn('text-xs', p.textSoft)}>{meta.desc}</p>
+          </div>
+          <button onClick={onClose} className={cn('flex size-8 items-center justify-center rounded-full', p.chip)} aria-label="Fermer">
+            <X className="size-4" />
+          </button>
+        </div>
+        <p className={cn('mt-3 text-xs font-bold uppercase tracking-wide', p.textSoft)}>Comment souhaitez-vous continuer ?</p>
+
+        <div className="mt-3 space-y-2.5">
+          {/* 1. Appeler maintenant */}
+          {phone ? (
+            <a
+              href={`tel:${phone}`}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#059669] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99]"
+            >
+              <Phone className="size-5" /> Appeler maintenant
+            </a>
+          ) : (
+            <div className={cn('flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold', p.cardSoft, p.textFaint)}>
+              <Phone className="size-5" /> Appeler maintenant (numéro non configuré)
+            </div>
+          )}
+
+          {/* 2. Notification wallboard */}
+          <button
+            onClick={sendNotification}
+            disabled={sending}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+          >
+            {sending ? <Loader2 className="size-5 animate-spin" /> : <BellRing className="size-5" />}
+            Envoyer une notification
+          </button>
+
+          {/* 3. WhatsApp (si configuré) */}
+          {whatsappDigits && (
+            <a
+              href={`https://wa.me/${whatsappDigits}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn('flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold shadow transition active:scale-[0.99]', p.btnDark)}
+            >
+              <MessageCircle className="size-5" /> WhatsApp
+            </a>
+          )}
+
+          <button onClick={onClose} className={cn('w-full rounded-2xl py-2.5 text-xs font-bold', p.chip)}>
+            Annuler
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -455,28 +641,28 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void
 }) {
   const { p } = useContext(HotelThemeCtx)
-  if (view === 'menu') return <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'menu') return <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'feedback') return <FeedbackForm qrToken={qrToken} location={location} config={config} onBack={() => setView('home')} />
   if (view === 'tourism') return <TourismView qrToken={qrToken} config={config} onBack={() => setView('home')} />
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
-  if (view === 'capsule') return <CapsuleView qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
-  // Default: grille de services — VRAIES PHOTOS
+  // Default: grille de services — VRAIES PHOTOS (rubriques renommées)
   const services = [
     { id: 'menu', label: 'Room Service', desc: 'Commander à manger' },
     { id: 'services', label: 'Ménage / Spa', desc: 'Services de chambre' },
     { id: 'concierge', label: 'Conciergerie', desc: 'Discuter avec la réception' },
-    { id: 'incidents', label: 'Signaler', desc: 'Problème / objet perdu' },
-    { id: 'tourism', label: 'Tourisme', desc: 'Découvrir la ville + retour hôtel' },
-    { id: 'capsule', label: 'Capsule Temporelle', desc: 'Message pour le prochain client' },
+    { id: 'incidents', label: 'Signalement', desc: 'Problème / objet perdu' },
+    { id: 'tourism', label: 'Visiter la ville', desc: 'Découvrir la ville + retour hôtel' },
+    { id: 'capsule', label: 'Avis vocal', desc: 'Message vocal pour le prochain client' },
     { id: 'feedback', label: 'Noter mon séjour', desc: 'Laisser un avis' },
   ]
 
   return (
     <div className="space-y-5">
-      {/* Welcome card — GRANDE image hero réelle */}
+      {/* Welcome card — GRANDE image hero réelle (bannière personnalisable) */}
       <LocationHero
         loc={location.loc}
         hotelName={config.name}
@@ -484,6 +670,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
         subtitle={`Chambre ${location.ref} · ${config.name}`}
         checkOut={location.checkOut}
         heroSources={HERO_IMAGES.room}
+        bannerUrl={config.bannerRoomUrl}
       />
 
       {/* Services grid — grandes photos réelles */}
@@ -516,7 +703,8 @@ function RoomMode({ config, location, qrToken, view, setView }: {
 // Menu (Room Service / Restaurant / Pool) — GRANDES PHOTOS
 // ============================================================
 
-function RoomServiceMenu({ qrToken, location, onBack }: {
+function RoomServiceMenu({ config, qrToken, location, onBack }: {
+  config: HotelConfig
   qrToken: string
   location: HotelLocationInfo
   onBack: () => void
@@ -586,6 +774,7 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
           items: cart,
           total: cartTotal,
           paymentMode,
+          channel: 'kitchen',
           notes: notes.trim() || undefined,
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
@@ -594,7 +783,7 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
       const json = await res.json()
       if (json?.ok) {
         try { parler('Votre commande a été envoyée en cuisine. Préparation en cours.') } catch { /* ignore */ }
-        toast({ title: 'Commande envoyée', description: `Réf ${json.data.order?.orderRef ?? ''}` })
+        toast({ title: 'Commande envoyée à la cuisine', description: `Réf ${json.data.order?.orderRef ?? ''}` })
         setCart([])
         setNotes('')
         setShowCart(false)
@@ -602,6 +791,69 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // Commande via WhatsApp : enregistre la commande (channel=whatsapp)
+  // puis ouvre WhatsApp avec le récapitulatif pré-rempli.
+  const whatsappDigits = config.whatsapp?.replace(/[^\d]/g, '') ?? ''
+  const buildWhatsappMessage = (): string => {
+    const locLabelShort =
+      location.loc === 'room' ? `Chambre ${location.ref}`
+      : location.loc === 'restaurant' ? `Table ${location.ref}`
+      : location.loc === 'pool' ? `Transat ${location.ref}`
+      : location.loc === 'bar' ? `Bar ${location.ref}`
+      : location.loc
+    const lines = cart.map((c) => `• ${c.qty}× ${c.name} — ${formatFCFA(c.price * c.qty)}`)
+    return [
+      `Bonjour ${config.name} ! Je souhaite commander :`,
+      '',
+      ...lines,
+      '',
+      `Total : ${formatFCFA(cartTotal)}`,
+      `Paiement : ${paymentMode === 'room' ? 'porté sur la chambre' : 'sur place'}`,
+      `Emplacement : ${locLabelShort}`,
+      guestName.trim() ? `Nom : ${guestName.trim()}` : null,
+      notes.trim() ? `Notes : ${notes.trim()}` : null,
+    ].filter((x) => x !== null).join('\n')
+  }
+
+  const submitWhatsappOrder = async () => {
+    if (cart.length === 0) return
+    if (!whatsappDigits) {
+      toast({ title: 'WhatsApp non configuré', description: 'L\'hôtel n\'a pas renseigné de numéro WhatsApp.', variant: 'destructive' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      // Enregistrement de la commande dans le système (trace + historique)
+      await fetch('/api/hotel/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          items: cart,
+          total: cartTotal,
+          paymentMode,
+          channel: 'whatsapp',
+          notes: notes.trim() || undefined,
+          guestName: guestName.trim() || undefined,
+          guestPhone: guestPhone.trim() || undefined,
+        }),
+      })
+      try { parler('Ouverture de WhatsApp avec votre commande.') } catch { /* ignore */ }
+      toast({ title: 'Commande enregistrée', description: 'Ouverture de WhatsApp…' })
+      const waUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(buildWhatsappMessage())}`
+      const win = window.open(waUrl, '_blank')
+      if (!win) window.location.href = waUrl
+      setCart([])
+      setNotes('')
+      setShowCart(false)
+      onBack()
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
     } finally {
@@ -682,10 +934,35 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
             className={cn('mt-1', p.input)} placeholder="Ex: sans oignon, bien cuit..." rows={2} />
         </div>
 
-        <Button onClick={submitOrder} disabled={submitting || cart.length === 0} className={cn('w-full py-6 text-base', p.btnTurquoise)}>
-          {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-          Commander ({formatFCFA(cartTotal)})
-        </Button>
+        {/* Choix du canal de commande : cuisine OU WhatsApp */}
+        <div className={cn('rounded-3xl p-4', p.card)}>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Mode d'envoi de la commande</label>
+          <div className="mt-3 space-y-2.5">
+            <button
+              onClick={submitOrder}
+              disabled={submitting || cart.length === 0}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#06B6D4] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+            >
+              {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+              Commander à la cuisine ({formatFCFA(cartTotal)})
+            </button>
+            {whatsappDigits && (
+              <button
+                onClick={submitWhatsappOrder}
+                disabled={submitting || cart.length === 0}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+              >
+                {submitting ? <Loader2 className="size-5 animate-spin" /> : <MessageCircle className="size-5" />}
+                Commander via WhatsApp ({formatFCFA(cartTotal)})
+              </button>
+            )}
+            {!whatsappDigits && (
+              <p className={cn('text-center text-[10px]', p.textFaint)}>
+                WhatsApp non configuré par l'hôtel — la commande s'effectue via la cuisine.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     )
   }
@@ -768,14 +1045,14 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
         )}
       </div>
 
-      {/* Floating cart bar */}
+      {/* Floating cart bar — Voir le panier */}
       {cart.length > 0 && (
         <button
           onClick={() => setShowCart(true)}
           className="fixed bottom-16 left-1/2 z-20 flex w-[90%] max-w-md -translate-x-1/2 items-center justify-between rounded-2xl bg-[#064e3b] px-4 py-3 text-white shadow-xl"
         >
           <span className="flex items-center gap-2 text-sm font-bold">
-            <ShoppingBag className="size-4" /> {cart.reduce((s, c) => s + c.qty, 0)} article(s)
+            <ShoppingBag className="size-4" /> Voir le panier ({cart.reduce((s, c) => s + c.qty, 0)})
           </span>
           <span className="text-sm font-bold">{formatFCFA(cartTotal)}</span>
         </button>
@@ -788,12 +1065,15 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
 // Mode Restaurant
 // ============================================================
 
-function RestaurantMode({ config, location, qrToken }: {
+function RestaurantMode({ config, location, qrToken, lang }: {
   config: HotelConfig
   location: HotelLocationInfo
   qrToken: string
+  lang: HotelLang
 }) {
   const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
+  const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null)
   return (
     <div className="space-y-4">
       <LocationHero
@@ -802,13 +1082,20 @@ function RestaurantMode({ config, location, qrToken }: {
         title={`Table ${location.ref}`}
         subtitle={`${config.name} — Restaurant`}
         heroSources={HERO_IMAGES.restaurant}
+        bannerUrl={config.bannerRestaurantUrl}
       />
-      <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
+      <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}>
-          <Phone className="size-4" /> Appeler Serveur
-        </a>
+        <button
+          onClick={() => { setContactTarget('call_waiter'); try { parler('Appeler le serveur. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+          className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}
+        >
+          <Phone className="size-4" /> {t('callServer')}
+        </button>
       </div>
+      {contactTarget && (
+        <ContactActionDialog target={contactTarget} config={config} qrToken={qrToken} lang={lang} onClose={() => setContactTarget(null)} />
+      )}
     </div>
   )
 }
@@ -817,12 +1104,15 @@ function RestaurantMode({ config, location, qrToken }: {
 // Mode Piscine / Bar
 // ============================================================
 
-function PoolMode({ config, location, qrToken }: {
+function PoolMode({ config, location, qrToken, lang }: {
   config: HotelConfig
   location: HotelLocationInfo
   qrToken: string
+  lang: HotelLang
 }) {
   const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
+  const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null)
   return (
     <div className="space-y-4">
       <LocationHero
@@ -831,13 +1121,20 @@ function PoolMode({ config, location, qrToken }: {
         title={location.label ?? `Bar Piscine ${location.ref}`}
         subtitle={config.name}
         heroSources={HERO_IMAGES.pool}
+        bannerUrl={config.bannerPoolUrl}
       />
-      <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
+      <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}>
-          <Phone className="size-4" /> Appeler Barman
-        </a>
+        <button
+          onClick={() => { setContactTarget('call_barman'); try { parler('Appeler le barman. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+          className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}
+        >
+          <Phone className="size-4" /> {t('callBartender')}
+        </button>
       </div>
+      {contactTarget && (
+        <ContactActionDialog target={contactTarget} config={config} qrToken={qrToken} lang={lang} onClose={() => setContactTarget(null)} />
+      )}
     </div>
   )
 }
@@ -1004,7 +1301,7 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className={cn('text-lg font-bold text-[#F87171]')}>Signaler un problème</h2>
+      <h2 className={cn('text-lg font-bold text-[#F87171]')}>Signalement</h2>
       <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
         <div>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Type de problème</label>
@@ -1188,7 +1485,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className={cn('text-lg font-bold', p.textMain)}>Découvrir la ville</h2>
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Visiter la ville</h2>
 
       {/* Retour à l'hôtel — GPS + adresse + appel réception (sécurité batterie/data) */}
       <div className={cn('overflow-hidden rounded-3xl shadow-lg')}>
@@ -1350,17 +1647,18 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
 }
 
 // ============================================================
-// Capsule Temporelle — Message pour le prochain client
+// Avis vocal — Message (texte + voix) pour le prochain client
 // ------------------------------------------------------------
 // Le client découvre un message laissé par le précédent client
-// dans la même chambre, puis peut laisser le sien.
+// dans la même chambre, puis peut laisser le sien — en TEXTE
+// ou en MESSAGE VOCAL (micro, MediaRecorder).
 // Crée une connexion humaine entre les voyageurs.
 // ============================================================
 
-function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
-  const [discovery, setDiscovery] = useState<{ guestName: string | null; message: string; mood: string; createdAt: string } | null>(null)
+  const [discovery, setDiscovery] = useState<{ guestName: string | null; message: string; audioUrl: string | null; mood: string; createdAt: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [message, setMessage] = useState('')
@@ -1369,7 +1667,60 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  // Discover existing capsule
+  // --- Enregistrement vocal (MediaRecorder) ---
+  const [recording, setRecording] = useState(false)
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const streamRef = useRef<MediaStream | null>(null)
+
+  const stopMic = () => {
+    streamRef.current?.getTracks().forEach((tr) => tr.stop())
+    streamRef.current = null
+  }
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      streamRef.current = stream
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : ''
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+      audioChunksRef.current = []
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+      recorder.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        setAudioBlob(blob)
+        setAudioPreviewUrl(URL.createObjectURL(blob))
+        stopMic()
+      }
+      recorder.start()
+      mediaRecorderRef.current = recorder
+      setRecording(true)
+      try { parler('Enregistrement en cours. Appuyez sur arrêter quand vous avez terminé.') } catch { /* ignore */ }
+    } catch {
+      toast({ title: 'Micro indisponible', description: 'Autorisez le microphone pour enregistrer un message vocal.', variant: 'destructive' })
+    }
+  }
+
+  const stopRecording = () => {
+    mediaRecorderRef.current?.stop()
+    setRecording(false)
+    try { parler('Message vocal enregistré.') } catch { /* ignore */ }
+  }
+
+  const discardAudio = () => {
+    setAudioBlob(null)
+    setAudioPreviewUrl(null)
+  }
+
+  // Discover existing message (texte ou vocal) du précédent client
   useEffect(() => {
     fetch(`/api/hotel/capsule?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
       .then((r) => r.json())
@@ -1379,29 +1730,50 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
         }
       })
       .finally(() => setLoading(false))
+    return () => { try { stopMic() } catch { /* ignore */ } }
   }, [qrToken])
 
   const handleSubmit = async () => {
-    if (message.trim().length < 5) {
-      toast({ title: 'Message trop court', description: 'Min. 5 caractères' })
+    if (message.trim().length < 5 && !audioBlob) {
+      toast({ title: 'Message trop court', description: 'Écrivez au moins 5 caractères ou enregistrez un message vocal.' })
       return
     }
     setSubmitting(true)
     try {
+      // 1. Upload de la note vocale si présente
+      let uploadedAudioUrl: string | undefined
+      if (audioBlob) {
+        const fd = new FormData()
+        const ext = audioBlob.type.includes('mp4') ? 'm4a' : audioBlob.type.includes('ogg') ? 'ogg' : 'webm'
+        fd.append('file', audioBlob, `voice.${ext}`)
+        fd.append('qrToken', qrToken)
+        const upRes = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+        const upJson = await upRes.json()
+        if (upJson?.ok && upJson.data?.url) {
+          uploadedAudioUrl = upJson.data.url
+        } else {
+          toast({ title: 'Envoi vocal impossible', description: upJson?.error ?? 'Réessayez ou utilisez le texte.', variant: 'destructive' })
+          setSubmitting(false)
+          return
+        }
+      }
+
+      // 2. Dépôt de l'avis (capsule) — texte obligatoire, audio optionnel
       const res = await fetch('/api/hotel/capsule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrToken,
-          message: message.trim(),
+          message: message.trim() || '(Message vocal)',
           guestName: guestName.trim() || undefined,
           mood,
+          audioUrl: uploadedAudioUrl,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
-        try { parler('Votre capsule temporelle a été déposée. Le prochain client la découvrira.') } catch { /* ignore */ }
-        toast({ title: 'Capsule déposée !', description: 'Le prochain client la découvrira à son arrivée.' })
+        try { parler(uploadedAudioUrl ? 'Votre message vocal a été déposé. Le prochain client le découvrira.' : 'Votre avis a été déposé. Le prochain client le découvrira.') } catch { /* ignore */ }
+        toast({ title: 'Avis déposé !', description: 'Le prochain client le découvrira à son arrivée.' })
         setSubmitted(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Dépôt impossible', variant: 'destructive' })
@@ -1420,8 +1792,8 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
         <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule" className="mx-auto h-32 w-32 rounded-full shadow-lg" />
-          <h2 className="mt-4 text-xl font-bold">Capsule temporelle déposée !</h2>
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-full shadow-lg" />
+          <h2 className="mt-4 text-xl font-bold">Avis déposé !</h2>
           <p className="mt-2 text-sm text-white/80">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée.</p>
         </div>
         <Button onClick={onBack} className="w-full bg-[#A855F7] py-5 text-white hover:bg-[#7C3AED]">Retour aux services</Button>
@@ -1433,11 +1805,42 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
     return (
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un message</h2>
-        <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Créez une connexion humaine entre voyageurs !</p>
+        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un avis vocal</h2>
+        <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Enregistrez votre voix ou écrivez un message !</p>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+          {/* Enregistrement vocal */}
           <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre message *</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Message vocal</label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {!audioBlob && !recording && (
+                <button
+                  onClick={startRecording}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#A855F7] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#7C3AED]"
+                >
+                  <Mic className="size-4" /> Enregistrer un message vocal
+                </button>
+              )}
+              {recording && (
+                <button
+                  onClick={stopRecording}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 py-3 text-sm font-bold text-white animate-pulse"
+                >
+                  <Square className="size-4" /> Arrêter l&apos;enregistrement
+                </button>
+              )}
+              {audioBlob && audioPreviewUrl && (
+                <div className="flex w-full items-center gap-2 rounded-xl bg-[#A855F7]/10 px-3 py-2.5">
+                  <audio controls src={audioPreviewUrl} className="h-9 flex-1" />
+                  <button onClick={discardAudio} className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', p.chip)} aria-label="Supprimer l'enregistrement">
+                    <X className="size-4" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <p className={cn('mt-1 text-[10px]', p.textFaint)}>Optionnel — vous pouvez aussi écrire un message ci-dessous.</p>
+          </div>
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Message écrit {audioBlob ? '(optionnel)' : '*'}</label>
             <Textarea value={message} onChange={(e) => setMessage(e.target.value)} onFocus={() => { try { parler('Écrivez un message pour le prochain client.') } catch { /* ignore */ } }}
               className={cn('mt-1', p.input)} placeholder="Cher futur voyageur, ne manquez pas le coucher de soleil depuis le balcon..." rows={4} maxLength={500} />
             <p className={cn('text-right text-[10px]', p.textFaint)}>{message.length}/500</p>
@@ -1461,7 +1864,7 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
         </div>
         <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-[#A855F7] py-5 text-white hover:bg-[#7C3AED]">
           {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-          Déposer ma capsule
+          Déposer mon avis
         </Button>
       </div>
     )
@@ -1470,39 +1873,42 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Capsule Temporelle</h2>
+      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Avis vocal</h2>
 
-      {/* Discovery — message from previous guest */}
+      {/* Discovery — message (texte / vocal) du précédent client */}
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#A855F7]" /></div>
       ) : discovery ? (
         <div className={cn('overflow-hidden rounded-3xl shadow-sm', p.card)}>
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule temporelle" className="h-28 w-full" />
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis du précédent voyageur" className="h-28 w-full" />
           <div className="space-y-2 p-5">
             <div className="flex items-center gap-2">
               <span className="text-2xl">{moodEmoji[discovery.mood] ?? '💌'}</span>
               <div>
-                <p className="text-xs font-bold text-[#A855F7]">Message d'un précédent voyageur</p>
+                <p className="text-xs font-bold text-[#A855F7]">Message d&apos;un précédent voyageur</p>
                 <p className={cn('text-[10px]', p.textSoft)}>{discovery.guestName ?? 'Anonyme'} · {new Date(discovery.createdAt).toLocaleDateString('fr-FR')}</p>
               </div>
             </div>
-            <p className={cn('text-sm italic leading-relaxed', p.textSoft)}>"{discovery.message}"</p>
+            {discovery.audioUrl && (
+              <audio controls src={discovery.audioUrl} className="w-full" />
+            )}
+            <p className={cn('text-sm italic leading-relaxed', p.textSoft)}>&quot;{discovery.message}&quot;</p>
           </div>
         </div>
       ) : (
         <div className={cn('overflow-hidden rounded-3xl text-center', p.card)}>
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule vide" className="h-32 w-full" />
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Aucun avis" className="h-32 w-full" />
           <div className="space-y-1 p-5">
             <p className={cn('text-sm font-semibold', p.textMain)}>Aucun message trouvé</p>
-            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser une capsule pour le prochain client !</p>
+            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser un avis vocal pour le prochain client !</p>
           </div>
         </div>
       )}
 
       {/* Leave a message button */}
-      <button onClick={() => { setShowForm(true); try { parler('Laissez un message pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
+      <button onClick={() => { setShowForm(true); try { parler('Laissez un message vocal ou écrit pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#A855F7] to-[#7C3AED] py-4 text-sm font-bold text-white shadow-md transition hover:shadow-lg">
-        <Send className="size-4" /> Laisser un message pour le prochain client
+        <Mic className="size-4" /> Laisser un avis vocal pour le prochain client
       </button>
     </div>
   )

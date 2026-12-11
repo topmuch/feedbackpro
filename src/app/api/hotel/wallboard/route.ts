@@ -25,6 +25,8 @@
 //       recentRequests,          // 10 dernières demandes
 //       recentIncidents,         // 10 derniers incidents
 //       recentMessages,          // 10 derniers messages conciergerie
+//       recentAlerts,            // 12 dernières alertes client (appels, notifications)
+//       newAlerts,               // count alertes status=new
 //     }
 // ============================================================
 
@@ -75,6 +77,8 @@ export async function GET(req: NextRequest) {
     recentRequestsRaw,
     recentIncidentsRaw,
     recentMessagesRaw,
+    recentAlertsRaw,
+    newAlerts,
   ] = await Promise.all([
     db.hotelOrder.count({ where: { ...hotelFilter, status: 'pending' } }),
     db.hotelOrder.count({ where: { ...hotelFilter, status: 'preparing' } }),
@@ -131,6 +135,14 @@ export async function GET(req: NextRequest) {
       where: hotelFilter,
       orderBy: { createdAt: 'desc' },
       take: 10,
+    }),
+    db.hotelAlert.findMany({
+      where: hotelFilter,
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+    }),
+    db.hotelAlert.count({
+      where: { ...hotelFilter, status: 'new' },
     }),
   ])
 
@@ -203,6 +215,18 @@ export async function GET(req: NextRequest) {
     createdAt: m.createdAt.toISOString(),
   }))
 
+  const recentAlerts = recentAlertsRaw.map((a) => ({
+    id: a.id,
+    alertRef: a.alertRef,
+    type: a.type,
+    message: a.message,
+    loc: a.loc,
+    locRef: a.locRef,
+    guestName: a.guestName,
+    status: a.status,
+    createdAt: a.createdAt.toISOString(),
+  }))
+
   return ok({
     pendingOrders,
     preparingOrders,
@@ -222,5 +246,7 @@ export async function GET(req: NextRequest) {
     recentRequests,
     recentIncidents,
     recentMessages,
+    recentAlerts,
+    newAlerts,
   })
 }

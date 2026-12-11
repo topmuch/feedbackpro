@@ -61,6 +61,9 @@ export async function GET(req: NextRequest) {
       conciergePhone: hotel.conciergePhone,
       primaryColor: hotel.primaryColor,
       accentColor: hotel.accentColor,
+      bannerRoomUrl: hotel.bannerRoomUrl,
+      bannerRestaurantUrl: hotel.bannerRestaurantUrl,
+      bannerPoolUrl: hotel.bannerPoolUrl,
     },
     location: {
       id: location.id,

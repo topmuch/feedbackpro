@@ -26,6 +26,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const VALID_PAYMENT_MODES = new Set(['room', 'onsite'])
+const VALID_CHANNELS = new Set(['kitchen', 'whatsapp'])
 const VALID_STATUSES = new Set([
   'pending',
   'preparing',
@@ -72,6 +73,7 @@ function serializeOrder(o: {
   items: string
   total: number
   paymentMode: string
+  channel: string
   status: string
   notes: string | null
   createdAt: Date
@@ -99,6 +101,7 @@ function serializeOrder(o: {
     items: itemsParsed,
     total: o.total,
     paymentMode: o.paymentMode,
+    channel: o.channel,
     status: o.status,
     notes: o.notes,
     createdAt: o.createdAt.toISOString(),
@@ -243,6 +246,12 @@ export async function POST(req: NextRequest) {
       ? b.paymentMode
       : 'room'
 
+  // --- canal : kitchen (wallboard cuisine) | whatsapp (commande WhatsApp) ---
+  const channel =
+    typeof b.channel === 'string' && VALID_CHANNELS.has(b.channel)
+      ? b.channel
+      : 'kitchen'
+
   // --- optionnels ---
   const notes =
     typeof b.notes === 'string' && b.notes.trim().length > 0
@@ -285,6 +294,7 @@ export async function POST(req: NextRequest) {
       items: JSON.stringify(items),
       total,
       paymentMode,
+      channel,
       status: 'pending',
       notes,
     },
