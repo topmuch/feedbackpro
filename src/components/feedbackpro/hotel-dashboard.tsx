@@ -1147,10 +1147,24 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                 {loc.guestName && (
                   <p className="mb-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
                 )}
-                <div className="flex justify-center">
-                  <img src={qrUrl} alt={`QR ${loc.ref}`} className="rounded-lg border border-[#EAE5DC]" />
-                </div>
+                {/* QR code — cliquable, ouvre la page PWA dans un nouvel onglet */}
+                <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
+                  <div className="relative flex justify-center">
+                    <img src={qrUrl} alt={`QR ${loc.ref} — cliquez pour ouvrir`} className="rounded-lg border border-[#EAE5DC] transition group-hover:border-[#06B6D4] group-hover:shadow-md" />
+                    <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-[#06B6D4]/0 opacity-0 transition group-hover:bg-[#06B6D4]/10 group-hover:opacity-100">
+                      <ExternalLink className="size-6 text-[#06B6D4]" />
+                    </div>
+                  </div>
+                </a>
                 <div className="mt-2 space-y-1">
+                  <a
+                    href={scanUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#06B6D4] px-2 py-1.5 text-[10px] font-bold text-white hover:bg-[#0891B2]"
+                  >
+                    <ExternalLink className="size-3" /> Ouvrir la page
+                  </a>
                   <button
                     onClick={() => { navigator.clipboard?.writeText(scanUrl); toast({ title: 'Lien copié', description: scanUrl }) }}
                     className="w-full rounded-lg bg-[#F0FDFA] px-2 py-1.5 text-[10px] font-bold text-[#06B6D4] hover:bg-[#06B6D4]/10"
@@ -1165,7 +1179,9 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                     Télécharger QR
                   </a>
                 </div>
-                <p className="mt-2 break-all text-[8px] text-[#1A1A1A]/30">{loc.qrToken}</p>
+                <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block break-all text-[8px] text-[#06B6D4]/40 hover:text-[#06B6D4]">
+                  {scanUrl}
+                </a>
               </div>
             )
           })
