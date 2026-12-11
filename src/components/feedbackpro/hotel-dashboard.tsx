@@ -752,18 +752,120 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
   const { toast } = useToast()
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<HotelMenuItem | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    name: '', description: '', category: 'main', price: '', photoUrl: '',
+    availableAt: 'room,restaurant,pool', prepTime: '15', isFeatured: false,
+  })
+
+  const openAdd = () => {
+    setEditing(null)
+    setForm({ name: '', description: '', category: 'main', price: '', photoUrl: '', availableAt: 'room,restaurant,pool', prepTime: '15', isFeatured: false })
+    setModalOpen(true)
+  }
+
+  const openEdit = (item: HotelMenuItem) => {
+    setEditing(item)
+    setForm({
+      name: item.name,
+      description: item.description ?? '',
+      category: item.category,
+      price: String(item.price),
+      photoUrl: item.photoUrl ?? '',
+      availableAt: item.availableAt,
+      prepTime: String(item.prepTime),
+      isFeatured: item.isFeatured,
+    })
+    setModalOpen(true)
+  }
 
   const toggleAvailable = async (item: HotelMenuItem) => {
-    // For now just show toast — full CRUD would need a PATCH endpoint
-    toast({ title: 'Bientôt disponible', description: 'L\'édition du menu sera bientôt disponible.' })
+    try {
+      const res = await fetch(`/api/hotel/menu/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isAvailable: !item.isAvailable }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: item.isAvailable ? 'Plat désactivé' : 'Plat activé' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    const price = parseInt(form.price, 10)
+    if (isNaN(price) || price < 0) {
+      toast({ title: 'Prix invalide' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name.trim(),
+        description: form.description.trim() || undefined,
+        category: form.category,
+        price,
+        photoUrl: form.photoUrl.trim() || undefined,
+        availableAt: form.availableAt,
+        prepTime: parseInt(form.prepTime, 10) || 15,
+        isFeatured: form.isFeatured,
+      }
+      const url = editing ? `/api/hotel/menu/${editing.id}` : '/api/hotel/menu'
+      const method = editing ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: editing ? 'Plat modifié' : 'Plat créé' })
+        setModalOpen(false)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    try {
+      const res = await fetch(`/api/hotel/menu/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Plat supprimé' })
+        setDeletingId(null)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
   }
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-[#064e3b]">Menu ({items.length} plats)</h2>
-        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={() => { setEditing(null); setModalOpen(true) }}>
-          <Plus className="size-4" /> Ajouter
+        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={openAdd}>
+          <Plus className="size-4" /> Ajouter un plat
         </Button>
       </div>
       <div className="overflow-hidden rounded-xl bg-white shadow-sm">
@@ -775,26 +877,37 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
               <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Prix</th>
               <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Dispo</th>
               <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Lieux</th>
+              <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun plat</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun plat. Cliquez sur « Ajouter » pour créer votre premier plat.</td></tr>
             ) : (
               items.map((m) => (
-                <tr key={m.id} className="border-t border-[#EAE5DC]/50">
+                <tr key={m.id} className="border-t border-[#EAE5DC]/50 hover:bg-[#F0FDFA]/50">
                   <td className="px-3 py-2.5">
-                    <p className="text-xs font-bold text-[#064e3b]">{m.name}</p>
+                    <p className="text-xs font-bold text-[#064e3b]">{m.name} {m.isFeatured && <Star className="inline size-3 fill-[#F59E0B] text-[#F59E0B]" />}</p>
                     {m.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{m.description}</p>}
                   </td>
                   <td className="px-3 py-2.5"><Badge className="bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{MENU_CAT_LABELS[m.category] ?? m.category}</Badge></td>
                   <td className="px-3 py-2.5 text-right text-xs font-bold text-[#064e3b]">{formatFCFA(m.price)}</td>
                   <td className="px-3 py-2.5 text-center">
-                    <button onClick={() => toggleAvailable(m)}>
-                      <span className={cn('inline-block size-2.5 rounded-full', m.isAvailable ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
+                    <button onClick={() => toggleAvailable(m)} title={m.isAvailable ? 'Désactiver' : 'Activer'}>
+                      <span className={cn('inline-block size-2.5 rounded-full transition', m.isAvailable ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
                     </button>
                   </td>
                   <td className="px-3 py-2.5 text-center text-[10px] text-[#1A1A1A]/50">{m.availableAt}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#0D4FA5]" onClick={() => openEdit(m)}>
+                        <Pencil className="size-3" />
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#DC2626]" onClick={() => setDeletingId(m.id)}>
+                        <Trash2 className="size-3" />
+                      </Button>
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -802,13 +915,76 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
         </table>
       </div>
 
+      {/* Dialog Add/Edit */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-[440px]">
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="text-[#064e3b]">{editing ? 'Modifier le plat' : 'Nouveau plat'}</DialogTitle>
-            <DialogDescription>Bientôt disponible — édition du menu via API</DialogDescription>
+            <DialogDescription>{editing ? 'Modifiez les informations du plat.' : 'Renseignez les informations du plat.'}</DialogDescription>
           </DialogHeader>
-          <p className="py-4 text-center text-sm text-[#1A1A1A]/50">L'édition complète du menu sera disponible prochainement.</p>
+          <div className="grid gap-3 py-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du plat *</Label>
+              <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Ex: Thieboudienne poisson" className="mt-1" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Riz au poisson, légumes..." className="mt-1" rows={2} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie</Label>
+                <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm">
+                  {MENU_CATEGORIES.map((c) => <option key={c} value={c}>{MENU_CAT_LABELS[c] ?? c}</option>)}
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Prix (FCFA) *</Label>
+                <Input type="number" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="6500" className="mt-1" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Lieux disponibles</Label>
+                <Input value={form.availableAt} onChange={(e) => setForm((f) => ({ ...f, availableAt: e.target.value }))} placeholder="room,restaurant,pool" className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Temps préparation (min)</Label>
+                <Input type="number" value={form.prepTime} onChange={(e) => setForm((f) => ({ ...f, prepTime: e.target.value }))} className="mt-1" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo URL (optionnel)</Label>
+              <Input value={form.photoUrl} onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))} placeholder="https://..." className="mt-1" />
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.isFeatured} onChange={(e) => setForm((f) => ({ ...f, isFeatured: e.target.checked }))} className="size-4 accent-[#06B6D4]" />
+              <span className="text-xs font-semibold text-[#1A1A1A]/70">Mis en avant (vedette)</span>
+            </label>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button onClick={handleSave} disabled={saving} className="bg-[#06B6D4] hover:bg-[#0891B2]">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editing ? 'Enregistrer' : 'Créer le plat'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirm */}
+      <Dialog open={!!deletingId} onOpenChange={(v) => !v && setDeletingId(null)}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer ce plat ?</DialogTitle>
+            <DialogDescription>Cette action est irréversible.</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 py-2">
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button onClick={handleDelete} className="bg-[#DC2626] hover:bg-[#B91C1C]">
+              <Trash2 className="size-4" /> Supprimer
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
@@ -820,7 +996,12 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
 // ============================================================
 
 function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRefresh: () => void }) {
+  const { toast } = useToast()
   const [locFilter, setLocFilter] = useState<string>('room')
+  const [modalOpen, setModalOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+
   const filtered = locations.filter((l) => l.loc === locFilter)
 
   const locTabs = [
@@ -829,41 +1010,108 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
     { id: 'pool', label: 'Transats Piscine', icon: Waves },
   ]
 
+  const locLabels: Record<string, string> = { room: 'Chambre', restaurant: 'Table', pool: 'Transat' }
+
+  const openAdd = () => {
+    setForm({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+    setModalOpen(true)
+  }
+
+  const handleCreate = async () => {
+    if (form.ref.trim().length === 0) {
+      toast({ title: 'Référence requise', description: `Ex: ${locFilter === 'room' ? '302' : locFilter === 'restaurant' ? 'T5' : 'P3'}` })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload: Record<string, unknown> = {
+        loc: locFilter,
+        ref: form.ref.trim(),
+        label: form.label.trim() || undefined,
+        guestName: form.guestName.trim() || undefined,
+        guestPhone: form.guestPhone.trim() || undefined,
+      }
+      if (form.floor) payload.floor = parseInt(form.floor, 10)
+      if (form.capacity) payload.capacity = parseInt(form.capacity, 10)
+      const res = await fetch('/api/hotel/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: `${locLabels[locFilter]} créé`, description: `QR token: ${json.data.location?.qrToken?.slice(0, 12) ?? ''}...` })
+        setModalOpen(false)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Création impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Supprimer cet emplacement ? Le QR code ne fonctionnera plus.')) return
+    try {
+      const res = await fetch(`/api/hotel/locations/${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Emplacement supprimé' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        {locTabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setLocFilter(t.id)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
-              locFilter === t.id ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60',
-            )}
-          >
-            <t.icon className="size-3.5" /> {t.label}
-          </button>
-        ))}
+      <div className="flex items-center justify-between">
+        <div className="flex gap-2">
+          {locTabs.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setLocFilter(t.id)}
+              className={cn(
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                locFilter === t.id ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60',
+              )}
+            >
+              <t.icon className="size-3.5" /> {t.label} ({locations.filter((l) => l.loc === t.id).length})
+            </button>
+          ))}
+        </div>
+        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={openAdd}>
+          <Plus className="size-4" /> Créer {locLabels[locFilter]}
+        </Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.length === 0 ? (
           <div className="col-span-full rounded-xl bg-white p-8 text-center shadow-sm">
-            <p className="text-sm text-[#1A1A1A]/40">Aucun emplacement</p>
+            <QrCode className="mx-auto size-12 text-[#1A1A1A]/20" />
+            <p className="mt-2 text-sm text-[#1A1A1A]/40">Aucun{locFilter === 'room' ? 'e chambre' : ''} {locLabels[locFilter].toLowerCase()} pour le moment</p>
+            <p className="text-xs text-[#1A1A1A]/30">Cliquez sur « Créer » pour générer un QR code</p>
           </div>
         ) : (
           filtered.map((loc) => {
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https://feedback.qrbags.com/?hotel=${loc.qrToken}`
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://feedback.qrbags.com/?hotel=${loc.qrToken}`
+            const scanUrl = `https://feedback.qrbags.com/?hotel=${loc.qrToken}`
             return (
               <div key={loc.id} className="rounded-xl bg-white p-4 shadow-sm">
                 <div className="mb-2 flex items-center justify-between">
                   <div>
                     <p className="text-sm font-bold text-[#064e3b]">{loc.ref}</p>
-                    <p className="text-[10px] text-[#1A1A1A]/50">{loc.label ?? loc.loc}</p>
+                    <p className="text-[10px] text-[#1A1A1A]/50">{loc.label ?? locLabels[loc.loc] ?? loc.loc}</p>
                   </div>
-                  <Badge className={cn('text-[10px]', loc.status === 'occupied' ? 'bg-[#F87171]/10 text-[#F87171]' : 'bg-[#059669]/10 text-[#059669]')}>
-                    {loc.status === 'occupied' ? 'Occupé' : loc.status === 'active' ? 'Actif' : loc.status}
-                  </Badge>
+                  <button onClick={() => handleDelete(loc.id)} className="text-[#DC2626]/50 hover:text-[#DC2626]">
+                    <Trash2 className="size-3.5" />
+                  </button>
                 </div>
                 {loc.guestName && (
                   <p className="mb-2 text-xs text-[#1A1A1A]/70">👤 {loc.guestName}</p>
@@ -871,12 +1119,82 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                 <div className="flex justify-center">
                   <img src={qrUrl} alt={`QR ${loc.ref}`} className="rounded-lg border border-[#EAE5DC]" />
                 </div>
+                <div className="mt-2 space-y-1">
+                  <button
+                    onClick={() => { navigator.clipboard?.writeText(scanUrl); toast({ title: 'Lien copié', description: scanUrl }) }}
+                    className="w-full rounded-lg bg-[#F0FDFA] px-2 py-1.5 text-[10px] font-bold text-[#06B6D4] hover:bg-[#06B6D4]/10"
+                  >
+                    Copier le lien
+                  </button>
+                  <a
+                    href={qrUrl.replace('size=150x150', 'size=400x400')}
+                    download={`qr-${loc.loc}-${loc.ref}.png`}
+                    className="block w-full rounded-lg bg-[#064e3b] px-2 py-1.5 text-center text-[10px] font-bold text-white hover:bg-[#065f46]"
+                  >
+                    Télécharger QR
+                  </a>
+                </div>
                 <p className="mt-2 break-all text-[8px] text-[#1A1A1A]/30">{loc.qrToken}</p>
               </div>
             )
           })
         )}
       </div>
+
+      {/* Dialog Create */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-[#064e3b]">Créer un{locFilter === 'room' ? 'e' : ''} {locLabels[locFilter].toLowerCase()}</DialogTitle>
+            <DialogDescription>Un QR code unique sera généré automatiquement.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">
+                {locFilter === 'room' ? 'Numéro de chambre *' : locFilter === 'restaurant' ? 'Numéro de table *' : 'Numéro de transat *'}
+              </Label>
+              <Input value={form.ref} onChange={(e) => setForm((f) => ({ ...f, ref: e.target.value }))}
+                placeholder={locFilter === 'room' ? 'Ex: 302' : locFilter === 'restaurant' ? 'Ex: T5' : 'Ex: P3'} className="mt-1" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Libellé (optionnel)</Label>
+              <Input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
+                placeholder={locFilter === 'room' ? 'Ex: Chambre 302 — Suite Deluxe' : 'Ex: Table 5 — Terrasse'} className="mt-1" />
+            </div>
+            {locFilter === 'room' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Étage</Label>
+                    <Input type="number" value={form.floor} onChange={(e) => setForm((f) => ({ ...f, floor: e.target.value }))} placeholder="3" className="mt-1" />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Client (optionnel)</Label>
+                    <Input value={form.guestName} onChange={(e) => setForm((f) => ({ ...f, guestName: e.target.value }))} placeholder="M. Dupont" className="mt-1" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone client (optionnel)</Label>
+                  <Input value={form.guestPhone} onChange={(e) => setForm((f) => ({ ...f, guestPhone: e.target.value }))} placeholder="+221 77 000 00 00" className="mt-1" />
+                </div>
+              </>
+            )}
+            {locFilter === 'restaurant' && (
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Capacité (nombre de places)</Label>
+                <Input type="number" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: e.target.value }))} placeholder="4" className="mt-1" />
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button onClick={handleCreate} disabled={saving} className="bg-[#06B6D4] hover:bg-[#0891B2]">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
+              Créer + générer QR
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

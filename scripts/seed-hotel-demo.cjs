@@ -257,6 +257,61 @@ async function main() {
     console.log(`✓ ${existingOrders} commande(s) existe(nt) déjà`)
   }
 
+  // 11. Demandes de service (housekeeping, spa, restaurant)
+  const existingRequests = await db.hotelServiceRequest.count({ where: { hotelId } })
+  if (existingRequests === 0) {
+    await db.hotelServiceRequest.create({ data: { hotelId, requestRef: 'DEM-000001', type: 'housekeeping', loc: 'room', locRef: '302', guestName: 'M. Dupont', details: 'Ménage complet + serviettes supplémentaires', preferredTime: '14h00', status: 'pending' } })
+    await db.hotelServiceRequest.create({ data: { hotelId, requestRef: 'DEM-000002', type: 'spa', loc: 'room', locRef: '301', guestName: 'Mme Martin', details: 'Massage relaxant 60min', preferredTime: '16h30', status: 'in_progress' } })
+    await db.hotelServiceRequest.create({ data: { hotelId, requestRef: 'DEM-000003', type: 'restaurant_booking', loc: 'room', locRef: '302', guestName: 'M. Dupont', details: 'Table pour 2, 19h30', preferredTime: '19h30', status: 'pending' } })
+    await db.hotelServiceRequest.create({ data: { hotelId, requestRef: 'DEM-000004', type: 'wakeup', loc: 'room', locRef: '201', guestName: 'M. Sarr', details: 'Réveil 6h00', preferredTime: '06h00', status: 'resolved' } })
+    console.log('✓ 4 demandes de service créées')
+  } else {
+    console.log(`✓ ${existingRequests} demande(s) existe(nt) déjà`)
+  }
+
+  // 12. Incidents
+  const existingIncidents = await db.hotelIncident.count({ where: { hotelId } })
+  if (existingIncidents === 0) {
+    await db.hotelIncident.create({ data: { hotelId, incidentRef: 'INC-000001', type: 'maintenance', loc: 'room', locRef: '102', guestName: 'M. Fall', description: 'Climatisation en panne', status: 'in_progress' } })
+    await db.hotelIncident.create({ data: { hotelId, incidentRef: 'INC-000002', type: 'cleanliness', loc: 'restaurant', locRef: 'T3', description: 'Table non nettoyée', status: 'resolved', resolvedAt: new Date() } })
+    console.log('✓ 2 incidents créés')
+  } else {
+    console.log(`✓ ${existingIncidents} incident(s) existe(nt) déjà`)
+  }
+
+  // 13. Feedback (avis clients)
+  const existingFeedback = await db.hotelFeedback.count({ where: { hotelId } })
+  if (existingFeedback === 0) {
+    await db.hotelFeedback.create({ data: { hotelId, qrToken: loc302?.qrToken, guestName: 'M. Dupont', roomNumber: '302', stars: 5, tags: JSON.stringify(['clean', 'friendly', 'breakfast']), comment: 'Séjour excellent, personnel au top!', googleReviewSubmitted: true } })
+    await db.hotelFeedback.create({ data: { hotelId, guestName: 'Mme Martin', roomNumber: '301', stars: 4, tags: JSON.stringify(['comfortable', 'location']), comment: 'Très bon hôtel, bien situé.' } })
+    await db.hotelFeedback.create({ data: { hotelId, guestName: 'M. Sarr', roomNumber: '201', stars: 3, tags: JSON.stringify(['slow_service']), comment: 'Service un peu lent au restaurant.' } })
+    await db.hotelFeedback.create({ data: { hotelId, guestName: 'Anonyme', stars: 5, tags: JSON.stringify(['clean', 'quiet']), comment: 'Parfait!' } })
+    console.log('✓ 4 avis clients créés')
+  } else {
+    console.log(`✓ ${existingFeedback} avis existe(nt) déjà`)
+  }
+
+  // 14. Réservations spa
+  const existingSpa = await db.hotelSpaBooking.count({ where: { hotelId } })
+  if (existingSpa === 0) {
+    await db.hotelSpaBooking.create({ data: { hotelId, bookingRef: 'SPA-000001', guestName: 'Mme Martin', roomNumber: '301', treatment: 'Massage relaxant', duration: 60, price: 25000, preferredDate: '2026-12-15', preferredTime: '16h30', status: 'confirmed' } })
+    await db.hotelSpaBooking.create({ data: { hotelId, bookingRef: 'SPA-000002', guestName: 'M. Dupont', roomNumber: '302', treatment: 'Hammam', duration: 30, price: 10000, preferredDate: '2026-12-16', preferredTime: '10h00', status: 'pending' } })
+    console.log('✓ 2 réservations spa créées')
+  } else {
+    console.log(`✓ ${existingSpa} réservation(s) spa existe(nt) déjà`)
+  }
+
+  // 15. Messages conciergerie
+  const existingMsgs = await db.hotelConciergeMessage.count({ where: { hotelId } })
+  if (existingMsgs === 0) {
+    await db.hotelConciergeMessage.create({ data: { hotelId, qrToken: loc302?.qrToken, guestName: 'M. Dupont', message: 'Bonjour, pourriez-vous organiser un taxi pour 8h demain ?', sender: 'guest' } })
+    await db.hotelConciergeMessage.create({ data: { hotelId, guestName: 'Réception', message: 'Bien sûr M. Dupont, taxi réservé pour 8h00.', sender: 'staff', staffName: 'Aminata Diop', read: true } })
+    await db.hotelConciergeMessage.create({ data: { hotelId, guestName: 'Mme Martin', message: 'Y a-t-il un service de pressing ?', sender: 'guest' } })
+    console.log('✓ 3 messages conciergerie créés')
+  } else {
+    console.log(`✓ ${existingMsgs} message(s) conciergerie existe(nt) déjà`)
+  }
+
   console.log('✅ Seed HotelHub terminé')
 }
 
