@@ -232,9 +232,10 @@ async function main() {
   }
 
   // 10. Commandes de démo (3)
+  // Recherche d'emplacements hoistée (utilisée aussi par feedback / conciergerie)
+  const loc302 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'room', ref: '302' } })
   const existingOrders = await db.hotelOrder.count({ where: { hotelId } })
   if (existingOrders === 0) {
-    const loc302 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'room', ref: '302' } })
     const locT5 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'restaurant', ref: 'T5' } })
     const locP2 = await db.hotelLocation.findFirst({ where: { hotelId, loc: 'pool', ref: 'P2' } })
     if (loc302) {

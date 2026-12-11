@@ -86,7 +86,9 @@ export async function GET(req: NextRequest) {
   const hotelIdParam = url.searchParams.get('hotelId')
 
   // ---- Branche dashboard (guarded) : liste tous les capsules ----
-  if (hotelIdParam) {
+  // Déclenchée si ?hotelId est fourni OU si aucun qrToken (session staff
+  // suffisante — l'hôtel est dérivé de la session).
+  if (hotelIdParam || !qrToken) {
     const ctx = await requireHotelStaff(req)
     if (!ctx) return unauthorized()
     const { hotelId } = ctx

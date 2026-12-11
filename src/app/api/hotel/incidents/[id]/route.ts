@@ -17,12 +17,33 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const body = await req.json().catch(() => ({}))
   const status = body?.status
-  if (!['pending', 'in_progress', 'resolved'].includes(status)) {
-    return fail('Statut invalide', 400)
+  const assignedTo = body?.assignedTo
+
+  const hasStatus = status !== undefined
+  const hasAssigned = assignedTo !== undefined
+
+  if (!hasStatus && !hasAssigned) {
+    return fail('Rien à mettre à jour (status ou assignedTo requis)', 400)
   }
 
-  const data: Record<string, unknown> = { status }
-  if (status === 'resolved') data.resolvedAt = new Date()
+  const data: Record<string, unknown> = {}
+
+  if (hasStatus) {
+    if (!['pending', 'in_progress', 'resolved'].includes(status)) {
+      return fail('Statut invalide', 400)
+    }
+    data.status = status
+    if (status === 'resolved') data.resolvedAt = new Date()
+    // Statut repassé en cours → efface la résolution
+    if (status !== 'resolved') data.resolvedAt = null
+  }
+
+  if (hasAssigned) {
+    if (assignedTo !== null && (typeof assignedTo !== 'string' || assignedTo.trim().length === 0)) {
+      return fail('assignedTo invalide', 400)
+    }
+    data.assignedTo = assignedTo === null ? null : assignedTo.trim().slice(0, 120)
+  }
 
   const updated = await db.hotelIncident.update({ where: { id }, data })
   return ok({ incident: updated })

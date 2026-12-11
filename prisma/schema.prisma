@@ -2711,6 +2711,10 @@ model Hotel {
   bannerRoomUrl       String?                     // bannière QR chambres (room service)
   bannerRestaurantUrl String?                     // bannière QR restaurant
   bannerPoolUrl       String?                     // bannière QR piscine / bar
+  // --- SEO (référencement de la fiche / pages publiques de l'hôtel) ---
+  seoTitle            String?                     // titre SEO (max ~60 caractères)
+  seoDescription      String?                     // meta description SEO
+  seoKeywords         String?                     // mots-clés séparés par des virgules
   status          String   @default("active")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

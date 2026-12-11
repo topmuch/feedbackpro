@@ -64,6 +64,9 @@ export async function GET(req: NextRequest) {
       bannerRoomUrl: hotel.bannerRoomUrl,
       bannerRestaurantUrl: hotel.bannerRestaurantUrl,
       bannerPoolUrl: hotel.bannerPoolUrl,
+      seoTitle: hotel.seoTitle,
+      seoDescription: hotel.seoDescription,
+      seoKeywords: hotel.seoKeywords,
     },
     location: {
       id: location.id,

@@ -45,6 +45,10 @@ import {
 type HotelConfig = {
   name: string
   stars: number
+  logoUrl?: string | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  seoKeywords?: string | null
   primaryColor: string
   accentColor: string
   phone: string | null
@@ -347,6 +351,14 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         {/* Header — sombre / clair */}
         <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">
+            {/* Logo de l'hôtel (paramétrable dans Paramètres du dashboard) */}
+            {config.logoUrl ? (
+              <img
+                src={config.logoUrl}
+                alt={`Logo ${config.name}`}
+                className="size-9 shrink-0 rounded-lg border border-white/15 bg-white/70 object-contain p-0.5"
+              />
+            ) : null}
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-sm font-bold', p.textMain)}>{config.name}</p>
               <p className={cn('truncate text-[10px]', p.textSoft)}>{locLabel}</p>
@@ -1311,7 +1323,7 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
                 key={t.id}
                 onClick={() => { setType(t.id); try { parler(`Vous signalez ${t.label}`) } catch { /* ignore */ } }}
                 className={cn(
-                  'relative flex items-end overflow-hidden rounded-2xl shadow-sm transition',
+                  'relative flex items-end overflow-hidden rounded-3xl shadow-sm transition',
                   type === t.id ? 'ring-2 ring-[#F87171]' : '',
                 )}
               >
@@ -1684,11 +1696,18 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       streamRef.current = stream
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-          ? 'audio/mp4'
-          : ''
+      // Candidats larges : Chrome (webm/opus), Firefox (ogg/opus), Safari (mp4)
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+        'audio/mp4',
+        'audio/aac',
+      ]
+      const mimeType = candidates.find((m) => {
+        try { return MediaRecorder.isTypeSupported(m) } catch { return false }
+      })
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
       audioChunksRef.current = []
       recorder.ondataavailable = (e) => {
@@ -1744,15 +1763,29 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       let uploadedAudioUrl: string | undefined
       if (audioBlob) {
         const fd = new FormData()
-        const ext = audioBlob.type.includes('mp4') ? 'm4a' : audioBlob.type.includes('ogg') ? 'ogg' : 'webm'
+        const t = (audioBlob.type || '').toLowerCase()
+        const ext = t.includes('mp4') || t.includes('aac')
+          ? 'm4a'
+          : t.includes('ogg') || t.includes('opus')
+            ? 'ogg'
+            : t.includes('wav')
+              ? 'wav'
+              : t.includes('mpeg') || t.includes('mp3')
+                ? 'mp3'
+                : 'webm'
         fd.append('file', audioBlob, `voice.${ext}`)
         fd.append('qrToken', qrToken)
         const upRes = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
-        const upJson = await upRes.json()
+        let upJson: { ok?: boolean; data?: { url?: string }; error?: string } | null = null
+        try { upJson = await upRes.json() } catch { /* réponse non JSON */ }
         if (upJson?.ok && upJson.data?.url) {
           uploadedAudioUrl = upJson.data.url
         } else {
-          toast({ title: 'Envoi vocal impossible', description: upJson?.error ?? 'Réessayez ou utilisez le texte.', variant: 'destructive' })
+          toast({
+            title: 'Envoi du vocal impossible',
+            description: `${upJson?.error ?? 'Erreur inconnue'} — votre navigateur a produit un format (${t || 'inconnu'}). Réessayez ou utilisez le texte.`,
+            variant: 'destructive',
+          })
           setSubmitting(false)
           return
         }

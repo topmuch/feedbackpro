@@ -19,6 +19,7 @@ import {
   Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
+  Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -62,9 +63,11 @@ type HotelOrder = {
   loc: string
   locRef: string
   guestName: string | null
-  items: string
+  guestPhone: string | null
+  items: string | Array<{ name: string; price: number; qty: number }>
   total: number
   paymentMode: string
+  channel: string
   status: string
   notes: string | null
   createdAt: string
@@ -83,6 +86,7 @@ type HotelServiceRequest = {
   details: string | null
   preferredTime: string | null
   status: string
+  assignedTo: string | null
   createdAt: string
 }
 
@@ -96,6 +100,7 @@ type HotelIncident = {
   description: string | null
   photoUrl: string | null
   status: string
+  assignedTo: string | null
   createdAt: string
 }
 
@@ -140,7 +145,11 @@ type HotelTouristPlace = {
   name: string
   category: string
   description: string | null
+  address: string | null
+  photoUrl: string | null
+  rating: number
   distance: string | null
+  walkingTime: string | null
   isFeatured: boolean
 }
 
@@ -149,7 +158,20 @@ type HotelStaff = {
   name: string
   role: string
   phone: string | null
+  pin: string | null
   active: boolean
+}
+
+// Avis vocal (capsule temporelle déposée par un client)
+type HotelVoiceReview = {
+  id: string
+  roomRef: string
+  guestName: string | null
+  message: string
+  audioUrl: string | null
+  mood: string
+  isRead: boolean
+  createdAt: string
 }
 
 type HotelAlert = {
@@ -171,6 +193,10 @@ type HotelSettings = {
   emergencyPhone: string | null
   conciergePhone: string | null
   googleReviewUrl: string | null
+  logoUrl: string | null
+  seoTitle: string | null
+  seoDescription: string | null
+  seoKeywords: string | null
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
@@ -228,10 +254,50 @@ const MENU_CAT_LABELS: Record<string, string> = {
   drink: 'Boisson', cocktail: 'Cocktail', snack: 'Snack',
 }
 
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
+  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie', other: 'Autre',
+}
+
+const INCIDENT_TYPE_LABELS: Record<string, string> = {
+  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Bruit',
+  safety: 'Sécurité', other: 'Autre',
+}
+
+const TOURISM_CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'culture', label: 'Culture' },
+  { id: 'gastronomy', label: 'Gastronomie' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'nightlife', label: 'Vie nocturne' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'beach', label: 'Plage' },
+  { id: 'monument', label: 'Monument' },
+  { id: 'other', label: 'Autre' },
+]
+
+const STAFF_ROLES: Array<{ id: string; label: string }> = [
+  { id: 'hotelier', label: 'Hotelier' },
+  { id: 'receptionist', label: 'Réceptionniste' },
+  { id: 'server', label: 'Serveur' },
+  { id: 'barman', label: 'Barman' },
+  { id: 'housekeeping', label: 'Femme/Homme de chambre' },
+  { id: 'concierge', label: 'Concierge' },
+  { id: 'security', label: 'Sécurité' },
+]
+
+const MOOD_INFO: Record<string, { label: string; color: string; emoji: string }> = {
+  positive: { label: 'Positif', color: '#059669', emoji: '😊' },
+  neutral: { label: 'Neutre', color: '#6B7280', emoji: '🙂' },
+  romantic: { label: 'Romantique', color: '#DB2777', emoji: '💗' },
+  family: { label: 'Famille', color: '#F59E0B', emoji: '👨‍👩‍👧' },
+  business: { label: 'Affaires', color: '#064e3b', emoji: '💼' },
+  celebration: { label: 'Célébration', color: '#A855F7', emoji: '🎉' },
+}
+
 // --- Navigation ---
 
 type NavId =
-  | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback'
+  | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
   | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
   | 'wallboard-kitchen' | 'wallboard-admin'
 
@@ -250,6 +316,7 @@ const NAV_SECTIONS = [
       { id: 'requests' as NavId, label: 'Demandes', icon: Bell },
       { id: 'incidents' as NavId, label: 'Signalements', icon: AlertTriangle },
       { id: 'feedback' as NavId, label: 'Feedback', icon: Star },
+      { id: 'voicereviews' as NavId, label: 'Avis vocale', icon: AudioLines },
     ],
   },
   {
@@ -290,9 +357,11 @@ function formatFCFA(amount: number): string {
   return amount.toLocaleString('fr-FR') + ' FCFA'
 }
 
-function parseItems(itemsJson: string): Array<{ name: string; price: number; qty: number }> {
+function parseItems(items: string | Array<{ name: string; price: number; qty: number }>): Array<{ name: string; price: number; qty: number }> {
+  // L'API peut renvoyer un tableau déjà parsé OU une chaîne JSON (compat)
+  if (Array.isArray(items)) return items
   try {
-    return JSON.parse(itemsJson)
+    return JSON.parse(items)
   } catch {
     return []
   }
@@ -318,6 +387,7 @@ export default function HotelDashboard() {
   const [touristPlaces, setTouristPlaces] = useState<HotelTouristPlace[]>([])
   const [staff, setStaff] = useState<HotelStaff[]>([])
   const [alerts, setAlerts] = useState<HotelAlert[]>([])
+  const [capsules, setCapsules] = useState<HotelVoiceReview[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -367,7 +437,7 @@ export default function HotelDashboard() {
     let nextIncidents: HotelIncident[] = []
     let nextAlerts: HotelAlert[] = []
     try {
-      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes] = await Promise.all([
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
@@ -377,6 +447,7 @@ export default function HotelDashboard() {
         fetch('/api/hotel/tourism', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/alerts', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/capsule', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
       if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
@@ -387,6 +458,7 @@ export default function HotelDashboard() {
       if (tourRes?.ok) setTouristPlaces(tourRes.data.places ?? [])
       if (staffRes?.ok) setStaff(staffRes.data.staff ?? [])
       if (alertRes?.ok) { nextAlerts = alertRes.data.alerts ?? []; setAlerts(nextAlerts) }
+      if (capRes?.ok) setCapsules(capRes.data.capsules ?? [])
     } catch (e) {
       console.error('[hotel-dashboard] fetch error:', e)
     } finally {
@@ -525,6 +597,46 @@ export default function HotelDashboard() {
     }
   }
 
+  // --- Assignation d'une demande à un membre du staff ---
+  const assignRequest = async (id: string, assignedTo: string | null) => {
+    try {
+      const res = await fetch(`/api/hotel/requests/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedTo }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: assignedTo ? `Demande assignée à ${assignedTo}` : 'Assignation retirée' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  // --- Assignation d'un signalement à un membre du staff ---
+  const assignIncident = async (id: string, assignedTo: string | null) => {
+    try {
+      const res = await fetch(`/api/hotel/incidents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedTo }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: assignedTo ? `Signalement assigné à ${assignedTo}` : 'Assignation retirée' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
   const toggleSound = () => {
     const v = !soundOn
     setSoundOn(v)
@@ -631,9 +743,10 @@ export default function HotelDashboard() {
             <>
               {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} alerts={alerts.slice(0, 6)} onAck={updateAlertStatus} />}
               {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
-              {activeNav === 'requests' && <RequestsTab requests={requests} onUpdateStatus={updateRequestStatus} />}
-              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} onUpdateStatus={updateIncidentStatus} />}
+              {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
+              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
+              {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
@@ -797,6 +910,7 @@ function StatCard({ icon: Icon, label, value, color, sub }: { icon: React.Elemen
 
 function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateStatus: (id: string, status: string) => void }) {
   const [filter, setFilter] = useState<string>('all')
+  const [detailOrder, setDetailOrder] = useState<HotelOrder | null>(null)
   const filtered = filter === 'all' ? orders : orders.filter((o) => o.status === filter)
 
   return (
@@ -859,6 +973,12 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#064e3b]"
+                            onClick={() => setDetailOrder(o)} title="Voir le détail"
+                          >
+                            <Eye className="size-3" /> Détail
+                          </Button>
                           {o.status === 'pending' && (
                             <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(o.id, 'preparing')}>
                               Préparer
@@ -884,7 +1004,141 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
           </table>
         </div>
       </div>
+
+      {/* Détail de la commande */}
+      <Dialog open={!!detailOrder} onOpenChange={(v) => !v && setDetailOrder(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          {detailOrder && (() => {
+            const o = detailOrder
+            const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
+            const items = parseItems(o.items)
+            const itemsTotal = items.reduce((s, it) => s + it.price * it.qty, 0)
+            const steps = [
+              { label: 'Reçue', at: o.createdAt },
+              { label: 'En préparation', at: o.preparedAt },
+              { label: 'Prête', at: o.readyAt },
+              { label: 'Servie', at: o.servedAt },
+            ]
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-[#064e3b]">
+                    Commande {o.orderRef}
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </DialogTitle>
+                  <DialogDescription>
+                    {LOC_LABELS[o.loc] ?? o.loc} {o.locRef} · {new Date(o.createdAt).toLocaleString('fr-FR')}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-4 py-1">
+                  {/* Client */}
+                  <div className="rounded-lg bg-[#F0FDFA] p-3 text-xs">
+                    <p className="font-bold text-[#064e3b]">Client</p>
+                    <p className="mt-1 text-[#1A1A1A]/70">Nom : {o.guestName ?? '—'}</p>
+                    <p className="text-[#1A1A1A]/70">Téléphone : {o.guestPhone ?? '—'}</p>
+                    <p className="text-[#1A1A1A]/70">
+                      Canal : {o.channel === 'whatsapp' ? 'WhatsApp' : 'Cuisine'} · Paiement : {o.paymentMode === 'room' ? 'Sur la chambre' : 'Sur place'}
+                    </p>
+                  </div>
+
+                  {/* Articles */}
+                  <div>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Articles ({items.length})</p>
+                    <div className="divide-y rounded-lg border border-[#EAE5DC]">
+                      {items.map((it, i) => (
+                        <div key={i} className="flex items-center justify-between px-3 py-2 text-xs">
+                          <span className="font-semibold text-[#1A1A1A]">{it.qty}x {it.name}</span>
+                          <span className="font-bold text-[#064e3b]">{formatFCFA(it.price * it.qty)}</span>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between bg-[#F0FDFA] px-3 py-2 text-xs">
+                        <span className="font-bold text-[#064e3b]">Total</span>
+                        <span className="font-extrabold text-[#064e3b]">
+                          {formatFCFA(o.total)}
+                          {itemsTotal !== o.total && <span className="ml-1 font-normal text-[#1A1A1A]/40">(articles : {formatFCFA(itemsTotal)})</span>}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Notes */}
+                  {o.notes && (
+                    <div className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3 text-xs text-[#1A1A1A]/80">
+                      <p className="font-bold text-[#B45309]">Notes du client</p>
+                      <p className="mt-1">{o.notes}</p>
+                    </div>
+                  )}
+
+                  {/* Timeline */}
+                  <div>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Suivi</p>
+                    <div className="space-y-1.5">
+                      {steps.map((s) => (
+                        <div key={s.label} className="flex items-center gap-2 text-xs">
+                          {s.at ? <Check className="size-3.5 text-[#059669]" /> : <Clock className="size-3.5 text-[#1A1A1A]/25" />}
+                          <span className={cn(s.at ? 'text-[#1A1A1A]/80' : 'text-[#1A1A1A]/35')}>{s.label}</span>
+                          {s.at && <span className="ml-auto text-[10px] text-[#1A1A1A]/40">{new Date(s.at).toLocaleString('fr-FR')}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
+  )
+}
+
+// ============================================================
+// AssignDialog — choisir un membre du staff pour une assignation
+// ============================================================
+
+function AssignDialog({ open, title, staff, current, onClose, onConfirm }: {
+  open: boolean
+  title: string
+  staff: HotelStaff[]
+  current: string | null
+  onClose: () => void
+  onConfirm: (name: string | null) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-[#064e3b]">{title}</DialogTitle>
+          <DialogDescription>Sélectionnez un membre du staff à assigner.</DialogDescription>
+        </DialogHeader>
+        <div className="max-h-72 space-y-1.5 overflow-y-auto">
+          {staff.filter((s) => s.active).length === 0 && (
+            <p className="py-6 text-center text-xs text-[#1A1A1A]/40">Aucun staff actif — ajoutez du personnel dans l&apos;onglet Staff.</p>
+          )}
+          {staff.filter((s) => s.active).map((s) => (
+            <button
+              key={s.id}
+              onClick={() => onConfirm(s.name)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition hover:bg-[#F0FDFA]',
+                current === s.name ? 'border-[#06B6D4] bg-[#06B6D4]/10' : 'border-[#EAE5DC]',
+              )}
+            >
+              <UserCheck className="size-4 text-[#06B6D4]" />
+              <span className="font-bold text-[#064e3b]">{s.name}</span>
+              <span className="text-[#1A1A1A]/50">{STAFF_ROLES.find((r) => r.id === s.role)?.label ?? s.role}</span>
+              {current === s.name && <Check className="ml-auto size-4 text-[#06B6D4]" />}
+            </button>
+          ))}
+        </div>
+        {current && (
+          <Button variant="outline" size="sm" className="w-full" onClick={() => onConfirm(null)}>
+            Retirer l&apos;assignation actuelle ({current})
+          </Button>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -892,10 +1146,15 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
 // Requests Tab
 // ============================================================
 
-function RequestsTab({ requests, onUpdateStatus }: {
+function RequestsTab({ requests, staff, onUpdateStatus, onAssign }: {
   requests: HotelServiceRequest[]
+  staff: HotelStaff[]
   onUpdateStatus: (id: string, status: string) => void
+  onAssign: (id: string, assignedTo: string | null) => void
 }) {
+  const [detailRequest, setDetailRequest] = useState<HotelServiceRequest | null>(null)
+  const [assignRequest, setAssignRequest] = useState<HotelServiceRequest | null>(null)
+
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm">
       <table className="w-full text-sm">
@@ -905,27 +1164,43 @@ function RequestsTab({ requests, onUpdateStatus }: {
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Type</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Client</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Détails</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Assigné à</th>
             <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
             <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
           </tr>
         </thead>
         <tbody>
           {requests.length === 0 ? (
-            <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune demande</td></tr>
+            <tr><td colSpan={7} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucune demande</td></tr>
           ) : (
             requests.map((r) => {
               const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#999' }
               return (
                 <tr key={r.id} className="border-t border-[#EAE5DC]/50">
                   <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{r.requestRef}</td>
-                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{r.type}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{REQUEST_TYPE_LABELS[r.type] ?? r.type}</td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{r.guestName ?? '—'}</td>
-                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{r.details ?? '—'} {r.preferredTime && `(${r.preferredTime})`}</td>
+                  <td className="max-w-44 truncate px-3 py-2.5 text-xs text-[#1A1A1A]/60" title={r.details ?? ''}>
+                    {r.details ?? '—'} {r.preferredTime && `(${r.preferredTime})`}
+                  </td>
+                  <td className="px-3 py-2.5 text-xs">
+                    {r.assignedTo ? (
+                      <Badge className="bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{r.assignedTo}</Badge>
+                    ) : (
+                      <span className="text-[#1A1A1A]/30">—</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2.5 text-center">
                     <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#064e3b]" onClick={() => setDetailRequest(r)} title="Voir le détail">
+                        <Eye className="size-3" /> Détail
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#0D4FA5]" onClick={() => setAssignRequest(r)} title="Assigner à un membre du staff">
+                        <UserPlus className="size-3" /> Assigner
+                      </Button>
                       {r.status === 'pending' && (
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(r.id, 'in_progress')}>
                           Prendre en charge
@@ -947,6 +1222,53 @@ function RequestsTab({ requests, onUpdateStatus }: {
           )}
         </tbody>
       </table>
+
+      {/* Détail de la demande */}
+      <Dialog open={!!detailRequest} onOpenChange={(v) => !v && setDetailRequest(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          {detailRequest && (() => {
+            const r = detailRequest
+            const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#999' }
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-[#064e3b]">
+                    Demande {r.requestRef}
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </DialogTitle>
+                  <DialogDescription>
+                    {REQUEST_TYPE_LABELS[r.type] ?? r.type} · {new Date(r.createdAt).toLocaleString('fr-FR')}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 py-1 text-xs">
+                  <div className="rounded-lg bg-[#F0FDFA] p-3">
+                    <p className="text-[#1A1A1A]/70">Client : <span className="font-bold text-[#064e3b]">{r.guestName ?? '—'}</span></p>
+                    <p className="text-[#1A1A1A]/70">Lieu : {r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}` : '—'}</p>
+                    <p className="text-[#1A1A1A]/70">Créneaux souhaité : {r.preferredTime ?? '—'}</p>
+                    <p className="text-[#1A1A1A]/70">Assigné à : {r.assignedTo ?? 'non assigné'}</p>
+                  </div>
+                  <div>
+                    <p className="mb-1 font-bold uppercase tracking-wide text-[#1A1A1A]/50">Détails de la demande</p>
+                    <p className="whitespace-pre-wrap rounded-lg border border-[#EAE5DC] p-3 text-[#1A1A1A]/80">{r.details ?? '—'}</p>
+                  </div>
+                </div>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <AssignDialog
+        open={!!assignRequest}
+        title={`Assigner la demande ${assignRequest?.requestRef ?? ''}`}
+        staff={staff}
+        current={assignRequest?.assignedTo ?? null}
+        onClose={() => setAssignRequest(null)}
+        onConfirm={(name) => {
+          if (assignRequest) onAssign(assignRequest.id, name)
+          setAssignRequest(null)
+        }}
+      />
     </div>
   )
 }
@@ -955,10 +1277,15 @@ function RequestsTab({ requests, onUpdateStatus }: {
 // Incidents Tab
 // ============================================================
 
-function IncidentsTab({ incidents, onUpdateStatus }: {
+function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
   incidents: HotelIncident[]
+  staff: HotelStaff[]
   onUpdateStatus: (id: string, status: string) => void
+  onAssign: (id: string, assignedTo: string | null) => void
 }) {
+  const [detailIncident, setDetailIncident] = useState<HotelIncident | null>(null)
+  const [assignIncident, setAssignIncident] = useState<HotelIncident | null>(null)
+
   return (
     <div className="overflow-hidden rounded-xl bg-white shadow-sm">
       <table className="w-full text-sm">
@@ -968,27 +1295,41 @@ function IncidentsTab({ incidents, onUpdateStatus }: {
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Type</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Lieu</th>
             <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Description</th>
+            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Assigné à</th>
             <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
             <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
           </tr>
         </thead>
         <tbody>
           {incidents.length === 0 ? (
-            <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun incident</td></tr>
+            <tr><td colSpan={7} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun incident</td></tr>
           ) : (
             incidents.map((i) => {
               const st = REQUEST_STATUS_INFO[i.status] ?? { label: i.status, color: '#999' }
               return (
                 <tr key={i.id} className="border-t border-[#EAE5DC]/50">
                   <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{i.incidentRef}</td>
-                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{i.type}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{INCIDENT_TYPE_LABELS[i.type] ?? i.type}</td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}` : '—'}</td>
-                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/60">{i.description ?? '—'}</td>
+                  <td className="max-w-44 truncate px-3 py-2.5 text-xs text-[#1A1A1A]/60" title={i.description ?? ''}>{i.description ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-xs">
+                    {i.assignedTo ? (
+                      <Badge className="bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{i.assignedTo}</Badge>
+                    ) : (
+                      <span className="text-[#1A1A1A]/30">—</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2.5 text-center">
                     <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#064e3b]" onClick={() => setDetailIncident(i)} title="Voir le détail">
+                        <Eye className="size-3" /> Détail
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#0D4FA5]" onClick={() => setAssignIncident(i)} title="Assigner à un membre du staff">
+                        <UserPlus className="size-3" /> Assigner
+                      </Button>
                       {i.status === 'pending' && (
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#F59E0B]" onClick={() => onUpdateStatus(i.id, 'in_progress')}>
                           Prendre en charge
@@ -1010,6 +1351,57 @@ function IncidentsTab({ incidents, onUpdateStatus }: {
           )}
         </tbody>
       </table>
+
+      {/* Détail du signalement */}
+      <Dialog open={!!detailIncident} onOpenChange={(v) => !v && setDetailIncident(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          {detailIncident && (() => {
+            const inc = detailIncident
+            const st = REQUEST_STATUS_INFO[inc.status] ?? { label: inc.status, color: '#999' }
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-[#064e3b]">
+                    Signalement {inc.incidentRef}
+                    <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
+                  </DialogTitle>
+                  <DialogDescription>
+                    {INCIDENT_TYPE_LABELS[inc.type] ?? inc.type} · {new Date(inc.createdAt).toLocaleString('fr-FR')}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3 py-1 text-xs">
+                  {inc.photoUrl && (
+                    <div className="overflow-hidden rounded-lg border border-[#EAE5DC]">
+                      <img src={inc.photoUrl} alt={`Photo du signalement ${inc.incidentRef}`} className="max-h-64 w-full object-contain" />
+                    </div>
+                  )}
+                  <div className="rounded-lg bg-[#F0FDFA] p-3">
+                    <p className="text-[#1A1A1A]/70">Client : <span className="font-bold text-[#064e3b]">{inc.guestName ?? '—'}</span></p>
+                    <p className="text-[#1A1A1A]/70">Lieu : {inc.loc ? `${LOC_LABELS[inc.loc] ?? inc.loc} ${inc.locRef ?? ''}` : '—'}</p>
+                    <p className="text-[#1A1A1A]/70">Assigné à : {inc.assignedTo ?? 'non assigné'}</p>
+                  </div>
+                  <div>
+                    <p className="mb-1 font-bold uppercase tracking-wide text-[#1A1A1A]/50">Description</p>
+                    <p className="whitespace-pre-wrap rounded-lg border border-[#EAE5DC] p-3 text-[#1A1A1A]/80">{inc.description ?? '—'}</p>
+                  </div>
+                </div>
+              </>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <AssignDialog
+        open={!!assignIncident}
+        title={`Assigner le signalement ${assignIncident?.incidentRef ?? ''}`}
+        staff={staff}
+        current={assignIncident?.assignedTo ?? null}
+        onClose={() => setAssignIncident(null)}
+        onConfirm={(name) => {
+          if (assignIncident) onAssign(assignIncident.id, name)
+          setAssignIncident(null)
+        }}
+      />
     </div>
   )
 }
@@ -1052,6 +1444,77 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
               <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
             </div>
           ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Voice Reviews Tab — Avis vocaux déposés par les clients (capsules)
+// ============================================================
+
+function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
+  const unread = capsules.filter((c) => !c.isRead).length
+  const withAudio = capsules.filter((c) => c.audioUrl).length
+  return (
+    <div className="space-y-3">
+      {/* Résumé */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Avis vocaux</p>
+          <p className="text-2xl font-bold text-[#064e3b]">{capsules.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Non lus</p>
+          <p className="text-2xl font-bold text-[#F59E0B]">{unread}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Avec audio</p>
+          <p className="text-2xl font-bold text-[#06B6D4]">{withAudio}</p>
+        </div>
+      </div>
+
+      <p className="text-xs text-[#1A1A1A]/50">
+        Messages vocaux et écrits déposés par les clients dans la rubrique « Avis vocal » des QR codes — destinés au prochain occupant de la chambre.
+      </p>
+
+      {/* Liste */}
+      <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+        {capsules.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <AudioLines className="mx-auto size-10 text-[#1A1A1A]/20" />
+            <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun avis vocal pour le moment</p>
+          </div>
+        ) : (
+          capsules.map((c) => {
+            const mood = MOOD_INFO[c.mood] ?? { label: c.mood, color: '#6B7280', emoji: '🙂' }
+            return (
+              <div key={c.id} className={cn('rounded-xl bg-white p-4 shadow-sm', !c.isRead && 'border-l-4 border-[#F59E0B]')}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#064e3b] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                    {LOC_LABELS.room} {c.roomRef}
+                  </span>
+                  <Badge className="text-[10px]" style={{ backgroundColor: `${mood.color}20`, color: mood.color }}>
+                    {mood.emoji} {mood.label}
+                  </Badge>
+                  {!c.isRead && (
+                    <span className="rounded-full bg-[#F59E0B] px-2 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>
+                  )}
+                  <span className="ml-auto text-[10px] text-[#1A1A1A]/40">
+                    {c.guestName ?? 'Anonyme'} · {timeAgo(c.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm text-[#1A1A1A]/75">{c.message}</p>
+                {c.audioUrl && (
+                  <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#F0FDFA] p-2">
+                    <AudioLines className="size-4 shrink-0 text-[#06B6D4]" />
+                    <audio controls preload="none" src={c.audioUrl} className="h-9 w-full max-w-sm" />
+                  </div>
+                )}
+              </div>
+            )
+          })
         )}
       </div>
     </div>
@@ -1691,14 +2154,131 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
 // Tourism Tab
 // ============================================================
 
-function TourismTab({ places }: { places: HotelTouristPlace[]; onRefresh: () => void }) {
+function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<HotelTouristPlace | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    name: '', category: 'culture', description: '', distance: '', walkingTime: '',
+    photoUrl: '', isFeatured: false,
+  })
+
+  const CAT_LABELS: Record<string, string> = Object.fromEntries(TOURISM_CATEGORIES.map((c) => [c.id, c.label]))
+
+  const openAdd = () => {
+    setEditing(null)
+    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', isFeatured: false })
+    setModalOpen(true)
+  }
+
+  const openEdit = (p: HotelTouristPlace) => {
+    setEditing(p)
+    setForm({
+      name: p.name, category: p.category, description: p.description ?? '',
+      distance: p.distance ?? '', walkingTime: p.walkingTime ?? '',
+      photoUrl: p.photoUrl ?? '', isFeatured: p.isFeatured,
+    })
+    setModalOpen(true)
+  }
+
+  const handleUploadImage = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast({ title: 'Fichier invalide', description: 'Choisissez une image (jpg, png, webp…).' })
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop lourde', description: 'Maximum 8 Mo.' })
+      return
+    }
+    setUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const json = await res.json()
+      if (json?.ok && json.data?.url) {
+        setForm((f) => ({ ...f, photoUrl: json.data.url }))
+        toast({ title: 'Image téléchargée' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Upload impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name.trim(),
+        category: form.category,
+        description: form.description.trim() || null,
+        distance: form.distance.trim() || null,
+        walkingTime: form.walkingTime.trim() || null,
+        photoUrl: form.photoUrl.trim() || null,
+        isFeatured: form.isFeatured,
+      }
+      const url = editing ? `/api/hotel/tourism/${editing.id}` : '/api/hotel/tourism'
+      const method = editing ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: editing ? 'Lieu mis à jour' : 'Lieu ajouté' })
+        setModalOpen(false)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    try {
+      const res = await fetch(`/api/hotel/tourism/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Lieu supprimé' })
+        setDeletingId(null)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
   return (
     <div className="space-y-3">
-      <h2 className="text-sm font-bold text-[#064e3b]">Lieux touristiques recommandés ({places.length})</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#064e3b]">Lieux touristiques recommandés ({places.length})</h2>
+        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={openAdd}>
+          <Plus className="size-4" /> Ajouter un lieu
+        </Button>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {places.length === 0 ? (
           <div className="col-span-full rounded-xl bg-white p-8 text-center shadow-sm">
-            <p className="text-sm text-[#1A1A1A]/40">Aucun lieu touristique</p>
+            <p className="text-sm text-[#1A1A1A]/40">Aucun lieu touristique. Cliquez sur « Ajouter un lieu » pour créer votre première recommandation.</p>
           </div>
         ) : (
           places.map((p) => (
@@ -1715,16 +2295,132 @@ function TourismTab({ places }: { places: HotelTouristPlace[]; onRefresh: () => 
                 <div className="mb-2 flex items-start justify-between">
                   <div>
                     <p className="text-sm font-bold text-[#064e3b]">{p.name}</p>
-                    <Badge className="mt-1 bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{p.category}</Badge>
+                    <Badge className="mt-1 bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{CAT_LABELS[p.category] ?? p.category}</Badge>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#0D4FA5]" onClick={() => openEdit(p)} title="Mettre à jour">
+                      <Pencil className="size-3" />
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#DC2626]" onClick={() => setDeletingId(p.id)} title="Supprimer">
+                      <Trash2 className="size-3" />
+                    </Button>
                   </div>
                 </div>
-                {p.description && <p className="text-xs text-[#1A1A1A]/60">{p.description}</p>}
-                {p.distance && <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{p.distance}</p>}
+                {p.description && <p className="text-xs text-[#1A1A1A]/60 line-clamp-3">{p.description}</p>}
+                <p className="mt-2 text-[10px] text-[#1A1A1A]/40">
+                  {[p.distance, p.walkingTime].filter(Boolean).join(' · ') || ''}
+                </p>
               </div>
             </div>
           ))
         )}
       </div>
+
+      {/* Formulaire ajout / mise à jour */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[#064e3b]">{editing ? 'Mettre à jour le lieu' : 'Ajouter un lieu touristique'}</DialogTitle>
+            <DialogDescription>Ce lieu apparaît dans la rubrique « Visiter la ville » des QR codes.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du lieu *</Label>
+              <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Île de Gorée" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie</Label>
+              <select
+                className="mt-1 w-full rounded-lg border border-[#EAE5DC] bg-white px-3 py-2 text-sm"
+                value={form.category}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+              >
+                {TOURISM_CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea className="mt-1" rows={3} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Courte description du lieu…" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Distance</Label>
+                <Input className="mt-1" value={form.distance} onChange={(e) => setForm((f) => ({ ...f, distance: e.target.value }))} placeholder="500m" />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Temps à pied</Label>
+                <Input className="mt-1" value={form.walkingTime} onChange={(e) => setForm((f) => ({ ...f, walkingTime: e.target.value }))} placeholder="5 min" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo du lieu</Label>
+              <div className="mt-2 flex items-center gap-3">
+                {form.photoUrl ? (
+                  <img src={form.photoUrl} alt="Aperçu" className="size-16 rounded-lg border border-[#EAE5DC] object-cover" />
+                ) : (
+                  <div className="flex size-16 items-center justify-center rounded-lg border border-dashed border-[#EAE5DC] text-[#1A1A1A]/30">
+                    <ImagePlus className="size-5" />
+                  </div>
+                )}
+                <div className="flex-1 space-y-2">
+                  <label className={cn(
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#06B6D4] px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#0891B2]',
+                    uploading && 'pointer-events-none opacity-60',
+                  )}>
+                    {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+                    {uploading ? 'Envoi…' : 'Télécharger une image'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handleUploadImage(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <Input value={form.photoUrl} onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))} placeholder="ou collez une URL https://…" className="text-xs" />
+                </div>
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[#1A1A1A]/70">
+              <input
+                type="checkbox"
+                checked={form.isFeatured}
+                onChange={(e) => setForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                className="size-4 accent-[#06B6D4]"
+              />
+              Lieu mis en avant (étoile, affiché en premier)
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editing ? 'Mettre à jour' : 'Ajouter'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(v) => !v && setDeletingId(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer ce lieu ?</DialogTitle>
+            <DialogDescription>Le lieu ne sera plus visible dans la rubrique « Visiter la ville » des QR codes. Action irréversible.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button className="bg-[#DC2626] hover:bg-[#B91C1C]" onClick={handleDelete}>
+              <Trash2 className="size-4" /> Supprimer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -1733,35 +2429,190 @@ function TourismTab({ places }: { places: HotelTouristPlace[]; onRefresh: () => 
 // Staff Tab
 // ============================================================
 
-function StaffTab({ staff }: { staff: HotelStaff[]; onRefresh: () => void }) {
+function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [modalOpen, setModalOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [form, setForm] = useState({ name: '', role: 'receptionist', phone: '' })
+
+  const ROLE_LABELS: Record<string, string> = Object.fromEntries(STAFF_ROLES.map((r) => [r.id, r.label]))
+
+  const handleAdd = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/hotel/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          role: form.role,
+          phone: form.phone.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Staff ajouté', description: `${form.name.trim()} fait maintenant partie de votre équipe.` })
+        setModalOpen(false)
+        setForm({ name: '', role: 'receptionist', phone: '' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleToggleActive = async (s: HotelStaff) => {
+    try {
+      const res = await fetch(`/api/hotel/staff/${s.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !s.active }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: s.active ? `${s.name} suspendu` : `${s.name} réactivé` })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    try {
+      const res = await fetch(`/api/hotel/staff/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Membre supprimé' })
+        setDeletingId(null)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
   return (
-    <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-      <table className="w-full text-sm">
-        <thead className="bg-[#F0FDFA]">
-          <tr>
-            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Nom</th>
-            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Rôle</th>
-            <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Téléphone</th>
-            <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
-          </tr>
-        </thead>
-        <tbody>
-          {staff.length === 0 ? (
-            <tr><td colSpan={4} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff</td></tr>
-          ) : (
-            staff.map((s) => (
-              <tr key={s.id} className="border-t border-[#EAE5DC]/50">
-                <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{s.name}</td>
-                <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.role}</td>
-                <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.phone ?? '—'}</td>
-                <td className="px-3 py-2.5 text-center">
-                  <span className={cn('inline-block size-2.5 rounded-full', s.active ? 'bg-[#059669]' : 'bg-[#DC2626]')} />
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#064e3b]">Équipe ({staff.length})</h2>
+        <Button size="sm" className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={() => setModalOpen(true)}>
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </div>
+      <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <table className="w-full text-sm">
+          <thead className="bg-[#F0FDFA]">
+            <tr>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Nom</th>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Rôle</th>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#064e3b]">Téléphone</th>
+              <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#064e3b]">Statut</th>
+              <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#064e3b]">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {staff.length === 0 ? (
+              <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff. Cliquez sur « Ajouter » pour créer votre premier membre.</td></tr>
+            ) : (
+              staff.map((s) => (
+                <tr key={s.id} className={cn('border-t border-[#EAE5DC]/50', !s.active && 'opacity-60')}>
+                  <td className="px-3 py-2.5 text-xs font-bold text-[#064e3b]">{s.name}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{ROLE_LABELS[s.role] ?? s.role}</td>
+                  <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.phone ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-center">
+                    <span className={cn('inline-block size-2.5 rounded-full', s.active ? 'bg-[#059669]' : 'bg-[#DC2626]')} title={s.active ? 'Actif' : 'Suspendu'} />
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        size="sm" variant="ghost"
+                        className={cn('h-7 px-2 text-[10px]', s.active ? 'text-[#F59E0B]' : 'text-[#059669]')}
+                        onClick={() => handleToggleActive(s)}
+                        title={s.active ? 'Suspendre ce membre' : 'Réactiver ce membre'}
+                      >
+                        <UserX className="size-3" /> {s.active ? 'Suspendre' : 'Réactiver'}
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#DC2626]" onClick={() => setDeletingId(s.id)} title="Supprimer définitivement">
+                        <Trash2 className="size-3" /> Supprimer
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Formulaire ajout */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[#064e3b]">Ajouter un membre du staff</DialogTitle>
+            <DialogDescription>Le membre pourra être assigné aux demandes et signalements.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom complet *</Label>
+              <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Awa Diop" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Rôle</Label>
+              <select
+                className="mt-1 w-full rounded-lg border border-[#EAE5DC] bg-white px-3 py-2 text-sm"
+                value={form.role}
+                onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
+              >
+                {STAFF_ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>{r.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone</Label>
+              <Input className="mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+221 77 000 00 00" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={handleAdd} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+              Ajouter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(v) => !v && setDeletingId(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer ce membre ?</DialogTitle>
+            <DialogDescription>Le membre sera retiré définitivement de l&apos;équipe. Pour une absence temporaire, préférez « Suspendre ».</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button className="bg-[#DC2626] hover:bg-[#B91C1C]" onClick={handleDelete}>
+              <Trash2 className="size-4" /> Supprimer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -1939,8 +2790,10 @@ function SettingsTab() {
   const [settings, setSettings] = useState<HotelSettings | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
   const [form, setForm] = useState({
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
+    logoUrl: '', seoTitle: '', seoDescription: '', seoKeywords: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -1957,6 +2810,10 @@ function SettingsTab() {
           emergencyPhone: h.emergencyPhone ?? '',
           conciergePhone: h.conciergePhone ?? '',
           googleReviewUrl: h.googleReviewUrl ?? '',
+          logoUrl: h.logoUrl ?? '',
+          seoTitle: h.seoTitle ?? '',
+          seoDescription: h.seoDescription ?? '',
+          seoKeywords: h.seoKeywords ?? '',
         })
       }
     } catch { /* ignore */ }
@@ -1964,6 +2821,34 @@ function SettingsTab() {
   }, [])
 
   useEffect(() => { loadSettings() }, [loadSettings])
+
+  const handleUploadLogo = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast({ title: 'Fichier invalide', description: 'Choisissez une image (jpg, png, webp…).' })
+      return
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop lourde', description: 'Maximum 8 Mo.' })
+      return
+    }
+    setUploadingLogo(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const json = await res.json()
+      if (json?.ok && json.data?.url) {
+        setForm((f) => ({ ...f, logoUrl: json.data.url }))
+        toast({ title: 'Logo téléchargé', description: 'Cliquez sur Enregistrer pour appliquer.' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Upload impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
 
   const handleSave = async () => {
     if (form.name.trim().length < 2) {
@@ -1982,6 +2867,10 @@ function SettingsTab() {
           emergencyPhone: form.emergencyPhone.trim() || null,
           conciergePhone: form.conciergePhone.trim() || null,
           googleReviewUrl: form.googleReviewUrl.trim() || null,
+          logoUrl: form.logoUrl.trim() || null,
+          seoTitle: form.seoTitle.trim() || null,
+          seoDescription: form.seoDescription.trim() || null,
+          seoKeywords: form.seoKeywords.trim() || null,
         }),
       })
       const json = await res.json()
@@ -2007,42 +2896,118 @@ function SettingsTab() {
   }
 
   return (
-    <div className="rounded-xl bg-white p-6 shadow-sm">
-      <h2 className="mb-4 text-sm font-bold text-[#064e3b]">Paramètres de l&apos;hôtel</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l&apos;hôtel</Label>
-          <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Hôtel Le Baobab" />
+    <div className="space-y-4">
+      <div className="rounded-xl bg-white p-6 shadow-sm">
+        <h2 className="mb-4 text-sm font-bold text-[#064e3b]">Paramètres de l&apos;hôtel</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l&apos;hôtel</Label>
+            <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Hôtel Le Baobab" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone réception</Label>
+            <Input className="mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+221 33 820 00 00" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">WhatsApp réception (commandes)</Label>
+            <Input className="mt-1" value={form.whatsapp} onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))} placeholder="+221 77 000 01 11" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone urgence</Label>
+            <Input className="mt-1" value={form.emergencyPhone} onChange={(e) => setForm((f) => ({ ...f, emergencyPhone: e.target.value }))} placeholder="+221 33 820 00 01" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone conciergerie</Label>
+            <Input className="mt-1" value={form.conciergePhone} onChange={(e) => setForm((f) => ({ ...f, conciergePhone: e.target.value }))} placeholder="+221 33 820 00 02" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (avis ≥ 4 étoiles)</Label>
+            <Input className="mt-1" value={form.googleReviewUrl} onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))} placeholder="https://www.google.com/maps/place/..." />
+          </div>
         </div>
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone réception</Label>
-          <Input className="mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+221 33 820 00 00" />
+
+        {/* Logo de l'hôtel */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Logo de l&apos;hôtel</p>
+          <div className="flex flex-wrap items-center gap-4">
+            {form.logoUrl ? (
+              <img src={form.logoUrl} alt="Logo de l'hôtel" className="size-20 rounded-xl border border-[#EAE5DC] object-contain" />
+            ) : (
+              <div className="flex size-20 items-center justify-center rounded-xl border border-dashed border-[#EAE5DC] text-[#1A1A1A]/30">
+                <ImagePlus className="size-6" />
+              </div>
+            )}
+            <div className="flex-1 space-y-2">
+              <label className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#06B6D4] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#0891B2]',
+                uploadingLogo && 'pointer-events-none opacity-60',
+              )}>
+                {uploadingLogo ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
+                {uploadingLogo ? 'Envoi…' : 'Télécharger un logo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) handleUploadLogo(f)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              <Input value={form.logoUrl} onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))} placeholder="ou collez une URL https://…" className="text-xs" />
+              <p className="text-[10px] text-[#1A1A1A]/40">Format carré recommandé (PNG transparent). Affiché sur les pages QR et les supports de l&apos;hôtel.</p>
+            </div>
+            {form.logoUrl && (
+              <Button size="sm" variant="ghost" className="text-[10px] text-[#DC2626]" onClick={() => setForm((f) => ({ ...f, logoUrl: '' }))}>
+                <X className="size-3" /> Retirer
+              </Button>
+            )}
+          </div>
         </div>
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">WhatsApp réception (commandes)</Label>
-          <Input className="mt-1" value={form.whatsapp} onChange={(e) => setForm((f) => ({ ...f, whatsapp: e.target.value }))} placeholder="+221 77 000 01 11" />
+
+        {/* SEO */}
+        <div className="mt-4 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">SEO — Référencement</p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Améliorez la visibilité de votre hôtel sur Google. Ces informations sont utilisées dans les métadonnées des pages publiques.</p>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">
+                Titre SEO <span className="font-normal text-[#1A1A1A]/40">({form.seoTitle.length}/60 recommandé)</span>
+              </Label>
+              <Input className="mt-1" value={form.seoTitle} onChange={(e) => setForm((f) => ({ ...f, seoTitle: e.target.value }))} placeholder="Hôtel Le Baobab — Hôtel 4 étoiles à Dakar" maxLength={120} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">
+                Meta description <span className="font-normal text-[#1A1A1A]/40">({form.seoDescription.length}/160 recommandé)</span>
+              </Label>
+              <Textarea className="mt-1" rows={2} value={form.seoDescription} onChange={(e) => setForm((f) => ({ ...f, seoDescription: e.target.value }))} placeholder="Hôtel boutique au cœur de Dakar : chambres climatisées, piscine, restaurant… Réservez direct au meilleur tarif." maxLength={500} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Mots-clés (séparés par des virgules)</Label>
+              <Input className="mt-1" value={form.seoKeywords} onChange={(e) => setForm((f) => ({ ...f, seoKeywords: e.target.value }))} placeholder="hôtel dakar, hôtel baobab, réservation hôtel sénégal, room service" maxLength={500} />
+            </div>
+            {/* Aperçu Google */}
+            {(form.seoTitle || form.seoDescription) && (
+              <div className="rounded-lg border border-[#EAE5DC] bg-[#FAFAFA] p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/40">Aperçu Google</p>
+                <p className="mt-1 text-sm text-[#1A0DAB]">{form.seoTitle || form.name}</p>
+                <p className="text-[10px] text-[#006621]">feedback.qrbags.com › {form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}</p>
+                <p className="mt-0.5 text-xs text-[#1A1A1A]/70 line-clamp-2">{form.seoDescription || 'Description de votre hôtel…'}</p>
+              </div>
+            )}
+          </div>
         </div>
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone urgence</Label>
-          <Input className="mt-1" value={form.emergencyPhone} onChange={(e) => setForm((f) => ({ ...f, emergencyPhone: e.target.value }))} placeholder="+221 33 820 00 01" />
+
+        <div className="mt-4 flex items-center gap-3">
+          <Button className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={handleSave} disabled={saving}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+            Enregistrer
+          </Button>
+          {settings?.whatsapp && (
+            <p className="text-[10px] text-[#1A1A1A]/50">WhatsApp configuré — les clients peuvent commander via WhatsApp.</p>
+          )}
         </div>
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone conciergerie</Label>
-          <Input className="mt-1" value={form.conciergePhone} onChange={(e) => setForm((f) => ({ ...f, conciergePhone: e.target.value }))} placeholder="+221 33 820 00 02" />
-        </div>
-        <div>
-          <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (avis ≥ 4 étoiles)</Label>
-          <Input className="mt-1" value={form.googleReviewUrl} onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))} placeholder="https://www.google.com/maps/place/..." />
-        </div>
-      </div>
-      <div className="mt-4 flex items-center gap-3">
-        <Button className="bg-[#06B6D4] hover:bg-[#0891B2]" onClick={handleSave} disabled={saving}>
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-          Enregistrer
-        </Button>
-        {settings?.whatsapp && (
-          <p className="text-[10px] text-[#1A1A1A]/50">WhatsApp configuré — les clients peuvent commander via WhatsApp.</p>
-        )}
       </div>
     </div>
   )

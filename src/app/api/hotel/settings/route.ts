@@ -11,7 +11,8 @@
 //   Body (tous les champs optionnels) :
 //     { name?, phone?, whatsapp?, emergencyPhone?, conciergePhone?,
 //       googleReviewUrl?, primaryColor?, accentColor?,
-//       bannerRoomUrl?, bannerRestaurantUrl?, bannerPoolUrl? }
+//       bannerRoomUrl?, bannerRestaurantUrl?, bannerPoolUrl?,
+//       logoUrl?, seoTitle?, seoDescription?, seoKeywords? }
 //   - Retourne { hotel } mis à jour.
 // ============================================================
 
@@ -42,6 +43,9 @@ function serializeHotel(h: {
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
+  seoTitle: string | null
+  seoDescription: string | null
+  seoKeywords: string | null
 }) {
   return {
     id: h.id,
@@ -62,6 +66,9 @@ function serializeHotel(h: {
     bannerRoomUrl: h.bannerRoomUrl,
     bannerRestaurantUrl: h.bannerRestaurantUrl,
     bannerPoolUrl: h.bannerPoolUrl,
+    seoTitle: h.seoTitle,
+    seoDescription: h.seoDescription,
+    seoKeywords: h.seoKeywords,
   }
 }
 
@@ -108,6 +115,10 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.bannerRoomUrl === 'string') data.bannerRoomUrl = b.bannerRoomUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerRestaurantUrl === 'string') data.bannerRestaurantUrl = b.bannerRestaurantUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerPoolUrl === 'string') data.bannerPoolUrl = b.bannerPoolUrl.trim().slice(0, 1000) || null
+  if (typeof b.logoUrl === 'string') data.logoUrl = b.logoUrl.trim().slice(0, 1000) || null
+  if (typeof b.seoTitle === 'string') data.seoTitle = b.seoTitle.trim().slice(0, 120) || null
+  if (typeof b.seoDescription === 'string') data.seoDescription = b.seoDescription.trim().slice(0, 500) || null
+  if (typeof b.seoKeywords === 'string') data.seoKeywords = b.seoKeywords.trim().slice(0, 500) || null
 
   if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
 
