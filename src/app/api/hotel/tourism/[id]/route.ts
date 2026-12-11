@@ -66,6 +66,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     data.rating = b.rating
   }
+  if (b.reviewsCount !== undefined) {
+    if (typeof b.reviewsCount !== 'number' || b.reviewsCount < 0) {
+      return fail('reviewsCount invalide', 400)
+    }
+    data.reviewsCount = Math.round(b.reviewsCount)
+  }
   const distance = str(b.distance, 40)
   if (distance !== undefined) data.distance = distance
   const walkingTime = str(b.walkingTime, 40)

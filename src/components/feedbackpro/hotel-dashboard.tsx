@@ -138,6 +138,7 @@ type HotelMenuItem = {
   isAvailable: boolean
   isFeatured: boolean
   prepTime: number
+  dietTags: string | null // CSV : "vegetarian,gluten-free,halal"
 }
 
 type HotelTouristPlace = {
@@ -151,6 +152,7 @@ type HotelTouristPlace = {
   distance: string | null
   walkingTime: string | null
   isFeatured: boolean
+  reviewsCount: number // nombre de clients de l'hôtel y étant allés
 }
 
 type HotelStaff = {
@@ -172,6 +174,7 @@ type HotelVoiceReview = {
   mood: string
   isRead: boolean
   createdAt: string
+  moderation?: string // 'pending' | 'approved' | 'rejected'
 }
 
 type HotelAlert = {
@@ -200,6 +203,7 @@ type HotelSettings = {
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
+  flashMessage: string | null // "Flash du jour" affiché sur l'app client
 }
 
 // --- Constants ---
@@ -254,6 +258,13 @@ const MENU_CAT_LABELS: Record<string, string> = {
   drink: 'Boisson', cocktail: 'Cocktail', snack: 'Snack',
 }
 
+const MENU_DIET_TAGS: Array<{ id: string; label: string }> = [
+  { id: 'vegetarian', label: 'Végétarien' },
+  { id: 'gluten-free', label: 'Sans gluten' },
+  { id: 'halal', label: 'Halal' },
+]
+const MENU_DIET_LABELS: Record<string, string> = Object.fromEntries(MENU_DIET_TAGS.map((d) => [d.id, d.label]))
+
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie', other: 'Autre',
@@ -293,6 +304,19 @@ const MOOD_INFO: Record<string, { label: string; color: string; emoji: string }>
   business: { label: 'Affaires', color: '#064e3b', emoji: '💼' },
   celebration: { label: 'Célébration', color: '#A855F7', emoji: '🎉' },
 }
+
+// Modération des avis vocaux (capsules) — badges + filtres
+const VOICE_MOD_INFO: Record<string, { label: string; cls: string }> = {
+  pending: { label: 'En attente', cls: 'bg-[#F59E0B]/10 text-[#F59E0B]' },
+  approved: { label: 'Publié', cls: 'bg-[#059669]/10 text-[#059669]' },
+  rejected: { label: 'Rejeté', cls: 'bg-[#DC2626]/10 text-[#DC2626]' },
+}
+const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'; label: string }> = [
+  { id: 'all', label: 'Tous' },
+  { id: 'pending', label: 'En attente' },
+  { id: 'approved', label: 'Approuvés' },
+  { id: 'rejected', label: 'Rejetés' },
+]
 
 // --- Navigation ---
 
@@ -652,7 +676,7 @@ export default function HotelDashboard() {
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
       )}>
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <ImgSmart sources={HOTELHUB_LOGO} alt="HotelHub" className="size-9 shrink-0 rounded-lg" />
+          <ImgSmart sources={[HOTELHUB_LOGO]} alt="HotelHub" className="size-9 shrink-0 rounded-lg" />
           <div>
             <p className="text-sm font-bold">HotelHub</p>
             <p className="text-[10px] text-white/50">Supervision hôtelière</p>
@@ -1455,15 +1479,53 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
 // ============================================================
 
 function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
-  const unread = capsules.filter((c) => !c.isRead).length
-  const withAudio = capsules.filter((c) => c.audioUrl).length
+  const { toast } = useToast()
+  const [items, setItems] = useState<HotelVoiceReview[]>(capsules)
+  const [modFilter, setModFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all')
+  const [busy, setBusy] = useState<{ id: string; action: 'approved' | 'rejected' } | null>(null)
+
+  // Resynchronise quand le parent recharge les données (toutes les 30 s)
+  useEffect(() => { setItems(capsules) }, [capsules])
+
+  const pendingCount = items.filter((c) => (c.moderation ?? 'pending') === 'pending').length
+  const unread = items.filter((c) => !c.isRead).length
+  const withAudio = items.filter((c) => c.audioUrl).length
+
+  const filtered = modFilter === 'all' ? items : items.filter((c) => (c.moderation ?? 'pending') === modFilter)
+
+  const handleModerate = async (c: HotelVoiceReview, moderation: 'approved' | 'rejected') => {
+    setBusy({ id: c.id, action: moderation })
+    try {
+      const res = await fetch('/api/hotel/capsule', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsuleId: c.id, moderation }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setItems((prev) => prev.map((it) => (it.id === c.id ? { ...it, moderation } : it)))
+        toast({ title: moderation === 'approved' ? 'Avis publié' : 'Avis rejeté' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Modération impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div className="space-y-3">
       {/* Résumé */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl bg-white p-4 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Avis vocaux</p>
-          <p className="text-2xl font-bold text-[#064e3b]">{capsules.length}</p>
+          <p className="text-2xl font-bold text-[#064e3b]">{items.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">En attente</p>
+          <p className="text-2xl font-bold text-[#F59E0B]">{pendingCount}</p>
         </div>
         <div className="rounded-xl bg-white p-4 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Non lus</p>
@@ -1479,16 +1541,46 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
         Messages vocaux et écrits déposés par les clients dans la rubrique « Avis vocal » des QR codes — destinés au prochain occupant de la chambre.
       </p>
 
+      {pendingCount > 0 && (
+        <p className="text-xs font-semibold text-[#F59E0B]">
+          {pendingCount} avis en attente de validation — approuvez ou rejetez pour contrôler ce qui apparaît sur l&apos;application client.
+        </p>
+      )}
+
+      {/* Filtres de modération */}
+      <div className="flex flex-wrap gap-2">
+        {VOICE_MOD_FILTERS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setModFilter(t.id)}
+            className={cn(
+              'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+              modFilter === t.id ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60',
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       {/* Liste */}
       <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-        {capsules.length === 0 ? (
+        {items.length === 0 ? (
           <div className="rounded-xl bg-white p-8 text-center shadow-sm">
             <AudioLines className="mx-auto size-10 text-[#1A1A1A]/20" />
             <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun avis vocal pour le moment</p>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <AudioLines className="mx-auto size-10 text-[#1A1A1A]/20" />
+            <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun avis dans ce filtre</p>
+          </div>
         ) : (
-          capsules.map((c) => {
+          filtered.map((c) => {
             const mood = MOOD_INFO[c.mood] ?? { label: c.mood, color: '#6B7280', emoji: '🙂' }
+            const mod = c.moderation ?? 'pending'
+            const modBadge = VOICE_MOD_INFO[mod] ?? VOICE_MOD_INFO.pending
+            const isBusy = busy?.id === c.id
             return (
               <div key={c.id} className={cn('rounded-xl bg-white p-4 shadow-sm', !c.isRead && 'border-l-4 border-[#F59E0B]')}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1498,6 +1590,7 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
                   <Badge className="text-[10px]" style={{ backgroundColor: `${mood.color}20`, color: mood.color }}>
                     {mood.emoji} {mood.label}
                   </Badge>
+                  <Badge className={cn('text-[10px]', modBadge.cls)}>{modBadge.label}</Badge>
                   {!c.isRead && (
                     <span className="rounded-full bg-[#F59E0B] px-2 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>
                   )}
@@ -1512,6 +1605,32 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
                     <audio controls preload="none" src={c.audioUrl} className="h-9 w-full max-w-sm" />
                   </div>
                 )}
+                {/* Boutons de modération */}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {mod !== 'approved' && (
+                    <Button
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => handleModerate(c, 'approved')}
+                      className="h-7 bg-[#059669] px-2 text-[10px] hover:bg-[#047857]"
+                    >
+                      {isBusy && busy?.action === 'approved' ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                      Approuver
+                    </Button>
+                  )}
+                  {mod !== 'rejected' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() => handleModerate(c, 'rejected')}
+                      className="h-7 border-[#DC2626]/40 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/5 hover:text-[#DC2626]"
+                    >
+                      {isBusy && busy?.action === 'rejected' ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
+                      Rejeter
+                    </Button>
+                  )}
+                </div>
               </div>
             )
           })
@@ -1535,6 +1654,7 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
   const [form, setForm] = useState({
     name: '', description: '', category: 'main', price: '', photoUrl: '',
     visible: ['room', 'restaurant', 'pool'] as string[],
+    dietTags: [] as string[],
     prepTime: '15', isFeatured: false,
   })
 
@@ -1544,6 +1664,13 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
     setForm((f) => ({
       ...f,
       visible: f.visible.includes(locId) ? f.visible.filter((v) => v !== locId) : [...f.visible, locId],
+    }))
+  }
+
+  const toggleDiet = (dietId: string) => {
+    setForm((f) => ({
+      ...f,
+      dietTags: f.dietTags.includes(dietId) ? f.dietTags.filter((d) => d !== dietId) : [...f.dietTags, dietId],
     }))
   }
 
@@ -1558,7 +1685,7 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
 
   const openAdd = () => {
     setEditing(null)
-    setForm({ name: '', description: '', category: 'main', price: '', photoUrl: '', visible: ['room', 'restaurant', 'pool'], prepTime: '15', isFeatured: false })
+    setForm({ name: '', description: '', category: 'main', price: '', photoUrl: '', visible: ['room', 'restaurant', 'pool'], dietTags: [], prepTime: '15', isFeatured: false })
     setModalOpen(true)
   }
 
@@ -1572,6 +1699,7 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
       price: String(item.price),
       photoUrl: item.photoUrl ?? '',
       visible: KNOWN_LOCS.filter((id) => locs.includes(id)),
+      dietTags: (item.dietTags ?? '').split(',').map((s) => s.trim()).filter(Boolean),
       prepTime: String(item.prepTime),
       isFeatured: item.isFeatured,
     })
@@ -1645,6 +1773,7 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
         price,
         photoUrl: form.photoUrl.trim() || undefined,
         availableAt: computeAvailableAt(form.visible, editing?.availableAt),
+        dietTags: [...form.dietTags],
         prepTime: parseInt(form.prepTime, 10) || 15,
         isFeatured: form.isFeatured,
       }
@@ -1719,6 +1848,15 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#064e3b]">{m.name} {m.isFeatured && <Star className="inline size-3 fill-[#F59E0B] text-[#F59E0B]" />}</p>
                         {m.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{m.description}</p>}
+                        {(m.dietTags ?? '').trim().length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {(m.dietTags ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((tag) => (
+                              <span key={tag} className="rounded-full bg-[#059669]/10 px-2 py-0.5 text-[9px] font-bold text-[#059669]">
+                                {MENU_DIET_LABELS[tag] ?? tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -1813,6 +1951,28 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
               {form.visible.length === 0 && (
                 <p className="mt-1 text-[10px] text-[#DC2626]">Aucun lieu coché — le produit ne sera visible nulle part.</p>
               )}
+            </div>
+
+            {/* Régimes alimentaires (cases à cocher) */}
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Régimes alimentaires</Label>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {MENU_DIET_TAGS.map((d) => (
+                  <label key={d.id} className={cn(
+                    'flex items-center gap-2 rounded-lg border px-3 py-2.5 transition cursor-pointer',
+                    form.dietTags.includes(d.id) ? 'border-[#06B6D4] bg-[#06B6D4]/5' : 'border-[#EAE5DC]',
+                  )}>
+                    <input
+                      type="checkbox"
+                      checked={form.dietTags.includes(d.id)}
+                      onChange={() => toggleDiet(d.id)}
+                      className="size-4 accent-[#06B6D4]"
+                    />
+                    <span className="text-xs font-semibold text-[#1A1A1A]/80">{d.label}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Aide les clients à filtrer le menu selon leurs préférences (affiché sur l&apos;application client).</p>
             </div>
 
             {/* Photo : téléchargement depuis l'appareil + aperçu */}
@@ -2163,14 +2323,14 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: '', category: 'culture', description: '', distance: '', walkingTime: '',
-    photoUrl: '', isFeatured: false,
+    photoUrl: '', reviewsCount: '', isFeatured: false,
   })
 
   const CAT_LABELS: Record<string, string> = Object.fromEntries(TOURISM_CATEGORIES.map((c) => [c.id, c.label]))
 
   const openAdd = () => {
     setEditing(null)
-    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', isFeatured: false })
+    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', reviewsCount: '', isFeatured: false })
     setModalOpen(true)
   }
 
@@ -2179,7 +2339,7 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
     setForm({
       name: p.name, category: p.category, description: p.description ?? '',
       distance: p.distance ?? '', walkingTime: p.walkingTime ?? '',
-      photoUrl: p.photoUrl ?? '', isFeatured: p.isFeatured,
+      photoUrl: p.photoUrl ?? '', reviewsCount: String(p.reviewsCount ?? 0), isFeatured: p.isFeatured,
     })
     setModalOpen(true)
   }
@@ -2226,6 +2386,7 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
         distance: form.distance.trim() || null,
         walkingTime: form.walkingTime.trim() || null,
         photoUrl: form.photoUrl.trim() || null,
+        reviewsCount: Math.max(0, Number(form.reviewsCount) || 0),
         isFeatured: form.isFeatured,
       }
       const url = editing ? `/api/hotel/tourism/${editing.id}` : '/api/hotel/tourism'
@@ -2310,6 +2471,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                 <p className="mt-2 text-[10px] text-[#1A1A1A]/40">
                   {[p.distance, p.walkingTime].filter(Boolean).join(' · ') || ''}
                 </p>
+                {p.reviewsCount > 0 && (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#059669]/10 px-2 py-0.5 text-[9px] font-bold text-[#059669]">
+                    <Users className="size-3" /> Vu par {p.reviewsCount} client{p.reviewsCount > 1 ? 's' : ''}
+                  </p>
+                )}
               </div>
             </div>
           ))
@@ -2353,6 +2519,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                 <Label className="text-xs font-semibold text-[#1A1A1A]/70">Temps à pied</Label>
                 <Input className="mt-1" value={form.walkingTime} onChange={(e) => setForm((f) => ({ ...f, walkingTime: e.target.value }))} placeholder="5 min" />
               </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nombre de clients y étant allés</Label>
+              <Input className="mt-1" type="number" min={0} step={1} value={form.reviewsCount} onChange={(e) => setForm((f) => ({ ...f, reviewsCount: e.target.value }))} placeholder="Ex: 23" />
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Nombre de clients de l&apos;hôtel ayant visité ce lieu (preuve sociale affichée sur l&apos;app client).</p>
             </div>
             <div>
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo du lieu</Label>
@@ -2793,7 +2964,7 @@ function SettingsTab() {
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [form, setForm] = useState({
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
-    logoUrl: '', seoTitle: '', seoDescription: '', seoKeywords: '',
+    logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -2811,6 +2982,7 @@ function SettingsTab() {
           conciergePhone: h.conciergePhone ?? '',
           googleReviewUrl: h.googleReviewUrl ?? '',
           logoUrl: h.logoUrl ?? '',
+          flashMessage: h.flashMessage ?? '',
           seoTitle: h.seoTitle ?? '',
           seoDescription: h.seoDescription ?? '',
           seoKeywords: h.seoKeywords ?? '',
@@ -2868,6 +3040,7 @@ function SettingsTab() {
           conciergePhone: form.conciergePhone.trim() || null,
           googleReviewUrl: form.googleReviewUrl.trim() || null,
           logoUrl: form.logoUrl.trim() || null,
+          flashMessage: form.flashMessage.trim() || null,
           seoTitle: form.seoTitle.trim() || null,
           seoDescription: form.seoDescription.trim() || null,
           seoKeywords: form.seoKeywords.trim() || null,
@@ -2964,6 +3137,17 @@ function SettingsTab() {
               </Button>
             )}
           </div>
+        </div>
+
+        {/* Flash du jour — message éphémère affiché sur l'app client */}
+        <div className="mt-4 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Flash du jour</p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Message éphémère affiché bien en évidence sur l&apos;application client (pages QR). Idéal pour une promotion ou une info du jour.</p>
+          <Label className="text-xs font-semibold text-[#1A1A1A]/70">
+            Flash du jour (affiché sur l&apos;application client) <span className="font-normal text-[#1A1A1A]/40">({form.flashMessage.length}/200)</span>
+          </Label>
+          <Textarea className="mt-1" rows={2} value={form.flashMessage} onChange={(e) => setForm((f) => ({ ...f, flashMessage: e.target.value }))} placeholder="Ex: Happy Hour au bar : -20% sur les cocktails jusqu'à 20h" maxLength={200} />
+          <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Laissez vide pour ne rien afficher sur l&apos;application.</p>
         </div>
 
         {/* SEO */}

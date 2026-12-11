@@ -6,6 +6,8 @@
 // de sélection manuelle (FR/EN/ES).
 // ============================================================
 
+import type { TtsLang } from '@/lib/staff-tts'
+
 export type HotelLang = 'fr' | 'en' | 'es'
 
 /** Détecte la langue du navigateur (FR par défaut). */
@@ -18,9 +20,9 @@ export function detectHotelLang(): HotelLang {
 }
 
 /** Map langue → code BCP-47 pour la synthèse vocale. */
-export function ttsLangCode(lang: HotelLang): string {
+export function ttsLangCode(lang: HotelLang): TtsLang {
   if (lang === 'en') return 'en-US'
-  if (lang === 'es') return 'es-ES'
+  if (lang === 'es') return 'fr-FR' // pas de voix espagnole — fallback français
   return 'fr-FR'
 }
 

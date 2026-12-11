@@ -30,6 +30,8 @@ const VALID_TYPES = new Set([
   'concierge',
   'wakeup',
   'laundry',
+  'dnd',          // Ne pas déranger (bloque les visites + notifie la gouvernante)
+  'dnd_off',      // Fin du mode Ne pas déranger
   'other',
 ])
 

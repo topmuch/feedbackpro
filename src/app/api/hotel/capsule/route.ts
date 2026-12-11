@@ -52,6 +52,7 @@ function serializeCapsule(c: {
   message: string
   audioUrl: string | null
   mood: string
+  moderation: string
   isRead: boolean
   readBy: string | null
   readAt: Date | null
@@ -68,6 +69,7 @@ function serializeCapsule(c: {
     message: c.message,
     audioUrl: c.audioUrl,
     mood: c.mood,
+    moderation: c.moderation,
     isRead: c.isRead,
     readBy: c.readBy,
     readAt: c.readAt ? c.readAt.toISOString() : null,
@@ -118,12 +120,13 @@ export async function GET(req: NextRequest) {
     return fail('Emplacement introuvable pour ce qrToken', 404)
   }
 
-  // Plus récent capsule non lu pour cette chambre (roomRef = location.ref)
+  // Plus récent capsule non lu PUBLIÉ (approuvé) pour cette chambre
   const capsule = await db.hotelTimeCapsule.findFirst({
     where: {
       hotelId: location.hotelId,
       roomRef: location.ref,
       isRead: false,
+      moderation: 'approved',
     },
     orderBy: { createdAt: 'desc' },
   })
@@ -140,9 +143,19 @@ export async function GET(req: NextRequest) {
     })
   }
 
+  // Compteur d'avis publiés pour cette chambre (ex: "12 voyageurs ont déjà…")
+  const totalApproved = await db.hotelTimeCapsule.count({
+    where: {
+      hotelId: location.hotelId,
+      roomRef: location.ref,
+      moderation: 'approved',
+    },
+  })
+
   return ok({
     capsule: capsule ? serializeCapsule(capsule) : null,
     capsules: [],
+    totalApproved,
   })
 }
 
@@ -207,10 +220,44 @@ export async function POST(req: NextRequest) {
       message,
       audioUrl,
       mood,
+      moderation: 'pending', // modération : l'hôtelier valide avant publication
       isRead: false,
       expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), // 90 jours
     },
   })
 
   return ok({ capsule: serializeCapsule(capsule) }, 201)
+}
+
+// ---------------------------------------------------------------
+// PATCH — modération d'un capsule (guarded dashboard)
+// Body : { capsuleId, moderation: 'approved' | 'rejected' }
+// ---------------------------------------------------------------
+export async function PATCH(req: NextRequest) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+  const { hotelId } = ctx
+
+  let body: unknown
+  try { body = await req.json() } catch { return fail('Payload JSON invalide', 400) }
+  const b = body as { capsuleId?: unknown; moderation?: unknown }
+
+  if (typeof b.capsuleId !== 'string' || b.capsuleId.trim().length === 0) {
+    return fail('capsuleId requis', 400)
+  }
+  if (b.moderation !== 'approved' && b.moderation !== 'rejected' && b.moderation !== 'pending') {
+    return fail("moderation invalide (approved | rejected | pending)", 400)
+  }
+
+  const existing = await db.hotelTimeCapsule.findFirst({
+    where: { id: b.capsuleId.trim(), hotelId },
+  })
+  if (!existing) return fail('Avis introuvable', 404)
+
+  const updated = await db.hotelTimeCapsule.update({
+    where: { id: existing.id },
+    data: { moderation: b.moderation },
+  })
+
+  return ok({ capsule: serializeCapsule(updated) })
 }

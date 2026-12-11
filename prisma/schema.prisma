@@ -2711,6 +2711,7 @@ model Hotel {
   bannerRoomUrl       String?                     // bannière QR chambres (room service)
   bannerRestaurantUrl String?                     // bannière QR restaurant
   bannerPoolUrl       String?                     // bannière QR piscine / bar
+  flashMessage        String?                     // "Flash du jour" affiché sur la PWA client (ex: Happy Hour)
   // --- SEO (référencement de la fiche / pages publiques de l'hôtel) ---
   seoTitle            String?                     // titre SEO (max ~60 caractères)
   seoDescription      String?                     // meta description SEO
@@ -2761,6 +2762,7 @@ model HotelMenuItem {
   isAvailable   Boolean  @default(true)         // dispo maintenant (peut être désactivé temporairement)
   isFeatured    Boolean  @default(false)        // mis en avant
   prepTime      Int      @default(15)           // temps de préparation (minutes) pour SLA
+  dietTags      String   @default("")           // CSV: vegetarian,gluten-free,halal (filtres clients)
   sortOrder     Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -2972,6 +2974,7 @@ model HotelTouristPlace {
   lng         Float?
   photoUrl    String?
   rating      Float    @default(4.5)
+  reviewsCount Int     @default(0)                     // nombre de clients de l'hôtel y étant allés
   distance    String?                         // "500m", "2km"
   walkingTime String?                         // "5 min"
   isFeatured  Boolean  @default(false)
@@ -3048,6 +3051,7 @@ model HotelTimeCapsule {
   message     String
   audioUrl    String?
   mood        String   @default("positive")
+  moderation  String   @default("approved")   // pending | approved | rejected (modération hôtelier)
   isRead      Boolean  @default(false)
   readBy      String?
   readAt      DateTime?

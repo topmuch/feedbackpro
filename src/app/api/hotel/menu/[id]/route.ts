@@ -33,6 +33,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof b.prepTime === 'number') data.prepTime = b.prepTime
   if (typeof b.isFeatured === 'boolean') data.isFeatured = b.isFeatured
   if (typeof b.isAvailable === 'boolean') data.isAvailable = b.isAvailable
+  if (Array.isArray(b.dietTags)) {
+    const VALID_DIETS = new Set(['vegetarian', 'gluten-free', 'halal'])
+    data.dietTags = b.dietTags
+      .filter((d): d is string => typeof d === 'string' && VALID_DIETS.has(d))
+      .join(',')
+  }
 
   const updated = await db.hotelMenuItem.update({ where: { id }, data })
   return ok({ item: updated })

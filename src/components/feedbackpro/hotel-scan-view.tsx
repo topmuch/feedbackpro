@@ -24,6 +24,8 @@ import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
+  Check, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
+  Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -58,6 +60,8 @@ type HotelConfig = {
   googleReviewUrl: string | null
   lat: number | null
   lng: number | null
+  city?: string | null
+  flashMessage?: string | null
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
@@ -71,6 +75,7 @@ type HotelLocationInfo = {
   guestPhone: string | null
   checkIn: string | null
   checkOut: string | null
+  status?: string | null // active | occupied | cleaning | vacant
 }
 
 type MenuItem = {
@@ -83,6 +88,7 @@ type MenuItem = {
   photoUrl: string | null
   prepTime: number
   isFeatured: boolean
+  dietTags: string
 }
 
 type CartItem = {
@@ -227,6 +233,76 @@ function SmartImg({ sources, alt, className, imgClassName }: {
 
 function formatFCFA(n: number): string {
   return n.toLocaleString('fr-FR') + ' FCFA'
+}
+
+/**
+ * WaveformPlayer — lecteur audio avec forme d'onde visuelle.
+ * Barres pseudo-aléatoires déterministes (sans dépendance), progression
+ * colorée pendant la lecture, temps courant / durée.
+ */
+function WaveformPlayer({ src, className }: { src: string; className?: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [progress, setProgress] = useState(0) // 0..1
+  const [duration, setDuration] = useState(0)
+  const [current, setCurrent] = useState(0)
+  const BARS = 36
+  const heights = useMemo(
+    () => Array.from({ length: BARS }, (_, i) => {
+      const v = Math.abs(Math.sin(i * 2.7) * 0.6 + Math.sin(i * 1.3) * 0.4)
+      return 25 + v * 75
+    }),
+    [],
+  )
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const toggle = () => {
+    const a = audioRef.current
+    if (!a) return
+    if (playing) a.pause()
+    else void a.play()
+  }
+  return (
+    <div className={cn('flex items-center gap-3 rounded-2xl bg-[#A855F7]/10 px-3 py-2.5', className)}>
+      <button
+        onClick={toggle}
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#A855F7] text-white shadow transition hover:bg-[#9333EA]"
+        aria-label={playing ? 'Pause' : 'Lecture'}
+      >
+        {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+      </button>
+      <div className="flex h-10 min-w-0 flex-1 items-center gap-[2px]">
+        {heights.map((h, i) => {
+          const filled = i / BARS <= progress
+          return (
+            <span
+              key={i}
+              className={cn('max-w-[5px] flex-1 rounded-full transition-colors', filled ? 'bg-[#A855F7]' : 'bg-current opacity-20')}
+              style={{ height: `${h}%` }}
+            />
+          )
+        })}
+      </div>
+      <span className="w-16 shrink-0 text-right text-[10px] font-bold tabular-nums opacity-60">
+        {fmt(current)} / {duration > 0 ? fmt(duration) : '0:00'}
+      </span>
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="metadata"
+        className="hidden"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => { setPlaying(false); setProgress(0); setCurrent(0) }}
+        onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
+        onTimeUpdate={() => {
+          const a = audioRef.current
+          if (!a) return
+          setCurrent(a.currentTime)
+          setProgress(a.duration ? a.currentTime / a.duration : 0)
+        }}
+      />
+    </div>
+  )
 }
 
 // ============================================================
@@ -392,7 +468,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 
         <main className="mx-auto max-w-md px-4 py-4 pb-24">
           {/* Mode-specific content */}
-          {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void} />}
+          {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule') => void} />}
           {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
           {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />}
           {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
@@ -421,6 +497,17 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             </button>
           </div>
         </footer>
+
+        {/* Bouton SOS flottant — visible sur TOUS les écrans, pulsation légère */}
+        <button
+          onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
+          className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-[#DC2626] text-white shadow-xl transition active:scale-95"
+          aria-label="SOS — Urgence"
+        >
+          <span className="absolute inset-0 animate-pulse rounded-full bg-[#DC2626]/40" aria-hidden />
+          <Siren className="relative size-5" />
+          <span className="relative text-[9px] font-extrabold tracking-widest">SOS</span>
+        </button>
 
         {/* Dialogue : Appeler ou envoyer une notification (wallboard) */}
         {contactTarget && (
@@ -649,10 +736,27 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   config: HotelConfig
   location: HotelLocationInfo
   qrToken: string
-  view: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge'
-  setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void
+  view: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'
+  setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule') => void
 }) {
   const { p } = useContext(HotelThemeCtx)
+  // Météo locale en temps réel (Open-Meteo via /api/hotel/weather, cache 10 min)
+  const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
+  useEffect(() => {
+    const lat = config.lat ?? 14.6928
+    const lng = config.lng ?? -17.4467
+    const ctrl = new AbortController()
+    fetch(`/api/hotel/weather?lat=${lat}&lng=${lng}&city=${encodeURIComponent(config.city ?? 'Dakar')}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && j.data?.weather) setWeather(j.data.weather) })
+      .catch(() => { /* météo indisponible — silencieux */ })
+    return () => ctrl.abort()
+  }, [config.lat, config.lng, config.city])
+
+  // Salutation personnalisée selon l'heure ("Bonjour" / "Bon après-midi" / "Bonsoir")
+  const hour = new Date().getHours()
+  const greeting = hour >= 5 && hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir'
+
   if (view === 'menu') return <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
@@ -678,12 +782,52 @@ function RoomMode({ config, location, qrToken, view, setView }: {
       <LocationHero
         loc={location.loc}
         hotelName={config.name}
-        title={`Bienvenue${location.guestName ? `, ${location.guestName}` : ''}`}
+        title={`${greeting}${location.guestName ? `, ${location.guestName}` : ''}`}
         subtitle={`Chambre ${location.ref} · ${config.name}`}
         checkOut={location.checkOut}
         heroSources={HERO_IMAGES.room}
         bannerUrl={config.bannerRoomUrl}
       />
+
+      {/* Flash du jour — bannière éditoriale paramétrable (Paramètres du dashboard) */}
+      {config.flashMessage && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
+          <Megaphone className="size-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">Flash du jour</p>
+            <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Météo locale temps réel */}
+      {weather && (
+        <div className={cn('flex items-center gap-3 rounded-2xl px-4 py-2.5', p.card)}>
+          <CloudSun className="size-7 shrink-0 text-[#F59E0B]" />
+          <div className="min-w-0 flex-1">
+            <p className={cn('text-xs font-bold', p.textMain)}>
+              {weather.temperature}°C{config.city ? ` à ${config.city}` : ''} · {weather.label}
+            </p>
+            <p className={cn('text-[10px]', p.textSoft)}>{weather.advice}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Statut de la chambre (check-in / ménage) */}
+      {location.loc === 'room' && (
+        <div className={cn('flex items-center gap-2 rounded-2xl px-3 py-2', p.cardSoft)}>
+          <Clock className="size-4 shrink-0 text-[#06B6D4]" />
+          <p className={cn('text-[11px] font-medium leading-snug', p.textSoft)}>
+            {location.status === 'cleaning'
+              ? 'Ménage en cours — votre chambre sera prête à 14h'
+              : location.status === 'occupied'
+                ? 'Votre chambre est prête — passez un excellent séjour'
+                : location.checkIn
+                  ? `Arrivée le ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+                  : 'Chambre disponible'}
+          </p>
+        </div>
+      )}
 
       {/* Services grid — grandes photos réelles */}
       <div className="grid grid-cols-2 gap-3">
@@ -727,12 +871,17 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
   const [loading, setLoading] = useState(true)
   const [cart, setCart] = useState<CartItem[]>([])
   const [category, setCategory] = useState<string>('all')
+  const [diet, setDiet] = useState<string>('all') // all | vegetarian | gluten-free | halal
   const [submitting, setSubmitting] = useState(false)
   const [notes, setNotes] = useState('')
   const [paymentMode, setPaymentMode] = useState<'room' | 'onsite'>('room')
+  const [deliveryMode, setDeliveryMode] = useState<'standard' | 'express'>('standard')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
   const [guestPhone, setGuestPhone] = useState(location.guestPhone ?? '')
   const [showCart, setShowCart] = useState(false)
+  // Confirmation visuelle : le bouton + se transforme en ✓ vert pendant 1,2 s
+  const [justAddedId, setJustAddedId] = useState<string | null>(null)
+  const justAddedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const fetchMenu = useCallback(async () => {
     try {
@@ -750,7 +899,33 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
     return ['all', ...Array.from(cats)]
   }, [items])
 
-  const filtered = category === 'all' ? items : items.filter((i) => i.category === category)
+  const DIET_FILTERS: Array<{ id: string; label: string }> = [
+    { id: 'all', label: 'Tous' },
+    { id: 'vegetarian', label: 'Végétarien' },
+    { id: 'gluten-free', label: 'Sans gluten' },
+    { id: 'halal', label: 'Halal' },
+  ]
+  const dietOk = useCallback(
+    (tags: string | null | undefined) =>
+      diet === 'all' || (tags ?? '').split(',').map((s) => s.trim()).includes(diet),
+    [diet],
+  )
+
+  const filtered = useMemo(
+    () =>
+      (category === 'all' ? items : items.filter((i) => i.category === category))
+        .filter((i) => dietOk(i.dietTags)),
+    [items, category, dietOk],
+  )
+
+  // "Recommandé pour vous" — selon l'heure : petit-déj le matin, plats
+  // légers l'après-midi, plats + cocktails le soir.
+  const recommended = useMemo(() => {
+    const h = new Date().getHours()
+    const prefs = h < 11 ? ['breakfast', 'drink'] : h < 14 ? ['main', 'starter'] : h < 18 ? ['snack', 'dessert'] : ['main', 'cocktail']
+    return items.filter((i) => prefs.includes(i.category) && dietOk(i.dietTags)).slice(0, 4)
+  }, [items, dietOk])
+
   const featured = filtered.find((i) => i.isFeatured)
   const rest = filtered.filter((i) => i.id !== featured?.id)
 
@@ -762,6 +937,12 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
       }
       return [...prev, { itemId: item.id, name: item.name, price: item.price, qty: 1 }]
     })
+    // Feedback immédiat : toast + bouton ✓ vert temporaire
+    setJustAddedId(item.id)
+    if (justAddedTimer.current) clearTimeout(justAddedTimer.current)
+    justAddedTimer.current = setTimeout(() => setJustAddedId(null), 1200)
+    toast({ title: `${item.name} ajouté au panier` })
+    try { parler(`${item.name} ajouté au panier.`) } catch { /* ignore */ }
   }
 
   const removeFromCart = (itemId: string) => {
@@ -774,6 +955,16 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
 
   const cartTotal = cart.reduce((sum, c) => sum + c.price * c.qty, 0)
 
+  // Livraison express (+500 FCFA, priorisée par la cuisine)
+  const EXPRESS_FEE = 500
+  const deliveryFee = deliveryMode === 'express' ? EXPRESS_FEE : 0
+  const grandTotal = cartTotal + deliveryFee
+  // Notes enrichies avec le mode de livraison
+  const finalNotes = [
+    notes.trim(),
+    deliveryMode === 'express' ? 'Livraison express demandée (+500 FCFA, ~5 min)' : null,
+  ].filter(Boolean).join(' — ') || undefined
+
   const submitOrder = async () => {
     if (cart.length === 0) return
     setSubmitting(true)
@@ -784,10 +975,10 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         body: JSON.stringify({
           qrToken,
           items: cart,
-          total: cartTotal,
+          total: grandTotal,
           paymentMode,
           channel: 'kitchen',
-          notes: notes.trim() || undefined,
+          notes: finalNotes,
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
         }),
@@ -798,6 +989,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         toast({ title: 'Commande envoyée à la cuisine', description: `Réf ${json.data.order?.orderRef ?? ''}` })
         setCart([])
         setNotes('')
+        setDeliveryMode('standard')
         setShowCart(false)
         onBack()
       } else {
@@ -826,7 +1018,8 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
       '',
       ...lines,
       '',
-      `Total : ${formatFCFA(cartTotal)}`,
+      deliveryFee > 0 ? `Livraison express : +${formatFCFA(EXPRESS_FEE)}` : null,
+      `Total : ${formatFCFA(grandTotal)}`,
       `Paiement : ${paymentMode === 'room' ? 'porté sur la chambre' : 'sur place'}`,
       `Emplacement : ${locLabelShort}`,
       guestName.trim() ? `Nom : ${guestName.trim()}` : null,
@@ -849,10 +1042,10 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         body: JSON.stringify({
           qrToken,
           items: cart,
-          total: cartTotal,
+          total: grandTotal,
           paymentMode,
           channel: 'whatsapp',
-          notes: notes.trim() || undefined,
+          notes: finalNotes,
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
         }),
@@ -864,6 +1057,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
       if (!win) window.location.href = waUrl
       setCart([])
       setNotes('')
+      setDeliveryMode('standard')
       setShowCart(false)
       onBack()
     } catch {
@@ -904,15 +1098,21 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
                 <Minus className="size-3" />
               </button>
               <span className={cn('w-6 text-center text-sm font-bold', p.textMain)}>{c.qty}</span>
-              <button onClick={() => addToCart({ id: c.itemId, name: c.name, description: null, category: '', price: c.price, priceLabel: null, photoUrl: null, prepTime: 0, isFeatured: false })} className="flex size-7 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]">
+              <button onClick={() => addToCart({ id: c.itemId, name: c.name, description: null, category: '', price: c.price, priceLabel: null, photoUrl: null, prepTime: 0, isFeatured: false, dietTags: '' })} className="flex size-7 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]">
                 <Plus className="size-3" />
               </button>
             </div>
           ))}
           <div className={cn('border-t pt-2', p.divider)}>
+            {deliveryFee > 0 && (
+              <div className={cn('flex justify-between pb-1 text-xs font-medium', p.textSoft)}>
+                <span>Livraison express</span>
+                <span>+{formatFCFA(EXPRESS_FEE)}</span>
+              </div>
+            )}
             <div className={cn('flex justify-between text-sm font-bold', p.textMain)}>
               <span>Total</span>
-              <span>{formatFCFA(cartTotal)}</span>
+              <span>{formatFCFA(grandTotal)}</span>
             </div>
           </div>
         </div>
@@ -939,6 +1139,22 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
           </div>
         </div>
 
+        {/* Livraison : standard ou express */}
+        <div className={cn('rounded-3xl p-4', p.card)}>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Livraison</label>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => setDeliveryMode('standard')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', deliveryMode === 'standard' ? 'bg-[#06B6D4] text-white' : p.chip)}>
+              Standard (incluse)
+            </button>
+            <button onClick={() => setDeliveryMode('express')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', deliveryMode === 'express' ? 'bg-[#F59E0B] text-white' : p.chip)}>
+              Express +500 · ~5 min
+            </button>
+          </div>
+          <p className={cn('mt-1.5 text-[10px]', p.textFaint)}>
+            Express : votre commande est priorisée par la cuisine et livrée en ~5 minutes (frais +500 FCFA).
+          </p>
+        </div>
+
         {/* Notes */}
         <div className={cn('rounded-3xl p-4', p.card)}>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Notes (optionnel)</label>
@@ -956,7 +1172,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#06B6D4] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
             >
               {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-              Commander à la cuisine ({formatFCFA(cartTotal)})
+              Commander à la cuisine ({formatFCFA(grandTotal)})
             </button>
             {whatsappDigits && (
               <button
@@ -965,7 +1181,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
               >
                 {submitting ? <Loader2 className="size-5 animate-spin" /> : <MessageCircle className="size-5" />}
-                Commander via WhatsApp ({formatFCFA(cartTotal)})
+                Commander via WhatsApp ({formatFCFA(grandTotal)})
               </button>
             )}
             {!whatsappDigits && (
@@ -1004,7 +1220,48 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         ))}
       </div>
 
-      {/* Plat vedette — grande image pleine largeur */}
+      {/* Filtres diététiques (clientèle internationale) */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {DIET_FILTERS.map((d) => (
+          <button
+            key={d.id}
+            onClick={() => setDiet(d.id)}
+            className={cn(
+              'shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold transition',
+              diet === d.id ? 'border-[#059669] bg-[#059669] text-white' : cn(p.chip, 'border-transparent'),
+            )}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Recommandé pour vous — selon l'heure de la journée */}
+      {recommended.length > 0 && category === 'all' && diet === 'all' && (
+        <div>
+          <div className="flex items-center gap-1.5 px-1">
+            <Sparkles className="size-4 text-[#F59E0B]" />
+            <h3 className={cn('text-sm font-extrabold', p.textMain)}>Recommandé pour vous</h3>
+          </div>
+          <div className="mt-2 flex gap-3 overflow-x-auto pb-1">
+            {recommended.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => addToCart(item)}
+                className={cn('w-40 shrink-0 overflow-hidden rounded-2xl text-left shadow-sm transition active:scale-[0.98] hover:shadow-md', p.card)}
+              >
+                <SmartImg sources={dishImageSources(item)} alt={item.name} className="aspect-[16/9] w-full" />
+                <div className="p-2">
+                  <p className={cn('truncate text-xs font-bold', p.textMain)}>{item.name}</p>
+                  <p className="text-[10px] font-bold text-[#F87171]">{formatFCFA(item.price)} · {item.prepTime}min</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Plat du chef — grande image pleine largeur, badge Recommandé */}
       {featured && (
         <button
           onClick={() => addToCart(featured)}
@@ -1012,8 +1269,11 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         >
           <div className="relative">
             <SmartImg sources={dishImageSources(featured)} alt={featured.name} className="h-44 w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-            <span className="absolute left-3 top-3 rounded-full bg-[#F87171] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
-              Vedette
+            <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-[#F87171] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+              <Star className="size-3 fill-white" /> Plat du chef
+            </span>
+            <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#F87171] shadow">
+              Recommandé
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 px-4 py-3">
@@ -1022,49 +1282,60 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
               {featured.description && <p className={cn('text-[10px] line-clamp-1', p.textSoft)}>{featured.description}</p>}
               <p className="mt-0.5 text-xs font-bold text-[#F87171]">{formatFCFA(featured.price)} · {featured.prepTime}min</p>
             </div>
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4] text-white shadow-md">
-              <Plus className="size-5" />
+            <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md transition active:scale-90', justAddedId === featured.id ? 'bg-[#059669]' : 'bg-[#06B6D4]')}>
+              {justAddedId === featured.id ? <Check className="size-5" /> : <Plus className="size-5" />}
             </span>
           </div>
         </button>
       )}
 
-      {/* Menu items — grille de GRANDES PHOTOS circulaires */}
+      {/* Menu items — grille de GRANDES PHOTOS 16:9 (harmonisée) */}
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         {filtered.length === 0 ? (
           <p className={cn('col-span-2 py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
         ) : (
           rest.map((item) => (
-            <div key={item.id} className={cn('flex flex-col items-center rounded-3xl p-3 text-center shadow-sm transition hover:shadow-md', p.card)}>
-              <SmartImg sources={dishImageSources(item)} alt={item.name} className="size-28 rounded-full shadow-inner" imgClassName="rounded-full" />
-              <p className={cn('mt-2 text-[13px] font-bold leading-tight', p.textMain)}>{item.name}</p>
-              {item.description && <p className={cn('mt-0.5 text-[10px] leading-snug line-clamp-2', p.textSoft)}>{item.description}</p>}
-              <div className="mt-1.5 flex w-full items-center justify-between gap-1">
-                <div className="text-left">
-                  <p className="text-xs font-extrabold text-[#F87171]">{formatFCFA(item.price)}</p>
-                  <p className={cn('text-[9px]', p.textFaint)}>{item.prepTime}min</p>
+            <div key={item.id} className={cn('group flex flex-col overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
+              <SmartImg sources={dishImageSources(item)} alt={item.name} className="aspect-[16/9] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
+              <div className="flex flex-1 flex-col p-3">
+                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{item.name}</p>
+                {item.description && <p className={cn('mt-0.5 text-[10px] leading-snug line-clamp-2', p.textSoft)}>{item.description}</p>}
+                <div className="mt-auto flex w-full items-center justify-between gap-1 pt-2">
+                  <div className="text-left">
+                    <p className="text-xs font-extrabold text-[#F87171]">{formatFCFA(item.price)}</p>
+                    <p className={cn('text-[9px]', p.textFaint)}>{item.prepTime}min</p>
+                  </div>
+                  <button
+                    onClick={() => addToCart(item)}
+                    aria-label={`Ajouter ${item.name}`}
+                    className={cn(
+                      'flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition active:scale-90',
+                      justAddedId === item.id ? 'bg-[#059669]' : 'bg-[#06B6D4] hover:bg-[#0FA8C6]',
+                    )}
+                  >
+                    {justAddedId === item.id ? <Check className="size-4" /> : <Plus className="size-4" />}
+                  </button>
                 </div>
-                <button
-                  onClick={() => addToCart(item)}
-                  aria-label={`Ajouter ${item.name}`}
-                  className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4] text-white transition hover:bg-[#0FA8C6] active:scale-90"
-                >
-                  <Plus className="size-4" />
-                </button>
               </div>
             </div>
           ))
         )}
       </div>
 
-      {/* Floating cart bar — Voir le panier */}
+      {/* Floating cart bar — Voir le panier (badge rouge nombre d'articles) */}
       {cart.length > 0 && (
         <button
           onClick={() => setShowCart(true)}
-          className="fixed bottom-16 left-1/2 z-20 flex w-[90%] max-w-md -translate-x-1/2 items-center justify-between rounded-2xl bg-[#064e3b] px-4 py-3 text-white shadow-xl"
+          className="fixed bottom-16 left-3 right-16 z-20 mx-auto flex max-w-md items-center justify-between rounded-2xl bg-[#064e3b] px-4 py-3 text-white shadow-xl"
         >
           <span className="flex items-center gap-2 text-sm font-bold">
-            <ShoppingBag className="size-4" /> Voir le panier ({cart.reduce((s, c) => s + c.qty, 0)})
+            <span className="relative">
+              <ShoppingBag className="size-4" />
+              <span className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-[#F87171] text-[9px] font-extrabold text-white shadow">
+                {cart.reduce((s, c) => s + c.qty, 0)}
+              </span>
+            </span>
+            Voir le panier
           </span>
           <span className="text-sm font-bold">{formatFCFA(cartTotal)}</span>
         </button>
@@ -1172,9 +1443,69 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
   const [preferredTime, setPreferredTime] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
   const [submitting, setSubmitting] = useState(false)
+  // Ne pas déranger — bloque les visites + informe la gouvernante
+  const [dnd, setDnd] = useState(false)
+  const [dndBusy, setDndBusy] = useState(false)
+  // Réveil intelligent — heure + musique + café
+  const [wakeupTime, setWakeupTime] = useState('07:00')
+  const [wakeupMusic, setWakeupMusic] = useState('aucune')
+  const [wakeupCoffee, setWakeupCoffee] = useState(false)
+
+  const WAKEUP_MUSICS = [
+    { id: 'aucune', label: 'Aucune' },
+    { id: 'douce', label: 'Douce' },
+    { id: 'jazz', label: 'Jazz' },
+    { id: 'nature', label: 'Nature' },
+  ]
+
+  // Estimations blanchisserie (affichées au client avant envoi)
+  const LAUNDRY_PRICES = [
+    { item: 'Chemise', price: 1500, delay: '4h' },
+    { item: 'Pantalon', price: 1800, delay: '12h' },
+    { item: 'Robe', price: 2500, delay: '24h' },
+    { item: 'Costume complet', price: 3000, delay: '24h' },
+    { item: 'Manteau / Veste', price: 3500, delay: '48h' },
+  ]
+
+  const toggleDnd = async () => {
+    setDndBusy(true)
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: dnd ? 'dnd_off' : 'dnd',
+          details: dnd
+            ? 'Mode Ne pas déranger désactivé'
+            : 'Mode Ne pas déranger ACTIVÉ — ne pas frapper à la porte, pas de ménage',
+          guestName: guestName.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setDnd(!dnd)
+        toast({
+          title: dnd ? 'Ne pas déranger désactivé' : 'Ne pas déranger activé',
+          description: dnd ? 'La gouvernante peut de nouveau passer.' : 'La gouvernante a été prévenue : ne pas frapper.',
+        })
+        try { parler(dnd ? 'Mode ne pas déranger désactivé.' : 'Mode ne pas déranger activé. Personne ne frappera à votre porte.') } catch { /* ignore */ }
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setDndBusy(false)
+    }
+  }
 
   const handleSubmit = async () => {
     if (!selectedType) return
+    // Réveil intelligent : détails structurés (heure + musique + café)
+    const finalDetails = selectedType === 'wakeup'
+      ? `Réveil à ${wakeupTime} — musique : ${WAKEUP_MUSICS.find((m) => m.id === wakeupMusic)?.label ?? 'aucune'}${wakeupCoffee ? ' — café noir livré au réveil (+500 FCFA)' : ''}`
+      : details.trim() || undefined
     setSubmitting(true)
     try {
       const res = await fetch('/api/hotel/requests', {
@@ -1183,8 +1514,8 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         body: JSON.stringify({
           qrToken,
           type: selectedType,
-          details: details.trim() || undefined,
-          preferredTime: preferredTime.trim() || undefined,
+          details: finalDetails,
+          preferredTime: selectedType === 'wakeup' ? wakeupTime : (preferredTime.trim() || undefined),
           guestName: guestName.trim() || undefined,
         }),
       })
@@ -1215,16 +1546,72 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           <p className={cn('px-4 py-3 text-lg font-bold', p.textMain)}>{svc?.label}</p>
         </div>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
-          <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détails</label>
-            <Textarea value={details} onChange={(e) => setDetails(e.target.value)} onFocus={() => { try { parler(svc?.voice ?? 'Décrivez votre demande.') } catch { /* ignore */ } }}
-              className={cn('mt-1', p.input)} placeholder="Décrivez votre demande..." rows={3} />
-          </div>
-          <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure souhaitée (optionnel)</label>
-            <input value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} onFocus={() => { try { parler('Heure souhaitée.') } catch { /* ignore */ } }}
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Ex: 14h00" />
-          </div>
+          {/* Réveil intelligent : heure + musique + café */}
+          {selectedType === 'wakeup' ? (
+            <>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure de réveil</label>
+                <input
+                  type="time"
+                  value={wakeupTime}
+                  onChange={(e) => setWakeupTime(e.target.value)}
+                  className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+                />
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Musique de réveil</label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {WAKEUP_MUSICS.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setWakeupMusic(m.id)}
+                      className={cn('flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition', wakeupMusic === m.id ? p.chipOn : p.chip)}
+                    >
+                      {m.id !== 'aucune' && <Music className="size-3" />} {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className={cn('flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5', p.cardSoft)}>
+                <input
+                  type="checkbox"
+                  checked={wakeupCoffee}
+                  onChange={(e) => setWakeupCoffee(e.target.checked)}
+                  className="size-4 accent-[#06B6D4]"
+                />
+                <Coffee className="size-4 text-[#F59E0B]" />
+                <span className={cn('text-xs font-bold', p.textMain)}>Café noir livré au réveil (+500 FCFA)</span>
+              </label>
+            </>
+          ) : (
+            <div>
+              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détails</label>
+              <Textarea value={details} onChange={(e) => setDetails(e.target.value)} onFocus={() => { try { parler(svc?.voice ?? 'Décrivez votre demande.') } catch { /* ignore */ } }}
+                className={cn('mt-1', p.input)} placeholder="Décrivez votre demande..." rows={3} />
+            </div>
+          )}
+          {selectedType !== 'wakeup' && (
+            <div>
+              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure souhaitée (optionnel)</label>
+              <input value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} onFocus={() => { try { parler('Heure souhaitée.') } catch { /* ignore */ } }}
+                className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Ex: 14h00" />
+            </div>
+          )}
+          {/* Blanchisserie : tarifs estimés transparents */}
+          {selectedType === 'laundry' && (
+            <div className={cn('rounded-2xl p-3', p.cardSoft)}>
+              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Estimation tarifs & délais</label>
+              <div className="mt-2 space-y-1.5">
+                {LAUNDRY_PRICES.map((l) => (
+                  <div key={l.item} className="flex items-center justify-between gap-2">
+                    <span className={cn('text-xs font-medium', p.textMain)}>{l.item}</span>
+                    <span className="text-[10px] font-bold text-[#F87171]">{formatFCFA(l.price)}</span>
+                    <span className={cn('w-20 text-right text-[10px]', p.textSoft)}>Prêt dans {l.delay}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div>
             <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom</label>
             <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
@@ -1245,6 +1632,31 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Services de chambre</h2>
+
+      {/* Ne pas déranger — un seul appui, notifie la gouvernante */}
+      <button
+        onClick={toggleDnd}
+        disabled={dndBusy}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-3xl p-4 text-left shadow-sm transition active:scale-[0.99] disabled:opacity-60',
+          dnd ? 'bg-[#DC2626] text-white shadow-md' : p.card,
+        )}
+        aria-pressed={dnd}
+      >
+        <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-2xl', dnd ? 'bg-white/20' : 'bg-[#DC2626]/15')}>
+          <BellOff className={cn('size-5', dnd ? 'text-white' : 'text-[#DC2626]')} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cn('block text-sm font-bold', dnd ? 'text-white' : p.textMain)}>Ne pas déranger</span>
+          <span className={cn('block text-[10px] leading-snug', dnd ? 'text-white/85' : p.textSoft)}>
+            Bloque les visites et prévient la gouvernante de ne pas frapper.
+          </span>
+        </span>
+        <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide', dnd ? 'bg-white text-[#DC2626]' : p.chip)}>
+          {dndBusy ? '...' : dnd ? 'Actif' : 'Off'}
+        </span>
+      </button>
+
       <div className="grid grid-cols-2 gap-3">
         {SERVICE_REQUEST_TYPES.map((s) => (
           <button
@@ -1477,8 +1889,11 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
 
 function TourismView({ qrToken, config, onBack }: { qrToken: string; config: HotelConfig; onBack: () => void }) {
   const { p } = useContext(HotelThemeCtx)
-  const [places, setPlaces] = useState<Array<{ id: string; name: string; category: string; description: string | null; distance: string | null; lat: number | null; lng: number | null; isFeatured: boolean }>>([])
+  const [places, setPlaces] = useState<Array<{ id: string; name: string; category: string; description: string | null; distance: string | null; walkingTime: string | null; lat: number | null; lng: number | null; rating: number; reviewsCount: number; isFeatured: boolean }>>([])
   const [loading, setLoading] = useState(true)
+  // Filtres : distance max + temps disponible
+  const [maxKm, setMaxKm] = useState<0 | 2 | 5>(0)
+  const [timeAvail, setTimeAvail] = useState<'any' | '1h' | 'half' | 'day'>('any')
 
   useEffect(() => {
     fetch(`/api/hotel/tourism?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
@@ -1487,10 +1902,57 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       .finally(() => setLoading(false))
   }, [qrToken])
 
+  const whatsappDigits = config.whatsapp?.replace(/[^\d]/g, '') ?? ''
+  const taxiHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(`Bonjour ${config.name} ! Je souhaite réserver un taxi pour visiter la ville depuis votre hôtel.`)}`
+    : `tel:${config.conciergePhone ?? config.phone ?? ''}`
+
+  /** Parse "500m" / "2km" / "2 km" → kilomètres. */
+  const parseKm = (d: string | null): number | null => {
+    if (!d) return null
+    const m = d.toLowerCase().match(/([\d.,]+)\s*(km|m)\b/)
+    if (!m) return null
+    const v = parseFloat(m[1].replace(',', '.'))
+    if (!Number.isFinite(v)) return null
+    return m[2] === 'm' ? v / 1000 : v
+  }
+  /** Parse "15 min" / "1h" → minutes. */
+  const parseWalkMin = (d: string | null): number | null => {
+    if (!d) return null
+    const m = d.toLowerCase().match(/(\d+)\s*(min|h)\b/)
+    if (!m) return null
+    const v = parseInt(m[1], 10)
+    if (!Number.isFinite(v)) return null
+    return m[2] === 'h' ? v * 60 : v
+  }
+
+  const filteredPlaces = places.filter((pl) => {
+    const km = parseKm(pl.distance)
+    if (maxKm > 0 && (km === null || km > maxKm)) return false
+    if (timeAvail === '1h') {
+      const wt = parseWalkMin(pl.walkingTime)
+      if (wt !== null ? wt > 15 : (km !== null ? km > 1.5 : false)) return false
+    }
+    if (timeAvail === 'half' && km !== null && km > 8) return false
+    return true
+  })
+
   const catColors: Record<string, string> = {
     culture: '#6B4C9A', gastronomy: '#F59E0B', shopping: '#F87171',
     nightlife: '#0D4FA5', nature: '#059669', beach: '#06B6D4', monument: '#92400E', other: '#666',
   }
+
+  const DIST_FILTERS: Array<{ id: 0 | 2 | 5; label: string }> = [
+    { id: 0, label: 'Toutes distances' },
+    { id: 2, label: 'Moins de 2 km' },
+    { id: 5, label: 'Moins de 5 km' },
+  ]
+  const TIME_FILTERS: Array<{ id: 'any' | '1h' | 'half' | 'day'; label: string }> = [
+    { id: 'any', label: 'Tous' },
+    { id: '1h', label: "J'ai 1h" },
+    { id: 'half', label: 'Demi-journée' },
+    { id: 'day', label: 'Journée' },
+  ]
 
   return (
     <div className="space-y-4">
@@ -1499,7 +1961,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Visiter la ville</h2>
 
-      {/* Retour à l'hôtel — GPS + adresse + appel réception (sécurité batterie/data) */}
+      {/* Retour à l'hôtel — GPS + adresse + appel réception + taxi (sécurité batterie/data) */}
       <div className={cn('overflow-hidden rounded-3xl shadow-lg')}>
         <div className="relative">
           <SmartImg sources={HERO_HOTEL} alt={config.name} className="h-28 w-full" />
@@ -1523,6 +1985,15 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
               <Navigation className="size-4" /> Itinéraire GPS Google Maps
             </a>
           )}
+          {/* Réserver un taxi via WhatsApp (partenaire local) ou appel réception */}
+          <a
+            href={taxiHref}
+            target={whatsappDigits ? '_blank' : undefined}
+            rel={whatsappDigits ? 'noopener noreferrer' : undefined}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2.5 text-xs font-bold text-white transition hover:brightness-105"
+          >
+            <CarTaxiFront className="size-4" /> Réserver un taxi {whatsappDigits ? 'via WhatsApp' : ''}
+          </a>
           <a
             href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
@@ -1532,11 +2003,45 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
         </div>
       </div>
 
+      {/* Filtres distance + temps disponible */}
+      <div className="space-y-1.5">
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {DIST_FILTERS.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => setMaxKm(d.id)}
+              className={cn(
+                'shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition',
+                maxKm === d.id ? p.chipOn : p.chip,
+              )}
+            >
+              <Navigation className="mr-1 inline size-3" /> {d.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {TIME_FILTERS.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => setTimeAvail(d.id)}
+              className={cn(
+                'shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition',
+                timeAvail === d.id ? p.chipOn : p.chip,
+              )}
+            >
+              <Clock className="mr-1 inline size-3" /> {d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#06B6D4]" /></div>
+      ) : filteredPlaces.length === 0 ? (
+        <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun lieu ne correspond à ces filtres</p>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {places.map((pl) => (
+          {filteredPlaces.map((pl) => (
             <div key={pl.id} className={cn('overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
               <SmartImg sources={tourismImageSources(pl)} alt={pl.name} className="aspect-[4/3] w-full" />
               <div className="space-y-1 p-3">
@@ -1544,8 +2049,21 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
                 <Badge className="text-[10px]" style={{ backgroundColor: `${catColors[pl.category] ?? '#666'}22`, color: catColors[pl.category] ?? '#666' }}>
                   {pl.category}
                 </Badge>
+                {/* Avis des clients de l'hôtel : "4.7 - 23 clients y sont allés" */}
+                <div className="flex flex-wrap items-center gap-1">
+                  <Star className="size-3 fill-[#F59E0B] text-[#F59E0B]" />
+                  <span className="text-[10px] font-extrabold">{pl.rating?.toFixed(1) ?? '4.5'}</span>
+                  {pl.reviewsCount > 0 && (
+                    <span className={cn('inline-flex items-center gap-0.5 text-[9px]', p.textSoft)}>
+                      <Users className="size-3" /> {pl.reviewsCount} client{pl.reviewsCount > 1 ? 's' : ''} de l&apos;hôtel y {pl.reviewsCount > 1 ? 'sont' : 'est'} allé{pl.reviewsCount > 1 ? 's' : ''}
+                    </span>
+                  )}
+                </div>
                 {pl.description && <p className={cn('text-[10px] leading-snug line-clamp-2', p.textSoft)}>{pl.description}</p>}
-                {pl.distance && <p className={cn('text-[9px]', p.textFaint)}>{pl.distance}</p>}
+                <div className="flex items-center gap-2">
+                  {pl.distance && <p className={cn('text-[9px]', p.textFaint)}>{pl.distance}</p>}
+                  {pl.walkingTime && <p className={cn('text-[9px]', p.textFaint)}>{pl.walkingTime} à pied</p>}
+                </div>
                 {pl.lat && pl.lng && (
                   <a
                     href={`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`}
@@ -1671,16 +2189,29 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const [discovery, setDiscovery] = useState<{ guestName: string | null; message: string; audioUrl: string | null; mood: string; createdAt: string } | null>(null)
+  // Compteur d'avis publiés pour cette chambre ("12 voyageurs ont déjà...")
+  const [totalApproved, setTotalApproved] = useState(0)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [message, setMessage] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
+  const [signed, setSigned] = useState(true) // Anonyme ou Signé
   const [mood, setMood] = useState('positive')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  // --- Enregistrement vocal (MediaRecorder) ---
+  // Idées de prompts pour lancer l'enregistrement
+  const VOICE_PROMPTS = [
+    'Parlez-nous de votre plat préféré au restaurant de l\'hôtel…',
+    'Un conseil pour le prochain voyageur qui dormira dans cette chambre ?',
+    'Quel est votre endroit secret à Dakar ?',
+    'Racontez votre plus beau moment de ce séjour…',
+  ]
+
+  // --- Enregistrement vocal (MediaRecorder) — max 60 secondes ---
+  const MAX_RECORDING_S = 60
   const [recording, setRecording] = useState(false)
+  const [recSeconds, setRecSeconds] = useState(0)
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
@@ -1691,6 +2222,19 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
     streamRef.current?.getTracks().forEach((tr) => tr.stop())
     streamRef.current = null
   }
+
+  // Compteur d'enregistrement + arrêt automatique à 60 s
+  useEffect(() => {
+    if (!recording) return
+    const iv = setInterval(() => setRecSeconds((s) => s + 1), 1000)
+    return () => clearInterval(iv)
+  }, [recording])
+  useEffect(() => {
+    if (recording && recSeconds >= MAX_RECORDING_S) {
+      stopRecording()
+      toast({ title: '60 secondes atteintes', description: 'Enregistrement arrêté automatiquement.' })
+    }
+  }, [recSeconds, recording])
 
   const startRecording = async () => {
     try {
@@ -1721,8 +2265,9 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       }
       recorder.start()
       mediaRecorderRef.current = recorder
+      setRecSeconds(0)
       setRecording(true)
-      try { parler('Enregistrement en cours. Appuyez sur arrêter quand vous avez terminé.') } catch { /* ignore */ }
+      try { parler('Enregistrement en cours. Maximum 60 secondes. Appuyez sur arrêter quand vous avez terminé.') } catch { /* ignore */ }
     } catch {
       toast({ title: 'Micro indisponible', description: 'Autorisez le microphone pour enregistrer un message vocal.', variant: 'destructive' })
     }
@@ -1739,13 +2284,14 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
     setAudioPreviewUrl(null)
   }
 
-  // Discover existing message (texte ou vocal) du précédent client
+  // Discover existing message (texte ou vocal) du précédent client + compteur
   useEffect(() => {
     fetch(`/api/hotel/capsule?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((json) => {
-        if (json?.ok && json.data?.capsule) {
-          setDiscovery(json.data.capsule)
+        if (json?.ok) {
+          if (json.data?.capsule) setDiscovery(json.data.capsule)
+          setTotalApproved(json.data?.totalApproved ?? 0)
         }
       })
       .finally(() => setLoading(false))
@@ -1792,21 +2338,22 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       }
 
       // 2. Dépôt de l'avis (capsule) — texte obligatoire, audio optionnel
+      // Modération : l'hôtelier valide avant publication. Anonyme → nom omis.
       const res = await fetch('/api/hotel/capsule', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrToken,
           message: message.trim() || '(Message vocal)',
-          guestName: guestName.trim() || undefined,
+          guestName: signed ? (guestName.trim() || undefined) : undefined,
           mood,
           audioUrl: uploadedAudioUrl,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
-        try { parler(uploadedAudioUrl ? 'Votre message vocal a été déposé. Le prochain client le découvrira.' : 'Votre avis a été déposé. Le prochain client le découvrira.') } catch { /* ignore */ }
-        toast({ title: 'Avis déposé !', description: 'Le prochain client le découvrira à son arrivée.' })
+        try { parler('Votre message a été déposé. Il sera publié après validation par l hôtel.') } catch { /* ignore */ }
+        toast({ title: 'Avis envoyé — en attente de validation', description: "L'hôtelier le publiera bientôt. Merci !" })
         setSubmitted(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Dépôt impossible', variant: 'destructive' })
@@ -1826,8 +2373,9 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
         <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
         <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
           <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-full shadow-lg" />
-          <h2 className="mt-4 text-xl font-bold">Avis déposé !</h2>
-          <p className="mt-2 text-sm text-white/80">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée.</p>
+          <h2 className="mt-4 text-xl font-bold">Avis envoyé !</h2>
+          <p className="mt-2 text-sm text-white/85">Merci ! Votre message sera publié après validation par l&apos;hôtel, puis découvert par le prochain client de la chambre {location.ref}.</p>
+          <p className="mt-2 text-[10px] text-white/70">Modération automatique activée — aucun contenu inapproprié ne sera publié.</p>
         </div>
         <Button onClick={onBack} className="w-full bg-[#A855F7] py-5 text-white hover:bg-[#7C3AED]">Retour aux services</Button>
       </div>
@@ -1841,9 +2389,28 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
         <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un avis vocal</h2>
         <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Enregistrez votre voix ou écrivez un message !</p>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
-          {/* Enregistrement vocal */}
+          {/* Idées de prompts pour lancer l'enregistrement */}
+          {!audioBlob && !recording && (
+            <div>
+              <label className={cn('text-xs font-bold uppercase', p.textMain)}>
+                <Sparkles className="mr-1 inline size-3 text-[#F59E0B]" /> Idées pour démarrer
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {VOICE_PROMPTS.map((pr) => (
+                  <button
+                    key={pr}
+                    onClick={() => setMessage(pr)}
+                    className={cn('rounded-full px-2.5 py-1 text-left text-[10px] font-bold transition hover:opacity-80', p.chip)}
+                  >
+                    {pr}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {/* Enregistrement vocal — max 60 secondes */}
           <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Message vocal</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Message vocal (max 60 s)</label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {!audioBlob && !recording && (
                 <button
@@ -1858,12 +2425,12 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
                   onClick={stopRecording}
                   className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 py-3 text-sm font-bold text-white animate-pulse"
                 >
-                  <Square className="size-4" /> Arrêter l&apos;enregistrement
+                  <Square className="size-4" /> Arrêter ({recSeconds}s / {MAX_RECORDING_S}s)
                 </button>
               )}
               {audioBlob && audioPreviewUrl && (
-                <div className="flex w-full items-center gap-2 rounded-xl bg-[#A855F7]/10 px-3 py-2.5">
-                  <audio controls src={audioPreviewUrl} className="h-9 flex-1" />
+                <div className="flex w-full items-center gap-2">
+                  <WaveformPlayer src={audioPreviewUrl} className="flex-1" />
                   <button onClick={discardAudio} className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', p.chip)} aria-label="Supprimer l'enregistrement">
                     <X className="size-4" />
                   </button>
@@ -1878,10 +2445,27 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
               className={cn('mt-1', p.input)} placeholder="Cher futur voyageur, ne manquez pas le coucher de soleil depuis le balcon..." rows={4} maxLength={500} />
             <p className={cn('text-right text-[10px]', p.textFaint)}>{message.length}/500</p>
           </div>
+          {/* Anonyme ou Signé */}
           <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre nom (optionnel)</label>
-            <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Anonyme" />
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Signature</label>
+            <div className="mt-2 flex gap-2">
+              <button
+                onClick={() => setSigned(true)}
+                className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition', signed ? 'bg-[#A855F7] text-white' : p.chip)}
+              >
+                <User className="size-3.5" /> Signé
+              </button>
+              <button
+                onClick={() => setSigned(false)}
+                className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition', !signed ? 'bg-[#A855F7] text-white' : p.chip)}
+              >
+                Anonyme
+              </button>
+            </div>
+            {signed && (
+              <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
+                className={cn('mt-2 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre prénom (optionnel)" />
+            )}
           </div>
           <div>
             <label className={cn('text-xs font-bold uppercase', p.textMain)}>Humeur</label>
@@ -1908,6 +2492,18 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
       <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Avis vocal</h2>
 
+      {/* Compteur d'avis publiés pour cette chambre */}
+      {totalApproved > 0 && (
+        <div className={cn('flex items-center gap-2 rounded-2xl px-3 py-2', p.cardSoft)}>
+          <Users className="size-4 shrink-0 text-[#A855F7]" />
+          <p className={cn('text-[11px] font-medium', p.textSoft)}>
+            {totalApproved > 1
+              ? `${totalApproved} voyageurs ont déjà laissé un message dans cette chambre`
+              : '1 voyageur a déjà laissé un message dans cette chambre'}
+          </p>
+        </div>
+      )}
+
       {/* Discovery — message (texte / vocal) du précédent client */}
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#A855F7]" /></div>
@@ -1923,7 +2519,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
               </div>
             </div>
             {discovery.audioUrl && (
-              <audio controls src={discovery.audioUrl} className="w-full" />
+              <WaveformPlayer src={discovery.audioUrl} />
             )}
             <p className={cn('text-sm italic leading-relaxed', p.textSoft)}>&quot;{discovery.message}&quot;</p>
           </div>

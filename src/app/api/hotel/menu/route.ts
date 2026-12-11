@@ -81,6 +81,7 @@ export async function GET(req: NextRequest) {
     isAvailable: it.isAvailable,
     isFeatured: it.isFeatured,
     prepTime: it.prepTime,
+    dietTags: it.dietTags,
     sortOrder: it.sortOrder,
   }))
 
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
   const b = body as {
     name?: string; category?: string; price?: number; description?: string;
     priceLabel?: string; photoUrl?: string; availableAt?: string;
-    prepTime?: number; isFeatured?: boolean;
+    prepTime?: number; isFeatured?: boolean; dietTags?: string[];
   }
 
   if (typeof b.name !== 'string' || b.name.trim().length < 2) return fail('Nom requis (min. 2 caractères)', 400)
@@ -112,6 +113,11 @@ export async function POST(req: NextRequest) {
 
   const VALID_CATEGORIES = new Set(['breakfast', 'starter', 'main', 'dessert', 'drink', 'cocktail', 'snack'])
   if (!VALID_CATEGORIES.has(b.category)) return fail('Catégorie invalide', 400)
+
+  const VALID_DIETS = new Set(['vegetarian', 'gluten-free', 'halal'])
+  const dietTags = Array.isArray(b.dietTags)
+    ? b.dietTags.filter((d): d is string => typeof d === 'string' && VALID_DIETS.has(d)).join(',')
+    : ''
 
   const item = await db.hotelMenuItem.create({
     data: {
@@ -125,6 +131,7 @@ export async function POST(req: NextRequest) {
       availableAt: b.availableAt?.trim().slice(0, 100) || 'room,restaurant,pool',
       prepTime: typeof b.prepTime === 'number' ? b.prepTime : 15,
       isFeatured: !!b.isFeatured,
+      dietTags,
       isAvailable: true,
     },
   })

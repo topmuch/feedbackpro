@@ -64,6 +64,7 @@ export async function GET(req: NextRequest) {
       bannerRoomUrl: hotel.bannerRoomUrl,
       bannerRestaurantUrl: hotel.bannerRestaurantUrl,
       bannerPoolUrl: hotel.bannerPoolUrl,
+      flashMessage: hotel.flashMessage,
       seoTitle: hotel.seoTitle,
       seoDescription: hotel.seoDescription,
       seoKeywords: hotel.seoKeywords,
@@ -77,6 +78,8 @@ export async function GET(req: NextRequest) {
       capacity: location.capacity,
       guestName: location.guestName,
       guestPhone: location.guestPhone,
+      checkIn: location.checkIn,
+      checkOut: location.checkOut,
       status: location.status,
     },
   })

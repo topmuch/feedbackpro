@@ -43,6 +43,7 @@ function serializeHotel(h: {
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
+  flashMessage: string | null
   seoTitle: string | null
   seoDescription: string | null
   seoKeywords: string | null
@@ -66,6 +67,7 @@ function serializeHotel(h: {
     bannerRoomUrl: h.bannerRoomUrl,
     bannerRestaurantUrl: h.bannerRestaurantUrl,
     bannerPoolUrl: h.bannerPoolUrl,
+    flashMessage: h.flashMessage,
     seoTitle: h.seoTitle,
     seoDescription: h.seoDescription,
     seoKeywords: h.seoKeywords,
@@ -115,6 +117,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.bannerRoomUrl === 'string') data.bannerRoomUrl = b.bannerRoomUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerRestaurantUrl === 'string') data.bannerRestaurantUrl = b.bannerRestaurantUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerPoolUrl === 'string') data.bannerPoolUrl = b.bannerPoolUrl.trim().slice(0, 1000) || null
+  if (typeof b.flashMessage === 'string') data.flashMessage = b.flashMessage.trim().slice(0, 200) || null
   if (typeof b.logoUrl === 'string') data.logoUrl = b.logoUrl.trim().slice(0, 1000) || null
   if (typeof b.seoTitle === 'string') data.seoTitle = b.seoTitle.trim().slice(0, 120) || null
   if (typeof b.seoDescription === 'string') data.seoDescription = b.seoDescription.trim().slice(0, 500) || null
