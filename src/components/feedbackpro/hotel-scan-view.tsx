@@ -182,19 +182,19 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#06B6D4] to-[#0891B2] text-white">
-        <Loader2 className="size-8 animate-spin" />
-        <p className="text-sm">Connexion à votre hôtel...</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0F172A] text-white">
+        <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
+        <p className="text-sm text-white/60">Connexion à votre hôtel...</p>
       </div>
     )
   }
 
   if (error || !config || !location) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F0FDFA] px-6 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0F172A] px-6 text-center">
         <AlertTriangle className="size-12 text-[#F87171]" />
-        <h1 className="text-xl font-bold text-[#064e3b]">QR code introuvable</h1>
-        <p className="text-sm text-[#1A1A1A]/60">{error ?? 'Ce QR code nest pas valide ou a été désactivé.'}</p>
+        <h1 className="text-xl font-bold text-white">QR code introuvable</h1>
+        <p className="text-sm text-white/60">{error ?? 'Ce QR code nest pas valide ou a été désactivé.'}</p>
         <Button onClick={onExit} variant="outline">Retour</Button>
       </div>
     )
@@ -203,9 +203,9 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const loc = location.loc
 
   return (
-    <div className="min-h-screen bg-[#F0FDFA]">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-[#06B6D4] to-[#0891B2] px-4 py-3 text-white shadow-md">
+    <div className="min-h-screen bg-[#0F172A]">
+      {/* Header — thème sombre */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#1E293B] px-4 py-3 text-white shadow-md">
         <div className="mx-auto flex max-w-md items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold">{config.name}</p>
@@ -247,8 +247,8 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
       </main>
 
-      {/* Sticky footer: Urgence + Conciergerie */}
-      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t bg-white px-4 py-2 shadow-lg">
+      {/* Sticky footer: Urgence + Conciergerie — thème sombre */}
+      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#1E293B] px-4 py-2 shadow-lg">
         <div className="mx-auto flex max-w-md items-center gap-2">
           <a
             href={`tel:${config.emergencyPhone ?? config.phone ?? ''}`}
@@ -331,13 +331,24 @@ function RoomMode({ config, location, qrToken, view, setView }: {
 
   return (
     <div className="space-y-4">
-      {/* Welcome card */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0891B2] p-5 text-white shadow-lg">
-        <p className="text-sm font-bold">Bienvenue{location.guestName ? `, ${location.guestName}` : ''}</p>
-        <p className="text-xs text-white/80">Chambre {location.ref} · {config.name}</p>
-        {location.checkOut && (
-          <p className="mt-1 text-[10px] text-white/70">Séjour jusqu'au {new Date(location.checkOut).toLocaleDateString('fr-FR')}</p>
-        )}
+      {/* Welcome card — grande image hero sur thème sombre */}
+      <div className="relative overflow-hidden rounded-2xl shadow-lg">
+        <img
+          src={loc === 'room' ? 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400&h=200&fit=crop'
+            : loc === 'restaurant' ? 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=200&fit=crop'
+            : 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400&h=200&fit=crop'}
+          alt={config.name}
+          className="h-32 w-full object-cover"
+          loading="lazy"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
+        <div className="absolute bottom-3 left-4 right-4">
+          <p className="text-lg font-bold text-white drop-shadow-lg">{t('welcome')}{location.guestName ? `, ${location.guestName}` : ''}</p>
+          <p className="text-xs text-white/80 drop-shadow">{t('room')} {location.ref} · {config.name}</p>
+          {location.checkOut && (
+            <p className="mt-0.5 text-[10px] text-white/60">{lang === 'en' ? 'Until' : lang === 'es' ? 'Hasta' : "Séjour jusqu'au"} {new Date(location.checkOut).toLocaleDateString('fr-FR')}</p>
+          )}
+        </div>
       </div>
 
       {/* Services grid */}
@@ -349,12 +360,12 @@ function RoomMode({ config, location, qrToken, view, setView }: {
               setView(s.id as typeof view)
               try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ }
             }}
-            className="flex flex-col items-center gap-2 rounded-2xl bg-white p-4 text-center shadow-sm transition hover:shadow-md"
+            className="flex flex-col items-center gap-2 rounded-2xl bg-[#1E293B] p-4 text-center shadow-sm transition hover:bg-[#334155]"
             style={{ borderTop: `3px solid ${s.color}` }}
           >
             <span className="text-3xl">{s.emoji}</span>
-            <span className="text-sm font-bold text-[#064e3b]">{s.label}</span>
-            <span className="text-[10px] text-[#1A1A1A]/50">{s.desc}</span>
+            <span className="text-sm font-bold text-white">{s.label}</span>
+            <span className="text-[10px] text-white/50">{s.desc}</span>
           </button>
         ))}
       </div>
@@ -622,13 +633,17 @@ function RestaurantMode({ config, location, qrToken }: {
 }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-[#F59E0B] to-[#D97706] p-5 text-white shadow-lg">
-        <p className="text-sm font-bold">🍽️ Table {location.ref}</p>
-        <p className="text-xs text-white/80">{config.name} — Restaurant</p>
+      <div className="relative overflow-hidden rounded-2xl shadow-lg">
+        <img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=200&fit=crop" alt="Restaurant" className="h-32 w-full object-cover" loading="lazy" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
+        <div className="absolute bottom-3 left-4 right-4">
+          <p className="text-lg font-bold text-white drop-shadow-lg">🍽️ Table {location.ref}</p>
+          <p className="text-xs text-white/80 drop-shadow">{config.name} — Restaurant</p>
+        </div>
       </div>
       <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-3 text-sm font-bold text-[#064e3b] shadow-sm">
+        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#334155]">
           <ConciergeBell className="size-4" /> Appeler Serveur
         </a>
       </div>
@@ -647,13 +662,17 @@ function PoolMode({ config, location, qrToken }: {
 }) {
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0EA5E9] p-5 text-white shadow-lg">
-        <p className="text-sm font-bold">🍹 {location.label ?? 'Bar Piscine ' + location.ref}</p>
-        <p className="text-xs text-white/80">{config.name}</p>
+      <div className="relative overflow-hidden rounded-2xl shadow-lg">
+        <img src="https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400&h=200&fit=crop" alt="Piscine" className="h-32 w-full object-cover" loading="lazy" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
+        <div className="absolute bottom-3 left-4 right-4">
+          <p className="text-lg font-bold text-white drop-shadow-lg">🍹 {location.label ?? 'Bar Piscine ' + location.ref}</p>
+          <p className="text-xs text-white/80 drop-shadow">{config.name}</p>
+        </div>
       </div>
       <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-3 text-sm font-bold text-[#064e3b] shadow-sm">
+        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#334155]">
           <Coffee className="size-4" /> Appeler Barman
         </a>
       </div>
