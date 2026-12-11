@@ -49,6 +49,12 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
+import { SmartImg } from '@/components/feedbackpro/smart-img'
+import {
+  AIRPORT_SERVICE_IMAGES,
+  LOAN_ITEM_IMAGES,
+  imageSourcesFor,
+} from '@/lib/service-images'
 
 // ============================================================
 // Types
@@ -89,13 +95,13 @@ const CARD_SHADOW = 'shadow-[0_4px_20px_rgba(201,169,97,0.06)]'
 
 const POLL_INTERVAL_MS = 15_000
 
-const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
-  adapter: { label: 'Adaptateurs', emoji: '🔌' },
-  charger: { label: 'Chargeurs', emoji: '⚡' },
-  headphone: { label: 'Casques', emoji: '🎧' },
-  blanket: { label: 'Plaid & Confort', emoji: '🧣' },
-  mask: { label: 'Masques de sommeil', emoji: '😴' },
-  press: { label: 'Presse', emoji: '📰' },
+const CATEGORY_META: Record<string, { label: string }> = {
+  adapter: { label: 'Adaptateurs' },
+  charger: { label: 'Chargeurs' },
+  headphone: { label: 'Casques' },
+  blanket: { label: 'Plaid & Confort' },
+  mask: { label: 'Masques de sommeil' },
+  press: { label: 'Presse' },
 }
 
 // Ordre canonique d'affichage des catégories.
@@ -108,14 +114,36 @@ const CATEGORY_ORDER: string[] = [
   'press',
 ]
 
-/** Renvoie le libellé + emoji d'une catégorie (avec fallback sûr). */
-function categoryMeta(category: string): { label: string; emoji: string } {
+/** Renvoie le libellé d'une catégorie (avec fallback sûr). */
+function categoryMeta(category: string): { label: string } {
   return (
     CATEGORY_META[category] ?? {
       label: category.charAt(0).toUpperCase() + category.slice(1),
-      emoji: '📦',
     }
   )
+}
+
+/**
+ * VRAIES PHOTOS — chaîne d'images d'une catégorie de prêt
+ * (remplace les émojis de catégorie : 🔌 ⚡ 🎧 🧣 😴 📰).
+ */
+function categoryImageSources(category: string): string[] {
+  return imageSourcesFor(LOAN_ITEM_IMAGES, category)
+}
+
+/**
+ * VRAIES PHOTOS — chaîne d'images d'un objet de prêt.
+ * Photo de la catégorie + variation entre les 2 premières images de la
+ * chaîne selon un hash stable de l'id (les items d'une même catégorie ne
+ * montrent pas tous exactement la même photo).
+ */
+function loanItemImageSources(item: LoanItem): string[] {
+  const chain = imageSourcesFor(LOAN_ITEM_IMAGES, item.category)
+  const hash = [...(item.id || '')].reduce((acc, c) => acc + c.charCodeAt(0), 0)
+  if (chain.length > 2 && hash % 2 === 1) {
+    return [chain[1], chain[0], ...chain.slice(2)]
+  }
+  return chain
 }
 
 /**
@@ -190,7 +218,6 @@ interface ItemCardProps {
 function ItemCard({ item, tableLabel, busy, onRequest }: ItemCardProps) {
   const badge = stockBadge(item.availableStock, item.lowStockThreshold)
   const exhausted = item.availableStock === 0
-  const emoji = item.emoji || '📦'
 
   return (
     <article
@@ -203,18 +230,16 @@ function ItemCard({ item, tableLabel, busy, onRequest }: ItemCardProps) {
         CARD_SHADOW,
       )}
     >
-      {/* Emoji + nom + badge */}
+      {/* Photo réelle + nom + badge */}
       <div className="flex items-start gap-3">
-        <div
+        <SmartImg
+          sources={loanItemImageSources(item)}
+          alt={item.name}
           className={cn(
-            'flex size-12 shrink-0 items-center justify-center rounded-full',
-            'bg-[#ffffff] ring-2 ring-[#efe7e0]',
+            'size-12 shrink-0 rounded-full ring-2 ring-[#efe7e0]',
             exhausted && 'grayscale',
           )}
-          aria-hidden
-        >
-          <span className="text-2xl leading-none">{emoji}</span>
-        </div>
+        />
         <div className="min-w-0 flex-1">
           <h3
             className="truncate text-base leading-snug text-[#2C2C2C]"
@@ -296,7 +321,6 @@ function ConfirmationView({
   onBack,
 }: ConfirmationViewProps) {
   const { item } = state
-  const emoji = item.emoji || '📦'
   const tracking = buildTrackingNumber(state.requestId)
 
   return (
@@ -323,7 +347,6 @@ function ConfirmationView({
       <p className="mt-3 text-sm leading-relaxed text-[#6b6b6b]">
         Le staff vous apporte{' '}
         <span className="font-semibold text-[#2C2C2C]">
-          <span aria-hidden>{emoji} </span>
           {item.name}
         </span>{' '}
         à votre{' '}
@@ -340,15 +363,11 @@ function ConfirmationView({
         )}
       >
         <div className="flex items-center gap-3">
-          <div
-            className={cn(
-              'flex size-11 shrink-0 items-center justify-center rounded-full',
-              'bg-[#ffffff] ring-2 ring-[#bc7155]/30',
-            )}
-            aria-hidden
-          >
-            <span className="text-2xl leading-none">{emoji}</span>
-          </div>
+          <SmartImg
+            sources={loanItemImageSources(item)}
+            alt={item.name}
+            className="size-11 shrink-0 rounded-full ring-2 ring-[#bc7155]/30"
+          />
           <div className="min-w-0 flex-1">
             <div className="text-[10px] uppercase tracking-wide text-[#8B6F47]">
               Objet demandé
@@ -688,9 +707,12 @@ export function VipLoanCatalog({
           </Button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="text-xl" aria-hidden>
-              📦
-            </span>
+            {/* VRAIE PHOTO — remplace l'émoji 📦 du header */}
+            <SmartImg
+              sources={imageSourcesFor(AIRPORT_SERVICE_IMAGES, 'bagage')}
+              alt="Objets de prêt"
+              className="size-9 shrink-0 rounded-xl ring-1 ring-[#efe7e0]"
+            />
             <div className="min-w-0">
               <h1
                 className="truncate text-lg leading-tight text-[#2C2C2C]"
@@ -772,11 +794,13 @@ export function VipLoanCatalog({
           <div className="space-y-8">
             {grouped.map(({ category, meta, items: catItems }) => (
               <section key={category} aria-label={meta.label}>
-                {/* Titre de catégorie */}
+                {/* Titre de catégorie — VRAIE PHOTO (remplace l'émoji) */}
                 <div className="mb-3 flex items-center gap-2">
-                  <span className="text-xl" aria-hidden>
-                    {meta.emoji}
-                  </span>
+                  <SmartImg
+                    sources={categoryImageSources(category)}
+                    alt={meta.label}
+                    className="size-9 shrink-0 rounded-lg ring-1 ring-[#efe7e0]"
+                  />
                   <h2
                     className="text-lg leading-tight text-[#2C2C2C]"
                     style={TITLE_FONT}

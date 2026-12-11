@@ -13,7 +13,7 @@
 // Retour Stripe : /dashboard/commander?succes=1 (ou ?annule=1)
 // ============================================================
 
-import { useCallback, useEffect, useState, type ComponentType } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   Package,
   MapPin,
@@ -22,9 +22,6 @@ import {
   CheckCircle2,
   Truck,
   ShieldCheck,
-  Layers,
-  Monitor,
-  FileText,
   Check,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,6 +35,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useAppStore } from "@/store/app-store"
 import { SUPPORTS, STATUT_COMMANDE_LABEL, STATUT_COMMANDE_ORDRE, type TypeSupportId } from "@/lib/constants"
 import { cn } from "@/lib/utils"
+import { SmartImg } from "@/components/feedbackpro/smart-img"
 
 // ---------- Types locaux ----------
 
@@ -70,11 +68,31 @@ function classeStatut(statut: string): string {
   }
 }
 
-/** Icônes Lucide React professionnelles par type de support (audit UX). */
-const ICONES_SUPPORT: Record<TypeSupportId, ComponentType<{ className?: string }>> = {
-  STICKERS_50: Layers,
-  CHEVALET_ACRYLIQUE: Monitor,
-  AFFICHE_A4: FileText,
+/**
+ * VRAIES PHOTOS des supports imprimés par type (demande client : plus
+ * d'icônes / émojis pour les produits — uniquement de vraies photos).
+ * Chaîne de secours SmartImg : la 1re image qui charge s'affiche, jamais
+ * d'image cassée à l'écran.
+ */
+const U_SUPPORT = (id: string) =>
+  `https://images.unsplash.com/${id}?w=400&q=80&auto=format&fit=crop`
+
+const SUPPORT_IMAGES: Record<TypeSupportId, string[]> = {
+  STICKERS_50: [
+    U_SUPPORT("photo-1586075010923-2dd4570fb338"),
+    U_SUPPORT("photo-1488459716781-31db52582fe9"),
+    U_SUPPORT("photo-1441986300917-64674bd600d8"),
+  ],
+  CHEVALET_ACRYLIQUE: [
+    U_SUPPORT("photo-1523275335684-37898b6baf30"),
+    U_SUPPORT("photo-1441986300917-64674bd600d8"),
+    U_SUPPORT("photo-1488459716781-31db52582fe9"),
+  ],
+  AFFICHE_A4: [
+    U_SUPPORT("photo-1513519245088-0e12902e5a38"),
+    U_SUPPORT("photo-1441986300917-64674bd600d8"),
+    U_SUPPORT("photo-1488459716781-31db52582fe9"),
+  ],
 }
 
 /**
@@ -350,15 +368,13 @@ export function CommanderTab() {
             >
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
-                  {/* Icône Lucide React professionnelle (audit UX : remplace les emojis) */}
-                  {(() => {
-                    const Icone = ICONES_SUPPORT[id]
-                    return (
-                      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
-                        <Icone className="h-6 w-6" />
-                      </span>
-                    )
-                  })()}
+                  {/* VRAIE PHOTO du support (demande client : plus d'icônes
+                      ni d'émojis pour les produits — que des vraies photos) */}
+                  <SmartImg
+                    sources={SUPPORT_IMAGES[id]}
+                    alt={s.label}
+                    className="h-12 w-12 shrink-0 rounded-xl ring-1 ring-border"
+                  />
                   {actif ? (
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" aria-hidden />
                   ) : (

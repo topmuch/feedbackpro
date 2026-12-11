@@ -57,7 +57,15 @@ import {
   X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getProblemEmoji, isSosZone } from "@/lib/airport-config"
+import { isSosZone } from "@/lib/airport-config"
+import { SmartImg } from "@/components/feedbackpro/smart-img"
+import {
+  AIRPORT_INCIDENT_IMAGES,
+  AIRPORT_SERVICE_IMAGES,
+  CITY_SOS_IMAGES,
+  LOAN_ITEM_IMAGES,
+  imageSourcesFor,
+} from "@/lib/service-images"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -278,6 +286,158 @@ function formaterDate(iso: string): string {
   } catch {
     return iso
   }
+}
+
+// ---------- Photos réelles des services aéroport ----------
+// Demande client : plus AUCUNE icône émoji pour les services / produits —
+// uniquement de VRAIES PHOTOS haute qualité (Unsplash). Chaque photo est une
+// chaîne de secours rendue par SmartImg → jamais d'image cassée à l'écran.
+const U = (id: string, w = 800) =>
+  `https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`
+
+/* Photos spécifiques de problématiques (chaînes avec secours éprouvées). */
+const BAGAGE_CAROUSEL_SOURCES = [U("photo-1569154941061-e231b4725ef1"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "bagage")]
+const LUGGAGE_CARRY_SOURCES = [U("photo-1581553680321-4fffae59fccd"), U("photo-1553062407-98eeb64c6a62")]
+const LUGGAGE_A_SOURCES = [U("photo-1553062407-98eeb64c6a62"), U("photo-1581553680321-4fffae59fccd")]
+const LUGGAGE_DAMAGED_SOURCES = [U("photo-1581553680321-4fffae59fccd"), U("photo-1581553680321-4fffae59fccd")]
+const TERMINAL_WAIT_SOURCES = [U("photo-1488085061387-422e29b40080"), U("photo-1436491865332-7a61a109cc05")]
+const CHECKIN_COUNTER_SOURCES = [U("photo-1521727857535-28d2047314ac"), ...TERMINAL_WAIT_SOURCES]
+
+/** Photo par code de zone (hero + headers + récap de confirmation). */
+const ZONE_PHOTO_SOURCES: Record<string, string[]> = {
+  // --- Zones historiques ---
+  bagages: BAGAGE_CAROUSEL_SOURCES,
+  sanitaires: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower"),
+  files_attente: [U("photo-1436491865332-7a61a109cc05"), U("photo-1488085061387-422e29b40080")],
+  embarquement: [U("photo-1488085061387-422e29b40080"), U("photo-1436491865332-7a61a109cc05")],
+  restauration: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "menu"),
+  // --- EXTÉRIEUR ---
+  ext_park_p1: [U("photo-1542296332-2e4473faf563"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer")],
+  ext_park_p2: [U("photo-1542296332-2e4473faf563"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer")],
+  ext_depose_min: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer"),
+  ext_taxi_off: [U("photo-1511919884226-fd3cad34687c"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer")],
+  ext_transport_pub: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer"),
+  // --- SÛRETÉ ---
+  sec_filt_std: imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "colere"),
+  sec_filt_fast: imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "colere"),
+  sec_paf: [U("photo-1519501025264-65ba15a82390"), ...imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "colere")],
+  // --- TERMINAL ---
+  term_embarq: [U("photo-1488085061387-422e29b40080"), U("photo-1436491865332-7a61a109cc05")],
+  term_bagages: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "bagage"),
+  term_checkin: [U("photo-1436491865332-7a61a109cc05"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "concierge")],
+  term_sanitaires: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower"),
+  term_san_pmr: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower"),
+  // --- COMMERCIAL ---
+  com_resto: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "menu"),
+  com_dutyfree: [U("photo-1441986300917-64674bd600d8"), U("photo-1483985988355-763728e1935b")],
+  com_lounge: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "spa"),
+  // --- SERVICE ---
+  srv_enfants: imageSourcesFor(LOAN_ITEM_IMAGES, "stroller"),
+  srv_priere: [U("photo-1519817650390-64a93db51149"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "rest")],
+  srv_medical: imageSourcesFor(CITY_SOS_IMAGES, "samu"),
+  urg_sos: imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "vol"),
+  // --- AIRLINE ---
+  airline_baggage_office: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "bagage"),
+  airline_waiting_room: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "rest"),
+  // --- VIP LOUNGE ---
+  vip_buffet: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "menu"),
+  vip_relaxation: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "spa"),
+  vip_showers: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower"),
+  vip_reception: imageSourcesFor(AIRPORT_SERVICE_IMAGES, "concierge"),
+  vip_meeting: [U("photo-1497366216548-37526070297c"), ...imageSourcesFor(AIRPORT_SERVICE_IMAGES, "concierge")],
+}
+
+/** Photo générique (zone inconnue) — conciergerie / accueil aéroport. */
+const DEFAULT_ZONE_SOURCES = imageSourcesFor(AIRPORT_SERVICE_IMAGES, "concierge")
+
+/** Bandeau pied de page « Service voyageur » — photo avion. */
+const AIRPORT_FOOTER_SOURCES = [U("photo-1436491865332-7a61a109cc05"), U("photo-1488085061387-422e29b40080")]
+
+/**
+ * Résout la photo d'une zone : code exact → nom normalisé → photo générique.
+ * (remplace l'émoji de zone renvoyé par l'API — conservé dans les payloads).
+ */
+function zoneImageSources(zone: { code: string; nom: string } | null | undefined): string[] {
+  if (!zone) return DEFAULT_ZONE_SOURCES
+  const direct = ZONE_PHOTO_SOURCES[zone.code]
+  if (direct) return direct
+  return imageSourcesFor(ZONE_PHOTO_SOURCES, zone.nom)
+}
+
+/**
+ * Photo d'une problématique voyageur — mapping mots-clés → vraie image
+ * de service (remplace PROBLEM_EMOJIS côté rendu voyageur).
+ * Chaque problème courant a sa PROPRE photo pour une lecture immédiate.
+ */
+function problemImageSources(problem: string): string[] {
+  const p = problem.toLowerCase()
+  // --- Bagages : chaque cas a sa photo distincte (endommagé AVANT tapis) ---
+  if (p.includes("endommag") || p.includes("cass") || p.includes("abîm")) {
+    return LUGGAGE_DAMAGED_SOURCES // valise abîmée
+  }
+  if (p.includes("chariot")) {
+    return LUGGAGE_CARRY_SOURCES // valises portées / chariots
+  }
+  if (p.includes("perdu") || p.includes("perte")) {
+    return LUGGAGE_A_SOURCES // bagage perdu
+  }
+  if (p.includes("tapis") || p.includes("n'est pas sur")) {
+    return BAGAGE_CAROUSEL_SOURCES // tapis roulant / carrousel bagages
+  }
+  if (p.includes("bagage") || p.includes("valise")) {
+    return LUGGAGE_DAMAGED_SOURCES
+  }
+  // --- Attente / files / guichets ---
+  if (p.includes("attente") || p.includes("long") || p.includes("file") || p.includes("guichet") || p.includes("prioritaire") || p.includes("bac")) {
+    return TERMINAL_WAIT_SOURCES // terminal aéroport
+  }
+  if (p.includes("check-in") || p.includes("checkin") || p.includes("enregistr")) {
+    return CHECKIN_COUNTER_SOURCES // comptoir enregistrement
+  }
+  if (
+    p.includes("propret") || p.includes("sale") || p.includes("poubelle") ||
+    p.includes("papier") || p.includes("savon") || p.includes("chasse") || p.includes("odeur")
+  ) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower")
+  }
+  if (p.includes("nourriture") || p.includes("plat") || p.includes("buffet") || p.includes("restauration") || p.includes("table")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "menu")
+  }
+  if (p.includes("boisson") || p.includes("caf") || p.includes("bar")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "bar")
+  }
+  if (p.includes("wi-fi") || p.includes("wifi") || p.includes("recharge") || p.includes("usb") || p.includes("borne") || p.includes("clim") || p.includes("chauffage")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "charge")
+  }
+  if (p.includes("spa") || p.includes("massage") || p.includes("détente")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "spa")
+  }
+  if (p.includes("douche") || p.includes("shower")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "shower")
+  }
+  if (p.includes("sécurit") || p.includes("secours") || p.includes("urgent")) {
+    return imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "vol")
+  }
+  if (p.includes("enfant") || p.includes("poussette")) {
+    return imageSourcesFor(LOAN_ITEM_IMAGES, "stroller")
+  }
+  if (p.includes("parking") || p.includes("barrière") || p.includes("place") || p.includes("tarif") || p.includes("navette")) {
+    return imageSourcesFor(AIRPORT_SERVICE_IMAGES, "transfer")
+  }
+  return TERMINAL_WAIT_SOURCES
+}
+
+/** Photo des tags SOS de l'écran « Demander de l'aide » (remplace 🧳 😤 🚨 🆘). */
+const SOS_TAG_IMAGES: Record<string, string[]> = {
+  "Bagage perdu": imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "bagage"),
+  "Personne énervée": imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "colere"),
+  "Affaires volées": imageSourcesFor(AIRPORT_INCIDENT_IMAGES, "vol"),
+  "Personne en détresse": imageSourcesFor(CITY_SOS_IMAGES, "urgence"),
+}
+
+/** Chaîne d'images d'un tag SOS (fallback sûr). */
+function sosTagImageSources(label: string): string[] {
+  return imageSourcesFor(SOS_TAG_IMAGES, label)
 }
 
 // ---------- Composant principal ----------
@@ -1374,16 +1534,17 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
           </div>
         </header>
 
-        {/* Hero zone — immersif avec emoji flottant */}
+        {/* Hero zone — immersif avec VRAIE PHOTO de la zone (flottante) */}
         <section className="relative z-10 mx-auto w-full max-w-md px-4 pt-8 pb-2">
           <div className="flex flex-col items-center text-center">
-            {/* Emoji dans un cercle glassmorphism avec halo */}
+            {/* Photo réelle de la zone dans un cadre glassmorphism avec halo */}
             <div className="relative">
               <div className="absolute inset-0 -m-4 rounded-full bg-gradient-to-br from-[#c98b72]/30 to-[#c98b72]/30 blur-2xl" />
-              <div className="relative flex size-24 items-center justify-center rounded-none bg-white/70 shadow-xl backdrop-blur-md ring-1 ring-white/60">
-                <span className="text-5xl leading-none" style={{ animation: 'gentleFloat 3s ease-in-out infinite' }} aria-hidden>
-                  {zoneData.emoji}
-                </span>
+              <div
+                className="relative size-24 overflow-hidden rounded-none bg-white/70 shadow-xl ring-1 ring-white/60"
+                style={{ animation: 'gentleFloat 3s ease-in-out infinite' }}
+              >
+                <SmartImg sources={zoneImageSources(zoneData)} alt={zoneData.nom} className="size-full" />
               </div>
             </div>
             <h1 className="mt-4 text-3xl font-black tracking-tight bg-gradient-to-r from-slate-900 via-[#573125] to-slate-900 bg-clip-text text-transparent">
@@ -1526,7 +1687,6 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
               <div className="grid grid-cols-2 gap-3">
                 {zoneData.problemes.map((probleme, idx) => {
                   const isSelected = highlightedProblem === probleme
-                  const emoji = getProblemEmoji(probleme)
                   const colors = BUTTON_COLORS[idx % BUTTON_COLORS.length]
                   return (
                     <button
@@ -1535,39 +1695,35 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
                       onClick={() => choisirProbleme(probleme)}
                       aria-label={`Signaler : ${probleme}`}
                       className={cn(
-                        "group relative flex flex-col items-center gap-3 overflow-hidden rounded-2xl p-4 text-center transition-all duration-300 min-h-[150px] sm:min-h-[168px]",
+                        "group relative flex items-end overflow-hidden rounded-2xl text-left transition-all duration-300",
                         "hover:-translate-y-1",
                         isSelected
                           ? cn("border-2 ring-2 shadow-lg", colors.selBorder, colors.selBg, colors.selRing, colors.glow)
-                          : "border-2 border-white bg-white/70 backdrop-blur-md shadow-md hover:shadow-xl ring-1 ring-white/60"
+                          : "border-2 border-white bg-white/70 shadow-md ring-1 ring-white/60 hover:shadow-xl"
                       )}
                     >
                       {/* Décor gradient en haut de carte (visible au hover) */}
                       <div className={cn(
-                        "absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r transition-opacity duration-300",
+                        "absolute inset-x-0 top-0 z-10 h-1.5 bg-gradient-to-r transition-opacity duration-300",
                         colors.bg,
                         isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                       )} />
 
-                      {/* Émoji dans un cercle coloré — V3 : icône EN GRAND
-                          (cercle 64-72px, emoji 36-40px) pour mettre chaque
-                          rubrique bien en évidence, harmonisé sur tous les QR. */}
-                      <div className={cn(
-                        "flex size-16 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 sm:size-[4.5rem]",
-                        isSelected
-                          ? cn("bg-gradient-to-br text-white shadow-lg", colors.bg)
-                          : "bg-gradient-to-br from-slate-100 to-slate-200 group-hover:" + colors.bg.replace('from-', 'from-').replace('to-', 'to-')
-                      )}>
-                        <span className="text-4xl leading-none sm:text-[2.5rem]" aria-hidden>
-                          {emoji}
-                        </span>
-                      </div>
+                      {/* VRAIE PHOTO de la problématique — pleine carte avec
+                          voile gradient + libellé blanc (remplace l'émoji). */}
+                      <SmartImg
+                        sources={problemImageSources(probleme)}
+                        alt={probleme}
+                        className="aspect-[4/3] w-full"
+                        imgClassName="transition duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" aria-hidden />
 
-                      {/* Texte du problème */}
+                      {/* Libellé du problème (blanc, lisible sur la photo) */}
                       <span
                         className={cn(
-                          "text-[13px] font-bold leading-snug sm:text-sm",
-                          isSelected ? colors.selText : "text-slate-700"
+                          "absolute bottom-3 left-3 right-3 text-left text-[13px] font-bold leading-snug text-white drop-shadow-md sm:text-sm",
+                          isSelected && "underline decoration-2 underline-offset-4",
                         )}
                       >
                         {probleme}
@@ -1624,7 +1780,6 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
 
   // ---------- Phase : probleme_choisi ----------
   if (phase === "probleme_choisi" && zoneData && selectedProblem) {
-    const problemEmoji = getProblemEmoji(selectedProblem)
     return (
       <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-[#faf1ec]/30 to-[#f0f1f2]/40">
         {/* --- Bandeau offline (Phase 2) : sticky en haut, au-dessus du header --- */}
@@ -1653,7 +1808,7 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
             </button>
             <div className="flex min-w-0 items-center gap-2">
               <AirportLogo zoneData={zoneData} />
-              <span className="text-xl" aria-hidden>{zoneData.emoji}</span>
+              <SmartImg sources={zoneImageSources(zoneData)} alt={zoneData.nom} className="size-8 shrink-0 rounded-lg ring-1 ring-white/30" />
               <div className="min-w-0 flex flex-col leading-tight">
                 <span className="truncate text-sm font-bold">{zoneData.nom}</span>
                 {/* Feature 3 — Heure courante */}
@@ -1672,12 +1827,12 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
         </header>
 
         <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-5">
-          {/* Problème sélectionné — carte glassmorphism avec emoji coloré */}
+          {/* Problème sélectionné — carte glassmorphism avec VRAIE PHOTO */}
           <div className="relative overflow-hidden rounded-2xl bg-white/70 p-4 shadow-lg backdrop-blur-md ring-1 ring-white/60">
             <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#bc7155] via-[#bc7155] to-[#bc7155]" />
             <div className="flex items-center gap-3">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#bc7155] to-[#a05f45] text-white shadow-md">
-                <span className="text-2xl" aria-hidden>{problemEmoji}</span>
+              <div className="size-12 shrink-0 overflow-hidden rounded-2xl shadow-md ring-1 ring-[#efe7e0]">
+                <SmartImg sources={problemImageSources(selectedProblem)} alt={selectedProblem} className="size-full" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#a05f45]">
@@ -2015,10 +2170,10 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
   // ---------- Phase : aide_sos (bouton "Demander de l'aide" autonome) ----------
   if (phase === "aide_sos" && zoneData) {
     const SOS_TAGS = [
-      { label: "Bagage perdu", icon: "🧳", color: "from-[#bc7155] to-[#a05f45]" },
-      { label: "Personne énervée", icon: "😤", color: "from-rose-500 to-red-600" },
-      { label: "Affaires volées", icon: "🚨", color: "from-red-500 to-rose-700" },
-      { label: "Personne en détresse", icon: "🆘", color: "from-rose-600 to-pink-700" },
+      { label: "Bagage perdu", img: sosTagImageSources("Bagage perdu") },
+      { label: "Personne énervée", img: sosTagImageSources("Personne énervée") },
+      { label: "Affaires volées", img: sosTagImageSources("Affaires volées") },
+      { label: "Personne en détresse", img: sosTagImageSources("Personne en détresse") },
     ]
     return (
       <div className="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 via-rose-50/30 to-pink-50/40">
@@ -2044,7 +2199,7 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
               <span className="text-xs font-bold">Retour</span>
             </button>
             <div className="flex min-w-0 items-center gap-2">
-              <span className="text-xl" aria-hidden>{zoneData.emoji}</span>
+              <SmartImg sources={zoneImageSources(zoneData)} alt={zoneData.nom} className="size-8 shrink-0 rounded-lg ring-1 ring-white/30" />
               <span className="truncate text-sm font-bold">{zoneData.nom}</span>
             </div>
             <button
@@ -2082,20 +2237,22 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
                   type="button"
                   onClick={() => setSosTag(tag.label)}
                   className={cn(
-                    "group relative flex flex-col items-center gap-3 overflow-hidden rounded-2xl p-5 text-center transition-all duration-300 min-h-[150px] sm:min-h-[168px]",
+                    "group relative flex flex-col items-center gap-3 overflow-hidden rounded-2xl p-4 text-center transition-all duration-300",
                     isSelected
                       ? cn("border-2 ring-2 shadow-lg", "border-rose-400 bg-rose-50 ring-rose-200 shadow-rose-300/50")
                       : "border-2 border-white bg-white/70 backdrop-blur-md shadow-md hover:shadow-xl ring-1 ring-white/60",
                   )}
                 >
-                  <div className={cn(
-                    "flex size-16 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-110 sm:size-[4.5rem]",
-                    isSelected
-                      ? cn("bg-gradient-to-br text-white shadow-lg", tag.color)
-                      : "bg-gradient-to-br from-slate-100 to-slate-200",
-                  )}>
-                    <span className="text-4xl leading-none sm:text-[2.5rem]" aria-hidden>{tag.icon}</span>
-                  </div>
+                  {/* VRAIE PHOTO de la situation — pleine largeur du badge */}
+                  <SmartImg
+                    sources={tag.img}
+                    alt={tag.label}
+                    className={cn(
+                      "h-24 w-full overflow-hidden rounded-xl transition-all duration-300",
+                      isSelected ? "shadow-lg ring-2 ring-rose-400" : "shadow-sm ring-1 ring-white/60",
+                    )}
+                    imgClassName="transition duration-300 group-hover:scale-105"
+                  />
                   <span className={cn(
                     "text-[13px] font-bold leading-snug sm:text-sm",
                     isSelected ? "text-rose-900" : "text-slate-700",
@@ -2280,8 +2437,8 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
               </span>
             </div>
             <div className="flex items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#bc7155] to-[#a05f45] text-white shadow-md">
-                <span className="text-xl" aria-hidden>{reportResult.zone.emoji}</span>
+              <div className="size-10 shrink-0 overflow-hidden rounded-xl shadow-md ring-1 ring-[#efe7e0]">
+                <SmartImg sources={zoneImageSources(reportResult.zone)} alt={reportResult.zone.nom} className="size-full" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#a05f45]">Zone</p>
@@ -2500,8 +2657,9 @@ export function AirportScanView({ tag, onExit }: AirportScanViewProps) {
                 "Quitter"
               )}
             </button>
-            <p className="mt-2 text-center text-xs text-slate-300">
-              ✈️ Aéroport — Service voyageur
+            <p className="mt-2 flex items-center justify-center gap-2 text-center text-xs text-slate-300">
+              <SmartImg sources={AIRPORT_FOOTER_SOURCES} alt="Aéroport" className="size-5 shrink-0 rounded-full ring-1 ring-white/20" />
+              <span>Aéroport — Service voyageur</span>
             </p>
           </div>
         </main>

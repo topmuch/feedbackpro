@@ -46,6 +46,8 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
+import { SmartImg } from '@/components/feedbackpro/smart-img'
+import { AIRPORT_SERVICE_IMAGES, imageSourcesFor } from '@/lib/service-images'
 
 // ============================================================
 // Types
@@ -141,7 +143,8 @@ const STATUS_META: Record<
   {
     labelFr: string
     labelEn: string
-    emoji: string
+    /** Point de couleur de disponibilité (remplace l'émoji 🟢🟠🔵). */
+    dotClass: string
     badgeClass: string
     ringClass: string
   }
@@ -149,7 +152,7 @@ const STATUS_META: Record<
   free: {
     labelFr: 'Libre',
     labelEn: 'Available',
-    emoji: '🟢',
+    dotClass: 'bg-emerald-500',
     badgeClass:
       'bg-[#faf1ec] text-[#8a4f3b] border-[#e7c1ae]',
     ringClass: 'ring-[#e7c1ae]/60',
@@ -157,7 +160,7 @@ const STATUS_META: Record<
   occupied: {
     labelFr: 'Occupée',
     labelEn: 'Occupied',
-    emoji: '🟠',
+    dotClass: 'bg-amber-500',
     badgeClass:
       'bg-[#faf1ec] text-[#8a4f3b] border-[#e7c1ae]',
     ringClass: 'ring-[#e7c1ae]/60',
@@ -165,7 +168,7 @@ const STATUS_META: Record<
   cleaning: {
     labelFr: 'Nettoyage',
     labelEn: 'Cleaning',
-    emoji: '🔵',
+    dotClass: 'bg-sky-500',
     badgeClass: 'bg-[#f0f1f2] text-[#2e3040] border-[#b9bbc2]',
     ringClass: 'ring-[#b9bbc2]/60',
   },
@@ -382,12 +385,13 @@ function ShowerCard({
         </div>
         <span
           className={cn(
-            'inline-flex items-center gap-1 rounded-full border px-2 py-0.5',
+            'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5',
             'text-[11px] font-semibold',
             meta.badgeClass,
           )}
         >
-          <span aria-hidden>{meta.emoji}</span>
+          {/* Point de disponibilité coloré — remplace les émojis 🟢🟠🔵 */}
+          <span aria-hidden className={cn('size-2 rounded-full', meta.dotClass)} />
           {T(meta.labelFr, meta.labelEn)}
         </span>
       </div>
@@ -897,7 +901,12 @@ export function VipShowerReservation({
           </button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="text-xl" aria-hidden>🚿</span>
+            {/* VRAIE PHOTO — remplace l'émoji 🚿 du header */}
+            <SmartImg
+              sources={imageSourcesFor(AIRPORT_SERVICE_IMAGES, 'shower')}
+              alt={T('Cabine de douche VIP', 'VIP shower cabin')}
+              className="size-9 shrink-0 rounded-xl ring-1 ring-[#efe7e0]"
+            />
             <div className="min-w-0">
               <h1
                 className="truncate text-lg leading-tight text-[#2C2C2C]"

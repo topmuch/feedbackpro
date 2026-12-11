@@ -134,6 +134,210 @@ import {
   type MyIncident,
 } from '@/lib/citizen-signalements'
 import { OrderAppView } from '@/components/feedbackpro/city-order-app'
+import { SmartImg } from '@/components/feedbackpro/smart-img'
+import {
+  CITY_MODULE_IMAGES,
+  CITY_INCIDENT_IMAGES,
+  CITY_SOS_IMAGES,
+  CITY_ARTISAN_IMAGES,
+  CITY_DEMARCHE_IMAGES,
+  imageSourcesFor,
+} from '@/lib/service-images'
+
+// ============================================================
+// Photos réelles (Unsplash) — remplacement des émojis services/produits
+// ------------------------------------------------------------
+// Refonte visuelle (même pattern que hotel-scan-view) : TOUTES les icônes
+// émojis des cartes de services / produits / catégories sont remplacées
+// par de VRAIES PHOTOS haute qualité (composant SmartImg — chaîne de
+// secours, jamais d'image cassée).
+//
+// Les clés déjà présentes dans src/lib/service-images.ts sont réutilisées
+// directement ; les ids spécifiques à cette vue sont ajoutés ci-dessous
+// avec le même helper U().
+// ============================================================
+
+const U = (id: string, w = 800, h?: number) =>
+  `https://images.unsplash.com/${id}?w=${w}${h ? `&h=${h}` : ''}&q=80&auto=format&fit=crop`
+
+/** Modules principaux (MODULES) — ids locaux → chaînes d'images. */
+const CITY_MODULE_PHOTOS: Record<string, string[]> = {
+  // Ids des types d'incident (historique citoyen « Mes signalements »)
+  emergency: CITY_SOS_IMAGES.sos,
+  report: CITY_MODULE_IMAGES.incident,
+  orientation: CITY_MODULE_IMAGES.orientation,
+  artisan: CITY_MODULE_IMAGES.artisans,
+  // Ids des modules de la page d'accueil
+  urgence: CITY_SOS_IMAGES.sos,
+  signalement: CITY_MODULE_IMAGES.incident,
+  tax_fraud: [U('photo-1519003722824-194d4455a60c'), U('photo-1541888946425-d81bb19240f5')],
+  mairie: CITY_MODULE_IMAGES.mairie,
+  artisans: CITY_MODULE_IMAGES.artisans,
+  sante: CITY_MODULE_IMAGES.sante,
+  itineraire: CITY_MODULE_IMAGES.orientation,
+  quartier_ads: CITY_ARTISAN_IMAGES.commerce,
+  ecoles: CITY_MODULE_IMAGES.education,
+  agenda: CITY_MODULE_IMAGES.evenements,
+  objets: CITY_MODULE_IMAGES.recherche,
+  bons_plans: CITY_MODULE_IMAGES.fete,
+}
+
+/**
+ * Cartes de service (ServiceCardList) — couvre TOUS les ids utilisés par
+ * les listes de cartes : Urgence, Signalement, Artisans & Commerces,
+ * Radar Taxes, Objets perdus/trouvés, Santé, Annonces du quartier, Écoles.
+ */
+const CITY_CARD_PHOTOS: Record<string, string[]> = {
+  // Urgence & sécurité
+  sos: CITY_SOS_IMAGES.sos,
+  police: CITY_SOS_IMAGES.police,
+  pompiers: CITY_SOS_IMAGES.pompiers,
+  samu: CITY_SOS_IMAGES.samu,
+  urgence: CITY_SOS_IMAGES.urgence,
+  contacts: [U('photo-1529156069898-49953e39b3ac'), U('photo-1522071820081-009f0129c71c')],
+  // Signalement (voirie, éclairage, eau, propreté, sécurité, transport)
+  ...CITY_INCIDENT_IMAGES,
+  // Artisans & commerces du quartier
+  restaurant: [U('photo-1517248135467-4c7edcad34c4'), U('photo-1414235077428-338989a2e8c0')],
+  commerce: CITY_ARTISAN_IMAGES.commerce,
+  artisan: CITY_ARTISAN_IMAGES.artisan,
+  coiffure: [U('photo-1560066984-138dadb4c035'), U('photo-1522336572468-97b06e8ef143')],
+  livraison: [U('photo-1558981403-c5f9899a28bc'), U('photo-1449965408869-eaa3f722e40d')],
+  // Radar taxes (« Protégez mon quartier »)
+  dechargement: [U('photo-1519003722824-194d4455a60c'), U('photo-1449824913935-59a10b8d2000')],
+  'rue-barree': [U('photo-1502920514313-52581002a659'), U('photo-1449824913935-59a10b8d2000')],
+  canalisation: CITY_INCIDENT_IMAGES.eau,
+  chantier: [U('photo-1541888946425-d81bb19240f5'), U('photo-1503387762-592deb58ef4e')],
+  'depot-sauvage': CITY_INCIDENT_IMAGES['propreté'],
+  // Objets perdus / trouvés
+  lost: CITY_MODULE_IMAGES.recherche,
+  found: [U('photo-1515377905703-c4788e51af15'), U('photo-1523170335258-f5ed11844a49')],
+  // Santé
+  pharmacie: CITY_MODULE_IMAGES.sante,
+  medecins: [U('photo-1576091160399-112ba8d25d1d'), U('photo-1579684385127-1ef15d508118')],
+  cliniques: [U('photo-1519494026892-80bbd2d6fd0d'), U('photo-1586773860418-d37222d8fce3')],
+  'centre-sante': [U('photo-1631217868264-e5b90bb7e133'), U('photo-1519494026892-80bbd2d6fd0d')],
+  // Annonces du quartier (vente / services / don)
+  vente: [U('photo-1483985988355-763728e1935b'), U('photo-1441986300917-64674bd600d8')],
+  service: CITY_ARTISAN_IMAGES.artisan,
+  don: [U('photo-1593113598332-cd288d649433'), U('photo-1529156069898-49953e39b3ac')],
+  // Écoles & cours
+  prive: CITY_MODULE_IMAGES.education,
+  maternel: [U('photo-1503676260728-1c00da094a0b'), U('photo-1544776193-352d25ca82cd')],
+  primaire: [U('photo-1580582932707-520aed937b7b'), U('photo-1509062522246-3755977927d7')],
+}
+
+/** Onglets Mairie dynamique (projets, état civil, impôts…). */
+const CITY_MAIRIE_PHOTOS: Record<string, string[]> = {
+  projets: CITY_CARD_PHOTOS.chantier,
+  'salle-fetes': [U('photo-1530103862676-de8c9debad1d'), U('photo-1519671482749-fd09be7ccebf')],
+  'etat-civil': CITY_DEMARCHE_IMAGES.document,
+  impots: [U('photo-1554224155-6726b3ff858f'), U('photo-1454165804606-c3d57bc86b40')],
+  legalisation: [U('photo-1450101499163-c8848c66ca85'), U('photo-1454165804606-c3d57bc86b40')],
+  urbanisme: CITY_CARD_PHOTOS.chantier,
+  autorisations: CITY_DEMARCHE_IMAGES.document,
+  secretariat: [U('photo-1573496359142-b8d87734a5a2'), U('photo-1560250097-0b93528c311a')],
+  rdv: [U('photo-1506784983877-45594efa4cbe'), U('photo-1524813686514-a57563d77965')],
+  'chef-quartier': [U('photo-1472099645785-5658abf4ff4e'), U('photo-1507003211169-0a1dd7228f2d')],
+}
+
+/** Types d'autorisations événementielles (cérémonie, sportif…). */
+const CITY_AUTORIZATION_PHOTOS: Record<string, string[]> = {
+  ceremony: [U('photo-1519741497674-611481863552'), U('photo-1530103862676-de8c9debad1d')],
+  sportif: [U('photo-1461896836934-ffe607ba8211'), U('photo-1546519638-68e109498ffc')],
+  voie_publique: [U('photo-1502920514313-52581002a659'), U('photo-1449824913935-59a10b8d2000')],
+  marche_temporaire: [U('photo-1488459716781-31db52582fe9'), U('photo-1441986300917-64674bd600d8')],
+  document: CITY_DEMARCHE_IMAGES.document,
+}
+
+/** Secteurs des projets municipaux (chips filtres + badges). */
+const CITY_SECTOR_PHOTOS: Record<string, string[]> = {
+  all: CITY_MODULE_IMAGES.incident,
+  Voirie: CITY_INCIDENT_IMAGES.voirie,
+  'Éclairage': CITY_INCIDENT_IMAGES.eclairage,
+  Eau: CITY_INCIDENT_IMAGES.eau,
+  Urbanisme: CITY_CARD_PHOTOS.chantier,
+  Transport: CITY_INCIDENT_IMAGES.transport,
+  Environnement: CITY_INCIDENT_IMAGES.environnement,
+  'Santé': CITY_MODULE_IMAGES.sante,
+  'Éducation': CITY_MODULE_IMAGES.education,
+  Culture: [U('photo-1513364776144-60967b0f800f'), U('photo-1503095396549-807759245b35')],
+  Sport: [U('photo-1461896836934-ffe607ba8211'), U('photo-1546519638-68e109498ffc')],
+  Autre: CITY_DEMARCHE_IMAGES.document,
+}
+
+/** Catégories « Bons plans & sorties ». */
+const CITY_DEAL_PHOTOS: Record<string, string[]> = {
+  all: CITY_MODULE_IMAGES.fete,
+  concert: [U('photo-1470225620780-dba8ba36b745'), U('photo-1459749411175-04bf5292ceea')],
+  festival: CITY_MODULE_IMAGES.evenements,
+  marche: [U('photo-1488459716781-31db52582fe9'), U('photo-1441986300917-64674bd600d8')],
+  exposition: [U('photo-1513364776144-60967b0f800f'), U('photo-1492684223066-81342ee5ff30')],
+  sport: [U('photo-1461896836934-ffe607ba8211'), U('photo-1546519638-68e109498ffc')],
+  famille: [U('photo-1511895426328-dc8714191300'), U('photo-1529156069898-49953e39b3ac')],
+  gastronomie: [U('photo-1504674900247-0877df9cc836'), U('photo-1484723091739-30a097e8f929')],
+  nightlife: [U('photo-1514525253161-7a46d19cd819'), U('photo-1519501025264-65ba15a82390')],
+  culture: [U('photo-1513364776144-60967b0f800f'), U('photo-1503095396549-807759245b35')],
+  loisir: [U('photo-1529156069898-49953e39b3ac'), U('photo-1492684223066-81342ee5ff30')],
+}
+
+/** Types d'événements de l'agenda citoyen. */
+const CITY_EVENT_PHOTOS: Record<string, string[]> = {
+  culturel: CITY_DEAL_PHOTOS.culture,
+  sportif: CITY_DEAL_PHOTOS.sport,
+  associatif: [U('photo-1529156069898-49953e39b3ac'), U('photo-1543269865-cbf427effbad')],
+  marche: CITY_DEAL_PHOTOS.marche,
+  festival: CITY_MODULE_IMAGES.evenements,
+}
+
+/** Destinations fréquentes (module Itinéraire). */
+const CITY_DESTINATION_PHOTOS: Record<string, string[]> = {
+  senelec: CITY_ARTISAN_IMAGES.electricien,
+  mairie: CITY_MODULE_IMAGES.mairie,
+  ecole: CITY_MODULE_IMAGES.education,
+  pharmacie: CITY_MODULE_IMAGES.sante,
+  marche: CITY_ARTISAN_IMAGES.commerce,
+  gare: CITY_MODULE_IMAGES.transport,
+}
+
+/** Véhicules des livreurs (moto, voiture, vélo, tricycle). */
+const CITY_VEHICLE_PHOTOS: Record<string, string[]> = {
+  moto: [U('photo-1558981403-c5f9899a28bc'), U('photo-1449965408869-eaa3f722e40d')],
+  voiture: [U('photo-1552519507-da3b142c6e3d'), U('photo-1494976388531-d1058494cdd8')],
+  velo: [U('photo-1485965120184-e220f721d03e'), U('photo-1517649763962-0c623066013b')],
+  tricycle: [U('photo-1544620347-c4fd4a3d5957'), U('photo-1558981403-c5f9899a28bc')],
+}
+
+/** Métiers du formulaire « Créer ma page commerce ». */
+const CITY_TRADE_PHOTOS: Record<string, string[]> = {
+  ...CITY_ARTISAN_IMAGES,
+  Restaurant: [U('photo-1517248135467-4c7edcad34c4'), U('photo-1414235077428-338989a2e8c0')],
+  Boutique: CITY_ARTISAN_IMAGES.commerce,
+  Coiffeuse: [U('photo-1560066984-138dadb4c035'), U('photo-1522336572468-97b06e8ef143')],
+  'Couturière': [U('photo-1584992236310-6edddc08acff'), U('photo-1544441893-675973e31985')],
+  'Maçon': [U('photo-1541888946425-d81bb19240f5'), U('photo-1503387762-592deb58ef4e')],
+  Pharmacie: CITY_MODULE_IMAGES.sante,
+  Autre: CITY_ARTISAN_IMAGES.commerce,
+}
+
+/** Plats par catégorie (menu restaurant premium). */
+const CITY_FOOD_PHOTOS: Record<string, string[]> = {
+  'Entrées': [U('photo-1546069901-ba9599a7e63c'), U('photo-1512621776951-a57141f2eefd')],
+  Plats: [U('photo-1504674900247-0877df9cc836'), U('photo-1467003909585-2f8a72700288')],
+  Desserts: [U('photo-1551024506-0bccd828d307'), U('photo-1565958011703-44f9829ba187')],
+  Boissons: [U('photo-1514362545857-3bc16c4c7d1b'), U('photo-1576092768241-dec231879fc3')],
+}
+
+/** Objets perdus / trouvés — catégories d'objets + dépôt. */
+const CITY_ITEM_PHOTOS: Record<string, string[]> = {
+  identite: CITY_DEMARCHE_IMAGES.document,
+  telephone: [U('photo-1511707171634-5f897ff02aa9'), U('photo-1512941937669-90a1b58e7e9c')],
+  cles: [U('photo-1553062407-98eeb64c6a62'), U('photo-1581553680321-4fffae59fccd')],
+  portefeuille: [U('photo-1627123424574-724758594e93'), U('photo-1553062407-98eeb64c6a62')],
+  autre: [U('photo-1553062407-98eeb64c6a62'), U('photo-1581553680321-4fffae59fccd')],
+  commerce: CITY_ARTISAN_IMAGES.commerce,
+  mairie: CITY_MODULE_IMAGES.mairie,
+}
 
 // ============================================================
 // Types (contrat API — formes sérialisées par /api/city/*)
@@ -3221,8 +3425,6 @@ function MainView({
           const isInverted = modStyle.textColor === '#FFFFFF'
           const bgColor = modStyle.bg
           const textColor = modStyle.textColor
-          const tileBg = tc.iconTileBg
-          const tileIconColor = isInverted ? '#1A1A1A' : '#1A1A1A'
           const arrowBg = isInverted ? '#FFFFFF' : '#FFFFFF'
           const arrowColor = '#1A1A1A'
 
@@ -3246,15 +3448,18 @@ function MainView({
                   : {}),
               }}
             >
-              {/* Tuile icône blanche (gauche) */}
+              {/* Tuile photo réelle (gauche) — remplace l'émoji du module */}
               <div
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
+                className="h-14 w-14 shrink-0 overflow-hidden transition-transform group-hover:scale-110"
                 style={{
-                  background: tileBg,
                   borderRadius: tc.iconTileRadius,
                 }}
               >
-                {mod.emoji}
+                <SmartImg
+                  sources={imageSourcesFor(CITY_MODULE_PHOTOS, mod.id)}
+                  alt={mod.title}
+                  className="h-14 w-14"
+                />
               </div>
 
               {/* Texte central */}
@@ -3427,12 +3632,16 @@ function SubViewShell({
         </button>
 
         <div className="flex items-center gap-3">
-          {/* Tuile icône blanche */}
+          {/* Tuile photo réelle — remplace l'émoji du module */}
           <div
-            className="flex h-14 w-14 items-center justify-center rounded-xl text-3xl"
-            style={{ background: tc.iconTileBg, borderRadius: tc.iconTileRadius }}
+            className="h-14 w-14 shrink-0 overflow-hidden"
+            style={{ borderRadius: tc.iconTileRadius }}
           >
-            {mod.emoji}
+            <SmartImg
+              sources={imageSourcesFor(CITY_MODULE_PHOTOS, mod.id)}
+              alt={mod.title}
+              className="h-14 w-14"
+            />
           </div>
           <div>
             <h1
@@ -3861,9 +4070,12 @@ function UrgenceView({
           {/* === Onglet « Police » === */}
           {urgenceTab === 'police' && (
             <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
-              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#1A1A1A] text-3xl shadow-md">
-                📞
-              </div>
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, 'police')}
+                alt="Police"
+                className="mx-auto mb-3 size-16 rounded-full shadow-md ring-4 ring-[#1A1A1A]/10"
+                imgClassName="rounded-full"
+              />
               <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 POLICE
               </h3>
@@ -3883,9 +4095,12 @@ function UrgenceView({
           {/* === Onglet « Pompiers » === */}
           {urgenceTab === 'pompiers' && (
             <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
-              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#DC2626] text-3xl shadow-md">
-                🔥
-              </div>
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, 'pompiers')}
+                alt="Pompiers"
+                className="mx-auto mb-3 size-16 rounded-full shadow-md ring-4 ring-[#DC2626]/20"
+                imgClassName="rounded-full"
+              />
               <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 POMPIERS
               </h3>
@@ -3905,9 +4120,12 @@ function UrgenceView({
           {/* === Onglet « SAMU / Urgences » === */}
           {urgenceTab === 'samu' && (
             <div className="rounded-2xl bg-white p-5 text-center shadow-sm">
-              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#059669] text-3xl shadow-md">
-                🏥
-              </div>
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, 'samu')}
+                alt="SAMU / Urgences"
+                className="mx-auto mb-3 size-16 rounded-full shadow-md ring-4 ring-[#059669]/20"
+                imgClassName="rounded-full"
+              />
               <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 SAMU / URGENCES
               </h3>
@@ -3927,9 +4145,12 @@ function UrgenceView({
           {/* === Onglet « Mes contacts d'urgence » === */}
           {urgenceTab === 'contacts' && (
             <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
-              <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-full bg-[#FFD700] text-3xl shadow-md">
-                👤
-              </div>
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, 'contacts')}
+                alt="Mes contacts d’urgence"
+                className="mx-auto mb-3 size-16 rounded-full shadow-md ring-4 ring-[#FFD700]/40"
+                imgClassName="rounded-full"
+              />
               <h3 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 Mes contacts d&apos;urgence
               </h3>
@@ -4088,11 +4309,19 @@ function SignalementView({
           </Button>
 
           {selected && (
-            <p className="text-center text-xs text-[#1A1A1A]/50">
-              {selected.emoji} {selected.label} → routage automatique vers{' '}
-              <strong className="font-semibold text-[#FF6B00]">
-                {selected.service}
-              </strong>
+            <p className="flex flex-wrap items-center justify-center gap-1.5 text-center text-xs text-[#1A1A1A]/50">
+              <SmartImg
+                sources={imageSourcesFor(CITY_INCIDENT_IMAGES, selected.id)}
+                alt={selected.label}
+                className="size-5 rounded-full"
+                imgClassName="rounded-full"
+              />
+              <span>
+                {selected.label} → routage automatique vers{' '}
+                <strong className="font-semibold text-[#FF6B00]">
+                  {selected.service}
+                </strong>
+              </span>
             </p>
           )}
 
@@ -5130,7 +5359,13 @@ function RestaurantOrderView({
                   }}
                   aria-pressed={orderMode === 'livrer'}
                 >
-                  <span className="text-base" aria-hidden>🛵</span>
+                  {/* Photo réelle — remplace l'émoji du mode de livraison */}
+                  <SmartImg
+                    sources={imageSourcesFor(CITY_CARD_PHOTOS, 'livraison')}
+                    alt="À livrer"
+                    className="size-6 rounded-full"
+                    imgClassName="rounded-full"
+                  />
                   À livrer
                 </button>
                 <button
@@ -5145,7 +5380,13 @@ function RestaurantOrderView({
                   }}
                   aria-pressed={orderMode === 'recuperer'}
                 >
-                  <span className="text-base" aria-hidden>🍽️</span>
+                  {/* Photo réelle — remplace l'émoji du mode sur place */}
+                  <SmartImg
+                    sources={imageSourcesFor(CITY_CARD_PHOTOS, 'restaurant')}
+                    alt="À récupérer sur place"
+                    className="size-6 rounded-full"
+                    imgClassName="rounded-full"
+                  />
                   À récupérer sur place
                 </button>
               </div>
@@ -5467,7 +5708,7 @@ function DishCard({
   )
 }
 
-/** Vignette photo d'un plat — avec fallback coloré selon la catégorie. */
+/** Vignette photo d'un plat — fallback : VRAIE PHOTO selon la catégorie. */
 function DishThumb({
   item,
   photoUrl,
@@ -5478,13 +5719,6 @@ function DishThumb({
   cat?: RoMenuItem['cat']
 }) {
   const cat = item?.cat ?? catProp
-  const palette: Record<RoMenuItem['cat'], { bg: string; emoji: string }> = {
-    Entrées: { bg: '#2D8B6F', emoji: '🥗' },
-    Plats: { bg: '#9A3412', emoji: '🍲' },
-    Desserts: { bg: '#C4785A', emoji: '🍰' },
-    Boissons: { bg: '#C9A961', emoji: '🥤' },
-  }
-  const meta = palette[cat ?? 'Plats']
   if (photoUrl) {
     return (
       <img
@@ -5495,14 +5729,14 @@ function DishThumb({
       />
     )
   }
+  // Pas de photo fournie → photo réelle de la catégorie (SmartImg,
+  // chaîne de secours → jamais d'image cassée ni d'émoji).
   return (
-    <div
-      className="flex size-[92px] shrink-0 items-center justify-center rounded-2xl text-3xl sm:size-[110px]"
-      style={{ background: `linear-gradient(135deg, ${meta.bg} 0%, ${meta.bg}AA 100%)` }}
-      aria-hidden
-    >
-      {meta.emoji}
-    </div>
+    <SmartImg
+      sources={imageSourcesFor(CITY_FOOD_PHOTOS, cat ?? 'Plats')}
+      alt={item?.name ?? cat ?? 'Plat'}
+      className="size-[92px] shrink-0 rounded-2xl sm:size-[110px]"
+    />
   )
 }
 
@@ -7214,12 +7448,16 @@ function ServiceCardList({
             className="group relative flex items-center gap-4 rounded-2xl p-4 shadow-lg transition-all hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98]"
             style={{ background: card.bg, borderRadius: '16px', color: card.text }}
           >
-            {/* Tuile icône blanche (gauche) */}
+            {/* Tuile photo réelle (gauche) — remplace l'émoji de la carte */}
             <div
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
-              style={{ background: '#FFFFFF', borderRadius: '12px' }}
+              className="h-14 w-14 shrink-0 overflow-hidden transition-transform group-hover:scale-110"
+              style={{ borderRadius: '12px' }}
             >
-              {card.emoji}
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, card.id)}
+                alt={card.label}
+                className="h-14 w-14"
+              />
             </div>
             {/* Texte central */}
             <div className="min-w-0 flex-1 text-left">
@@ -7494,12 +7732,16 @@ function MairieView({
                 className="group relative flex items-center gap-4 rounded-2xl p-4 shadow-lg transition-all hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98]"
                 style={{ background: tab.bg, borderRadius: '16px', color: tab.text }}
               >
-                {/* Tuile icône blanche (gauche) */}
+                {/* Tuile photo réelle (gauche) — remplace l'émoji du service */}
                 <div
-                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
-                  style={{ background: '#FFFFFF', borderRadius: '12px' }}
+                  className="h-14 w-14 shrink-0 overflow-hidden transition-transform group-hover:scale-110"
+                  style={{ borderRadius: '12px' }}
                 >
-                  {tab.emoji}
+                  <SmartImg
+                    sources={imageSourcesFor(CITY_MAIRIE_PHOTOS, tab.id)}
+                    alt={tab.label}
+                    className="h-14 w-14"
+                  />
                 </div>
 
                 {/* Texte central */}
@@ -7954,10 +8196,6 @@ function authorizationTypeLabel(type: string): string {
   return AUTHORIZATION_TYPES.find((t) => t.id === type)?.label ?? type
 }
 
-function authorizationTypeEmoji(type: string): string {
-  return AUTHORIZATION_TYPES.find((t) => t.id === type)?.emoji ?? '📋'
-}
-
 function authorizationTypeAmount(type: string): number {
   return AUTHORIZATION_TYPES.find((t) => t.id === type)?.amount ?? 0
 }
@@ -8179,8 +8417,13 @@ function AutorisationsView({ plate }: { plate: CityPlate }) {
                       : { borderColor: '#d5d3d4' }
                   }
                 >
-                  <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
-                    <span aria-hidden>{opt.emoji}</span>
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide">
+                    <SmartImg
+                      sources={imageSourcesFor(CITY_AUTORIZATION_PHOTOS, opt.id)}
+                      alt={opt.label}
+                      className="size-6 rounded-full"
+                      imgClassName="rounded-full"
+                    />
                     {opt.label}
                   </span>
                   <span
@@ -8420,8 +8663,13 @@ function AutorisationsView({ plate }: { plate: CityPlate }) {
                     <p className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                       {auth.title}
                     </p>
-                    <p className="mt-0.5 text-xs text-[#1A1A1A]/60">
-                      <span aria-hidden>{authorizationTypeEmoji(auth.type)}</span>{' '}
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#1A1A1A]/60">
+                      <SmartImg
+                        sources={imageSourcesFor(CITY_AUTORIZATION_PHOTOS, auth.type)}
+                        alt={authorizationTypeLabel(auth.type)}
+                        className="size-5 rounded-full"
+                        imgClassName="rounded-full"
+                      />
                       {authorizationTypeLabel(auth.type)}
                     </p>
 
@@ -8499,6 +8747,24 @@ function buildAminataConfirmation(c: Confirmation): string {
   return `${base}.`
 }
 
+/**
+ * Sources d'image pour l'écran de confirmation — remplace l'émoji géant
+ * par une VRAIE PHOTO selon le type de confirmation (émoji → photo).
+ */
+function confirmationImageSources(c: Confirmation): string[] {
+  switch (c.emoji) {
+    case '🆘':
+    case '🚨':
+      return imageSourcesFor(CITY_SOS_IMAGES, 'sos')
+    case '🟠':
+      return imageSourcesFor(CITY_INCIDENT_IMAGES, 'voirie')
+    case '🔵':
+      return imageSourcesFor(CITY_MODULE_IMAGES, 'orientation')
+    default:
+      return imageSourcesFor(CITY_DEMARCHE_IMAGES, 'document')
+  }
+}
+
 function ConfirmationView({
   confirmation,
   plateNumber,
@@ -8517,12 +8783,16 @@ function ConfirmationView({
   // affiché à l'écran.
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-6 py-10 text-center">
-      {/* Emoji géant */}
+      {/* Photo réelle — remplace l'émoji géant */}
       <div
-        className="flex size-28 items-center justify-center rounded-full bg-white shadow-lg"
+        className="size-28 overflow-hidden rounded-full bg-white shadow-lg"
         aria-hidden
       >
-        <span className="text-5xl">{confirmation.emoji}</span>
+        <SmartImg
+          sources={confirmationImageSources(confirmation)}
+          alt={confirmation.title}
+          className="size-28 rounded-full"
+        />
       </div>
 
       {/* Titre */}
@@ -9198,7 +9468,13 @@ function ProjetsView({ plate }: { plate: CityPlate }) {
                 )}
                 style={active ? { backgroundColor: meta.color } : undefined}
               >
-                <span>{meta.emoji}</span> {s === 'all' ? 'Tout' : s}
+                <SmartImg
+                  sources={imageSourcesFor(CITY_SECTOR_PHOTOS, s)}
+                  alt={s === 'all' ? 'Tout' : s}
+                  className="size-5 rounded-full"
+                  imgClassName="rounded-full"
+                />
+                {s === 'all' ? 'Tout' : s}
               </button>
             )
           })}
@@ -9230,8 +9506,14 @@ function ProjetsView({ plate }: { plate: CityPlate }) {
                 )}
                 <div className="p-4">
                   <div className="mb-1.5 flex items-center gap-2">
-                    <span className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: sMeta.color }}>
-                      {sMeta.emoji} {p.sector}
+                    <span className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: sMeta.color }}>
+                      <SmartImg
+                        sources={imageSourcesFor(CITY_SECTOR_PHOTOS, p.sector)}
+                        alt={p.sector}
+                        className="size-4 rounded-full"
+                        imgClassName="rounded-full"
+                      />
+                      {p.sector}
                     </span>
                     <span className="rounded-md px-2 py-0.5 text-[10px] font-bold text-white" style={{ backgroundColor: stMeta.color }}>
                       {stMeta.label}
@@ -9535,7 +9817,13 @@ function BonsPlansView({ plate }: { plate: CityPlate }) {
                   )}
                   style={createCategory === c.id ? { backgroundColor: c.tint } : undefined}
                 >
-                  <span>{c.emoji}</span> {c.label}
+                  <SmartImg
+                    sources={imageSourcesFor(CITY_DEAL_PHOTOS, c.id)}
+                    alt={c.label}
+                    className="size-4 rounded-full"
+                    imgClassName="rounded-full"
+                  />
+                  {c.label}
                 </button>
               ))}
             </div>
@@ -9578,7 +9866,12 @@ function BonsPlansView({ plate }: { plate: CityPlate }) {
               )}
               style={active ? { backgroundColor: c.tint } : undefined}
             >
-              <span className="text-sm">{c.emoji}</span>
+              <SmartImg
+                sources={imageSourcesFor(CITY_DEAL_PHOTOS, c.id)}
+                alt={c.label}
+                className="size-6 rounded-full"
+                imgClassName="rounded-full"
+              />
               {c.label}
             </button>
           )
@@ -9654,10 +9947,16 @@ function DealCard({ deal, featured }: { deal: WeekendDeal; featured?: boolean })
         <div className="relative h-32 w-full overflow-hidden bg-[#F5F5F5]">
           <img src={deal.imageUrl} alt={deal.title} className="size-full object-cover" />
           <span
-            className="absolute left-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
+            className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
             style={{ backgroundColor: cat.tint }}
           >
-            {cat.emoji} {cat.label}
+            <SmartImg
+              sources={imageSourcesFor(CITY_DEAL_PHOTOS, deal.category)}
+              alt={cat.label}
+              className="size-4 rounded-full"
+              imgClassName="rounded-full"
+            />
+            {cat.label}
           </span>
           {deal.isFeatured && (
             <span className="absolute right-2 top-2 rounded-md bg-[#FFD700] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1A1A1A]">
@@ -9666,9 +9965,12 @@ function DealCard({ deal, featured }: { deal: WeekendDeal; featured?: boolean })
           )}
         </div>
       ) : (
-        <div className="flex h-20 w-full items-center justify-center" style={{ backgroundColor: cat.tint }}>
-          <span className="text-4xl">{cat.emoji}</span>
-        </div>
+        // Pas d'image fournie → photo réelle de la catégorie (SmartImg)
+        <SmartImg
+          sources={imageSourcesFor(CITY_DEAL_PHOTOS, deal.category)}
+          alt={cat.label}
+          className="h-20 w-full"
+        />
       )}
 
       {/* Contenu carte — style event card avec badge date */}
@@ -10027,8 +10329,9 @@ function vehicleLabel(id: string): string {
   return VEHICLE_TYPES.find((v) => v.id === id)?.label ?? id
 }
 
-function vehicleEmoji(id: string): string {
-  return VEHICLE_TYPES.find((v) => v.id === id)?.emoji ?? '🛵'
+/** Sources d'image du véhicule d'un livreur (remplace l'émoji véhicule). */
+function vehicleImageSources(id: string): string[] {
+  return imageSourcesFor(CITY_VEHICLE_PHOTOS, id)
 }
 
 function driverStatusBadge(status: string): { label: string; bg: string; text: string } {
@@ -10228,9 +10531,12 @@ function LivraisonView({ plate }: { plate: CityPlate }) {
               return (
                 <article key={d.id} className="rounded-2xl bg-white p-4 shadow-sm">
                   <div className="flex items-start gap-3">
-                    <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#0D9488]/10 text-2xl">
-                      {vehicleEmoji(d.vehicleType)}
-                    </div>
+                    {/* Photo réelle du véhicule — remplace l'émoji */}
+                    <SmartImg
+                      sources={vehicleImageSources(d.vehicleType)}
+                      alt={vehicleLabel(d.vehicleType)}
+                      className="size-12 shrink-0 rounded-xl"
+                    />
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-bold text-[#1A1A1A]" style={TITLE_FONT}>{d.name}</h3>
                       <p className="text-[11px] text-[#1A1A1A]/55">{vehicleLabel(d.vehicleType)}{d.vehiclePlate ? ` · ${d.vehiclePlate}` : ''}</p>
@@ -10352,7 +10658,15 @@ function LivraisonView({ plate }: { plate: CityPlate }) {
                         <span className="text-xs font-bold text-[#1A1A1A]">{d.name}</span>
                         <span className="rounded-md px-2 py-0.5 text-[10px] font-bold" style={{ backgroundColor: st.bg, color: st.text }}>{st.label}</span>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#1A1A1A]/60">{vehicleEmoji(d.vehicleType)} {vehicleLabel(d.vehicleType)}{d.vehiclePlate ? ` · ${d.vehiclePlate}` : ''}</p>
+                      <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1A1A1A]/60">
+                        <SmartImg
+                          sources={vehicleImageSources(d.vehicleType)}
+                          alt={vehicleLabel(d.vehicleType)}
+                          className="size-4 rounded-full"
+                          imgClassName="rounded-full"
+                        />
+                        {vehicleLabel(d.vehicleType)}{d.vehiclePlate ? ` · ${d.vehiclePlate}` : ''}
+                      </p>
                       {d.zones && <p className="text-[11px] text-[#1A1A1A]/50">Zones : {d.zones}</p>}
                     </div>
                   )
@@ -10528,9 +10842,12 @@ function ItineraireView({ plate }: { plate: CityPlate }) {
               key={d.id}
               className="flex items-center gap-3 rounded-xl bg-[#0066CC]/5 p-3"
             >
-              <span className="text-2xl" aria-hidden>
-                {d.emoji}
-              </span>
+              {/* Photo réelle de la destination — remplace l'émoji */}
+              <SmartImg
+                sources={imageSourcesFor(CITY_DESTINATION_PHOTOS, d.id)}
+                alt={d.name}
+                className="h-10 w-10 shrink-0 rounded-xl"
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-[#1A1A1A]">
                   {d.name}
@@ -10594,10 +10911,6 @@ function eventTypeLabel(type: string): string {
 
 function eventTypeColor(type: string): string {
   return EVENT_TYPES.find((t) => t.id === type)?.color ?? '#7C3AED'
-}
-
-function eventTypeEmoji(type: string): string {
-  return EVENT_TYPES.find((t) => t.id === type)?.emoji ?? '📅'
 }
 
 /** Formate une date ISO en "sam. 12 oct. · 18:00" (français compact). */
@@ -10714,9 +11027,12 @@ function AgendaView({ plate }: { plate: CityPlate }) {
         </div>
       ) : events.length === 0 ? (
         <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
-          <span className="text-4xl" aria-hidden>
-            📅
-          </span>
+          {/* Photo réelle — remplace l'émoji d'état vide */}
+          <SmartImg
+            sources={imageSourcesFor(CITY_MODULE_IMAGES, 'evenements')}
+            alt="Événements à venir"
+            className="h-28 w-full rounded-xl"
+          />
           <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
             Aucun événement à venir dans votre quartier
           </p>
@@ -10736,7 +11052,6 @@ function AgendaView({ plate }: { plate: CityPlate }) {
           {/* Cartes événements — style event card avec badge date noir */}
           {events.map((ev) => {
             const color = eventTypeColor(ev.type)
-            const emoji = eventTypeEmoji(ev.type)
             const typeLabel = eventTypeLabel(ev.type)
             // Badge date style DealCard (ex: "15" + "DEC")
             const dateObj = new Date(ev.eventDate)
@@ -10759,8 +11074,13 @@ function AgendaView({ plate }: { plate: CityPlate }) {
                   className="flex h-16 w-full items-center justify-between px-4"
                   style={{ backgroundColor: color }}
                 >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-white">
-                    <span aria-hidden className="text-base">{emoji}</span>
+                  <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
+                    <SmartImg
+                      sources={imageSourcesFor(CITY_EVENT_PHOTOS, ev.type)}
+                      alt={typeLabel}
+                      className="size-8 rounded-full ring-1 ring-white/40"
+                      imgClassName="rounded-full"
+                    />
                     {typeLabel}
                   </span>
                 </div>
@@ -10979,7 +11299,12 @@ function AgendaEventForm({
                   : { borderColor: '#d5d3d4' }
               }
             >
-              <span aria-hidden>{opt.emoji}</span>
+              <SmartImg
+                sources={imageSourcesFor(CITY_EVENT_PHOTOS, opt.id)}
+                alt={opt.label}
+                className="size-8 rounded-full"
+                imgClassName="rounded-full"
+              />
               {opt.label}
             </button>
           ))}
@@ -11149,10 +11474,6 @@ function lostFoundCategoryColor(cat: string): string {
   return LOST_FOUND_CATEGORIES.find((c) => c.id === cat)?.color ?? '#059669'
 }
 
-function lostFoundCategoryEmoji(cat: string): string {
-  return LOST_FOUND_CATEGORIES.find((c) => c.id === cat)?.emoji ?? '📦'
-}
-
 /**
  * Calcule le nombre de jours avant expiration d&apos;un objet.
  * Retourne null si expiresAt est absent ou déjà dépassé.
@@ -11277,9 +11598,12 @@ function LostFoundView({ plate }: { plate: CityPlate }) {
         }}
       >
         <div className="flex items-center gap-2">
-          <span className="text-xl" aria-hidden>
-            {selectedType === 'lost' ? '🔎' : '💎'}
-          </span>
+          <SmartImg
+            sources={imageSourcesFor(CITY_CARD_PHOTOS, selectedType ?? 'lost')}
+            alt={selectedType === 'lost' ? 'Objets perdus' : 'Objets trouvés'}
+            className="size-9 rounded-full ring-2 ring-white/40"
+            imgClassName="rounded-full"
+          />
           <h2 className="text-sm font-bold uppercase tracking-wide text-white/90">
             {selectedType === 'lost' ? 'Objets perdus' : 'Objets trouvés'}
           </h2>
@@ -11305,9 +11629,12 @@ function LostFoundView({ plate }: { plate: CityPlate }) {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
-          <span className="text-4xl" aria-hidden>
-            🔍
-          </span>
+          {/* Photo réelle — remplace l'émoji d'état vide */}
+          <SmartImg
+            sources={imageSourcesFor(CITY_MODULE_IMAGES, 'recherche')}
+            alt="Objets déclarés"
+            className="h-28 w-full rounded-xl"
+          />
           <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
             Aucun objet déclaré pour le moment
           </p>
@@ -11351,10 +11678,15 @@ function LostFoundView({ plate }: { plate: CityPlate }) {
                 {/* En-tête : badge catégorie + date relative */}
                 <div className="mb-2 flex items-center justify-between">
                   <span
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
                     style={{ backgroundColor: `${catColor}15`, color: catColor }}
                   >
-                    <span aria-hidden>{lostFoundCategoryEmoji(item.itemCategory)}</span>
+                    <SmartImg
+                      sources={imageSourcesFor(CITY_ITEM_PHOTOS, item.itemCategory)}
+                      alt={lostFoundCategoryLabel(item.itemCategory)}
+                      className="size-4 rounded-full"
+                      imgClassName="rounded-full"
+                    />
                     {lostFoundCategoryLabel(item.itemCategory)}
                   </span>
                   <span className="text-[10px] font-medium text-[#1A1A1A]/55">
@@ -11561,7 +11893,12 @@ function LostFoundForm({
                   : { borderColor: '#d5d3d4' }
               }
             >
-              <span aria-hidden>{opt.emoji}</span>
+              <SmartImg
+                sources={imageSourcesFor(CITY_CARD_PHOTOS, opt.id)}
+                alt={opt.label}
+                className="size-6 rounded-full"
+                imgClassName="rounded-full"
+              />
               {opt.label}
             </button>
           ))}
@@ -11640,7 +11977,12 @@ function LostFoundForm({
                   : { borderColor: '#d5d3d4' }
               }
             >
-              <span aria-hidden>{opt.emoji}</span>
+              <SmartImg
+                sources={imageSourcesFor(CITY_ITEM_PHOTOS, opt.id)}
+                alt={opt.label}
+                className="size-6 rounded-full"
+                imgClassName="rounded-full"
+              />
               {opt.label}
             </button>
           ))}
@@ -11815,9 +12157,12 @@ function AnnoncesView({ plate }: { plate: CityPlate }) {
   if (annonces.length === 0) {
     return (
       <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
-        <span className="text-4xl" aria-hidden>
-          📣
-        </span>
+        {/* Photo réelle — remplace l'émoji d'état vide */}
+        <SmartImg
+          sources={imageSourcesFor(CITY_MODULE_IMAGES, 'annonce')}
+          alt="Annonces municipales"
+          className="h-28 w-full rounded-xl"
+        />
         <p className="mt-3 text-sm font-semibold text-[#1A1A1A]" style={TITLE_FONT}>
           Aucune annonce municipale pour le moment.
         </p>
@@ -12300,7 +12645,12 @@ function SanteView({ plate }: { plate: CityPlate }) {
         (activeSanteTab === 'cliniques' || activeSanteTab === 'centre-sante') && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
-          <span className="text-base" aria-hidden>🏥</span>
+          {/* Photo réelle — remplace l'émoji de section */}
+          <SmartImg
+            sources={imageSourcesFor(CITY_CARD_PHOTOS, activeSanteTab === 'cliniques' ? 'cliniques' : 'centre-sante')}
+            alt={activeSanteTab === 'cliniques' ? 'Cliniques' : 'Centres de santé'}
+            className="size-8 rounded-xl"
+          />
           <h3
             className="text-base font-bold"
             style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
@@ -12330,7 +12680,12 @@ function SanteView({ plate }: { plate: CityPlate }) {
       {!loadingProviders && !providerError && activeSanteTab === 'medecins' && (
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-0.5">
-          <span className="text-base" aria-hidden>👨‍⚕️</span>
+          {/* Photo réelle — remplace l'émoji de section */}
+          <SmartImg
+            sources={imageSourcesFor(CITY_CARD_PHOTOS, 'medecins')}
+            alt="Médecins"
+            className="size-8 rounded-xl"
+          />
           <h3
             className="text-base font-bold"
             style={{ ...PLAYFAIR_FONT, color: AMINATA_TOKENS.texte }}
@@ -14242,12 +14597,12 @@ function CitizenRegistrationModal({
         {/* Header */}
         <div className="mb-5 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div
-              className="flex h-12 w-12 items-center justify-center rounded-xl text-2xl"
-              style={{ background: '#FFD700' }}
-            >
-              {isSchool ? '🏫' : '🪪'}
-            </div>
+            {/* Photo réelle — remplace l'émoji (école / pièce d'identité) */}
+            <SmartImg
+              sources={isSchool ? imageSourcesFor(CITY_MODULE_IMAGES, 'education') : imageSourcesFor(CITY_DEMARCHE_IMAGES, 'document')}
+              alt={isSchool ? 'Pointage école' : 'Identification rapide'}
+              className="h-12 w-12 rounded-xl ring-2 ring-[#FFD700]"
+            />
             <div>
               <h2 className="text-lg font-bold text-[#1A1A1A]" style={TITLE_FONT}>
                 {isSchool ? 'Pointage école' : 'Identification rapide'}
@@ -14666,12 +15021,12 @@ function SchoolCheckinView({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div
-              className="flex h-12 w-12 items-center justify-center bg-white"
-              style={{ borderRadius: '14px' }}
-            >
-              <span className="text-2xl">🏫</span>
-            </div>
+            {/* Photo réelle de l'école — remplace l'émoji */}
+            <SmartImg
+              sources={imageSourcesFor(CITY_MODULE_IMAGES, 'education')}
+              alt="Pointage école"
+              className="h-12 w-12 rounded-xl"
+            />
             <div>
               <p className="text-sm font-bold uppercase tracking-wider text-white">
                 Pointage école
@@ -14876,15 +15231,27 @@ function SchoolCheckinConfirmation({
     },
   }[status]
 
+  // Photo réelle du cercle de confirmation — remplace l'émoji géant.
+  const checkinImageSources =
+    status === 'sos'
+      ? imageSourcesFor(CITY_SOS_IMAGES, 'sos')
+      : status === 'left'
+        ? imageSourcesFor(CITY_MODULE_IMAGES, 'transport')
+        : imageSourcesFor(CITY_MODULE_IMAGES, 'education')
+
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-6 py-10 text-center">
-      {/* Cercle de confirmation */}
+      {/* Cercle de confirmation — photo réelle */}
       <div
-        className="flex size-28 items-center justify-center rounded-full shadow-lg"
+        className="size-28 overflow-hidden rounded-full shadow-lg"
         style={{ background: config.bg }}
         aria-hidden
       >
-        <span className="text-5xl">{config.emoji}</span>
+        <SmartImg
+          sources={checkinImageSources}
+          alt={config.title}
+          className="size-28 rounded-full"
+        />
       </div>
 
       {/* Titre */}
@@ -15165,9 +15532,12 @@ function MesSignalementsView({
                     className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-[#FAFAF7]"
                     aria-expanded={expanded}
                   >
-                    <span className="text-2xl" aria-hidden>
-                      {tv.emoji}
-                    </span>
+                    {/* Photo réelle du type d'incident — remplace l'émoji */}
+                    <SmartImg
+                      sources={imageSourcesFor(CITY_MODULE_PHOTOS, inc.type)}
+                      alt={tv.label}
+                      className="h-12 w-12 shrink-0 rounded-xl"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {inc.category && (
@@ -15981,7 +16351,12 @@ function CommerceCreateForm({
                       : 'bg-[#F5F5F5] text-[#1A1A1A]/70 hover:bg-[#EAEAEA]',
                   )}
                 >
-                  <span>{t.emoji}</span>
+                  <SmartImg
+                    sources={imageSourcesFor(CITY_TRADE_PHOTOS, t.id)}
+                    alt={t.label}
+                    className="size-6 rounded-full"
+                    imgClassName="rounded-full"
+                  />
                   {t.label}
                 </button>
               ))}

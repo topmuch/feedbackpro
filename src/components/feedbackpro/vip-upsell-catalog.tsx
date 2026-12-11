@@ -40,6 +40,12 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/hooks/use-toast'
+import { SmartImg } from '@/components/feedbackpro/smart-img'
+import {
+  TABLE_DRINK_IMAGES,
+  UPSELL_IMAGES,
+  imageSourcesFor,
+} from '@/lib/service-images'
 import {
   Dialog,
   DialogContent,
@@ -100,24 +106,45 @@ const TITLE_FONT = {
 
 const CARD_SHADOW = 'shadow-[0_4px_20px_rgba(201,169,97,0.06)]'
 
+/**
+ * VRAIES PHOTOS — URL Unsplash (grande qualité : w=800, q=80, auto=format).
+ * Toutes les icônes émoji des offres et moyens de paiement sont remplacées
+ * par de vraies photos rendues via SmartImg (chaîne de secours intégrée).
+ */
+const U = (id: string, w = 800) =>
+  `https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`
+
+/** Fallback sûr commun aux moyens de paiement (boutique / comptoir). */
+const PAYMENT_IMAGE_FALLBACK = imageSourcesFor(UPSELL_IMAGES, 'dutyfree')
+
 const PAYMENT_METHODS: Array<{
   value: PaymentMethod
   label: string
-  emoji: string
+  images: string[]
   hint: string
   badgeClass: string
 }> = [
   {
     value: 'wave',
     label: 'Wave',
-    emoji: '🌊',
+    // 🌊 → VRAIE PHOTO de vague (identité visuelle de l'app Wave)
+    images: [
+      U('photo-1505118380757-91f5f5632de0'),
+      U('photo-1439405326854-014607f694d7'),
+      ...PAYMENT_IMAGE_FALLBACK,
+    ],
     hint: 'Paiement mobile instantané',
     badgeClass: 'bg-[#f0f1f2] text-[#2e3040] border-[#b9bbc2]',
   },
   {
     value: 'orange_money',
     label: 'Orange Money',
-    emoji: '🟠',
+    // 🟠 → VRAIE PHOTO d'orange (identité visuelle de l'app Orange Money)
+    images: [
+      U('photo-1547514701-42782101795e'),
+      U('photo-1582979512210-99b6a53386f9'),
+      ...PAYMENT_IMAGE_FALLBACK,
+    ],
     hint: 'Compte Orange Money',
     badgeClass:
       'bg-[#faf1ec] text-[#8a4f3b] border-[#e7c1ae]',
@@ -125,7 +152,12 @@ const PAYMENT_METHODS: Array<{
   {
     value: 'cash',
     label: 'Espèces',
-    emoji: '💵',
+    // 💵 → VRAIE PHOTO de billets (règlement en espèces)
+    images: [
+      U('photo-1526304640581-d334cdbbf45e'),
+      U('photo-1553729459-efe14ef6055d'),
+      ...PAYMENT_IMAGE_FALLBACK,
+    ],
     hint: 'Règlement au staff à votre table',
     badgeClass: 'bg-[#faf1ec] text-[#8a4f3b] border-[#e7c1ae]',
   },
@@ -160,11 +192,29 @@ function prettyCategory(cat: string | null): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
 }
 
-/** Renvoie un emoji par défaut si l'offre n'en a pas. */
-function offerEmoji(offer: UpsellOffer): string {
-  if (offer.emoji && offer.emoji.trim()) return offer.emoji.trim()
-  if (offer.type === 'dutyfree') return '🎁'
-  return '✨'
+/**
+ * VRAIES PHOTOS — chaîne d'images d'une offre (remplace offerEmoji).
+ * Clé de recherche : catégorie de l'offre (spa, massage, food…) puis
+ * mots-clés du titre, sinon type. Fallback générique garanti en bout de
+ * chaîne via imageSourcesFor → jamais d'image cassée.
+ */
+function offerImageSources(offer: UpsellOffer): string[] {
+  if (offer.type === 'dutyfree') return imageSourcesFor(UPSELL_IMAGES, 'dutyfree')
+  const cat = (offer.category ?? '').trim()
+  if (cat) return imageSourcesFor(UPSELL_IMAGES, cat)
+  const title = offer.title.toLowerCase()
+  if (title.includes('spa')) return imageSourcesFor(UPSELL_IMAGES, 'spa')
+  if (title.includes('massage')) return imageSourcesFor(UPSELL_IMAGES, 'massage')
+  if (title.includes('piscine') || title.includes('pool')) return imageSourcesFor(UPSELL_IMAGES, 'pool')
+  if (title.includes('douche') || title.includes('shower')) return imageSourcesFor(UPSELL_IMAGES, 'shower')
+  if (title.includes('transfert') || title.includes('navette')) return imageSourcesFor(UPSELL_IMAGES, 'transfer')
+  if (title.includes('champagne') || title.includes('cocktail') || title.includes('boisson') || title.includes('drink')) {
+    return imageSourcesFor(UPSELL_IMAGES, 'drink')
+  }
+  if (title.includes('repas') || title.includes('menu') || title.includes('plateau') || title.includes('food')) {
+    return imageSourcesFor(UPSELL_IMAGES, 'food')
+  }
+  return imageSourcesFor(UPSELL_IMAGES, offer.type)
 }
 
 // ============================================================
@@ -178,13 +228,13 @@ interface OfferCardProps {
 }
 
 function OfferCard({ offer, onReserve, busy }: OfferCardProps) {
-  const emoji = offerEmoji(offer)
+  const images = offerImageSources(offer)
   const outOfStock = typeof offer.stock === 'number' && offer.stock === 0
 
   return (
     <article
       className={cn(
-        'flex flex-col rounded-xl border border-[#efe7e0] bg-white p-5',
+        'group flex flex-col overflow-hidden rounded-xl border border-[#efe7e0] bg-white',
         'transition-all duration-200',
         CARD_SHADOW,
         outOfStock
@@ -192,75 +242,78 @@ function OfferCard({ offer, onReserve, busy }: OfferCardProps) {
           : 'hover:border-[#bc7155]/40 hover:shadow-[0_8px_28px_rgba(201,169,97,0.12)]',
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <span
-          className="text-4xl leading-none"
-          aria-hidden
-          style={{ fontFamily: '"Apple Color Emoji","Segoe UI Emoji",sans-serif' }}
-        >
-          {emoji}
-        </span>
+      {/* VRAIE PHOTO de l'offre — pleine carte, remplace l'émoji géant */}
+      <SmartImg
+        sources={images}
+        alt={offer.title}
+        className={cn('aspect-[4/3] w-full', outOfStock && 'grayscale')}
+        imgClassName="transition duration-300 group-hover:scale-105"
+      />
+
+      <div className="flex flex-1 flex-col p-5">
         {offer.category && (
-          <span
+          <div className="flex justify-end">
+            <span
+              className={cn(
+                'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                'border-[#efe7e0] bg-[#ffffff] text-[#8B6F47]',
+              )}
+            >
+              {prettyCategory(offer.category)}
+            </span>
+          </div>
+        )}
+
+        <h3
+          className={cn('text-lg leading-tight text-[#2C2C2C]', offer.category ? 'mt-2' : 'mt-0')}
+          style={TITLE_FONT}
+        >
+          {offer.title}
+        </h3>
+
+        {offer.description && (
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-[#6b6b6b]">
+            {offer.description}
+          </p>
+        )}
+
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-medium uppercase tracking-wide text-[#8B6F47]">
+              Prix
+            </div>
+            <div
+              className="text-xl font-semibold text-[#2C2C2C]"
+              style={TITLE_FONT}
+            >
+              {formatFcfa(offer.priceFcfa)}
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            disabled={outOfStock || busy}
+            onClick={() => onReserve(offer)}
             className={cn(
-              'rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
-              'border-[#efe7e0] bg-[#ffffff] text-[#8B6F47]',
+              'h-9 rounded-md px-4 text-sm font-semibold text-white',
+              'bg-[#bc7155] hover:bg-[#B8974A] active:bg-[#A6863C]',
+              'shadow-sm transition-colors',
+              'disabled:cursor-not-allowed disabled:opacity-50',
             )}
           >
-            {prettyCategory(offer.category)}
-          </span>
-        )}
-      </div>
-
-      <h3
-        className="mt-4 text-lg leading-tight text-[#2C2C2C]"
-        style={TITLE_FONT}
-      >
-        {offer.title}
-      </h3>
-
-      {offer.description && (
-        <p className="mt-2 flex-1 text-sm leading-relaxed text-[#6b6b6b]">
-          {offer.description}
-        </p>
-      )}
-
-      <div className="mt-4 flex items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-wide text-[#8B6F47]">
-            Prix
-          </div>
-          <div
-            className="text-xl font-semibold text-[#2C2C2C]"
-            style={TITLE_FONT}
-          >
-            {formatFcfa(offer.priceFcfa)}
-          </div>
+            {busy ? (
+              <>
+                <Loader2 className="size-4 animate-spin" /> Réservation…
+              </>
+            ) : outOfStock ? (
+              'Épuisé'
+            ) : (
+              <>
+                <Sparkles className="size-4" /> Réserver
+              </>
+            )}
+          </Button>
         </div>
-
-        <Button
-          type="button"
-          disabled={outOfStock || busy}
-          onClick={() => onReserve(offer)}
-          className={cn(
-            'h-9 rounded-md px-4 text-sm font-semibold text-white',
-            'bg-[#bc7155] hover:bg-[#B8974A] active:bg-[#A6863C]',
-            'shadow-sm transition-colors',
-            'disabled:cursor-not-allowed disabled:opacity-50',
-          )}
-        >
-          {busy ? (
-            <>
-              <Loader2 className="size-4 animate-spin" /> Réservation…
-            </>
-          ) : outOfStock ? (
-            'Épuisé'
-          ) : (
-            <>
-              <Sparkles className="size-4" /> Réserver
-            </>
-          )}
-        </Button>
       </div>
     </article>
   )
@@ -367,20 +420,18 @@ function PaymentDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Récap offre */}
+        {/* Récap offre — VRAIE PHOTO (remplace l'émoji) */}
         <div
           className={cn(
             'flex items-center gap-3 rounded-lg border border-[#efe7e0]',
             'bg-[#ffffff] p-4',
           )}
         >
-          <span
-            className="text-3xl"
-            aria-hidden
-            style={{ fontFamily: '"Apple Color Emoji","Segoe UI Emoji",sans-serif' }}
-          >
-            {offerEmoji(offer)}
-          </span>
+          <SmartImg
+            sources={offerImageSources(offer)}
+            alt={offer.title}
+            className="size-12 shrink-0 rounded-lg ring-1 ring-[#efe7e0]"
+          />
           <div className="min-w-0 flex-1">
             <div
               className="truncate text-base font-semibold text-[#2C2C2C]"
@@ -428,15 +479,11 @@ function PaymentDialog({
                   value={pm.value}
                   className="border-[#bc7155] text-[#bc7155]"
                 />
-                <span
-                  className="text-2xl"
-                  aria-hidden
-                  style={{
-                    fontFamily: '"Apple Color Emoji","Segoe UI Emoji",sans-serif',
-                  }}
-                >
-                  {pm.emoji}
-                </span>
+                <SmartImg
+                  sources={pm.images}
+                  alt={pm.label}
+                  className="size-10 shrink-0 rounded-full ring-2 ring-[#efe7e0]"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-[#2C2C2C]">
                     {pm.label}
@@ -696,7 +743,12 @@ export function VipUpsellCatalog({
           </button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="text-xl" aria-hidden>🥂</span>
+            {/* VRAIE PHOTO — remplace l'émoji 🥂 du header */}
+            <SmartImg
+              sources={imageSourcesFor(TABLE_DRINK_IMAGES, 'champagne')}
+              alt="Salon VIP"
+              className="size-9 shrink-0 rounded-xl ring-1 ring-[#efe7e0]"
+            />
             <div className="min-w-0">
               <h1
                 className="truncate text-lg leading-tight text-[#2C2C2C]"

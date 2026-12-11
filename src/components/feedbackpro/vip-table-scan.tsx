@@ -52,6 +52,15 @@ import { Input } from '@/components/ui/input'
 import { VipUpsellCatalog } from '@/components/feedbackpro/vip-upsell-catalog'
 import { VipShowerReservation } from '@/components/feedbackpro/vip-shower-reservation'
 import { VipLoanCatalog } from '@/components/feedbackpro/vip-loan-catalog'
+// Task 1-b — VRAIES PHOTOS (Unsplash) au lieu des émojis services/produits
+import { SmartImg } from '@/components/feedbackpro/smart-img'
+import {
+  TABLE_SERVICE_IMAGES,
+  TABLE_ISSUE_IMAGES,
+  TABLE_DRINK_IMAGES,
+  LOAN_ITEM_IMAGES,
+  imageSourcesFor,
+} from '@/lib/service-images'
 
 // ============================================================
 // Types
@@ -320,6 +329,81 @@ const CONCIERGE_TYPES = [
   { id: 'reunion', label: 'Salle de réunion', labelEn: 'Meeting room', emoji: '💼' },
   { id: 'autre', label: 'Autre demande', labelEn: 'Other request', emoji: '🎁' },
 ] as const
+
+// ============================================================
+// Task 1-b — IMAGES RÉELLES (Unsplash) au lieu des émojis.
+// Chaque entrée est une CHAÎNE DE SECOURS (SmartImg) : la première
+// photo qui se charge s'affiche, image générique en dernier recours.
+// ============================================================
+const unsplash = (id: string, w = 800) =>
+  `https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`
+
+// ÉCRAN 2 — Actions : une vraie photo par type de demande (pastille)
+const ACTION_IMAGE_SOURCES: Record<RequestType, string[]> = {
+  refreshment: TABLE_SERVICE_IMAGES.drinks,
+  menu: TABLE_SERVICE_IMAGES.menu,
+  shower: TABLE_SERVICE_IMAGES.shower,
+  charger: TABLE_SERVICE_IMAGES.charge,
+  upsell: TABLE_SERVICE_IMAGES.spa,
+  loan: TABLE_SERVICE_IMAGES.package,
+  concierge: TABLE_SERVICE_IMAGES.bell,
+  problem: TABLE_ISSUE_IMAGES.autre,
+  rating: TABLE_SERVICE_IMAGES.premium,
+}
+
+// ÉCRAN 1 — Cartes de service : photo plein carte (façon hôtel)
+const SERVICE_CARD_IMAGE_SOURCES: Record<string, string[]> = {
+  detente: TABLE_SERVICE_IMAGES.premium,
+  gastro: TABLE_SERVICE_IMAGES.bar,
+  bienetre: TABLE_SERVICE_IMAGES.shower,
+  concierge: TABLE_SERVICE_IMAGES.bell,
+}
+
+// Zones du salon — sélecteur global + modale d'emplacement
+const ZONE_IMAGE_SOURCES: Record<string, string[]> = {
+  main: [unsplash('photo-1520250497591-112f2f40a3f4'), unsplash('photo-1566073771259-6a8506099945')],
+  buffet: [unsplash('photo-1504674900247-0877df9cc836'), unsplash('photo-1484723091739-30a097e8f929')],
+  relaxation: [unsplash('photo-1544161515-4ab6ce6db874'), unsplash('photo-1631049307264-da0ec9d70304')],
+  terrasse: [unsplash('photo-1566073771259-6a8506099945'), unsplash('photo-1520250497591-112f2f40a3f4')],
+  meeting: [unsplash('photo-1497366216548-37526070297c'), unsplash('photo-1431540015161-0bf868a2d407')],
+}
+
+// Concierge — types de demande (taxi, vol, appel, réunion, autre)
+const CONCIERGE_IMAGE_SOURCES: Record<string, string[]> = {
+  taxi: [unsplash('photo-1449965408869-eaa3f722e40d'), unsplash('photo-1544620347-c4fd4a3d5957')],
+  vol: [unsplash('photo-1436491865332-7a61a109cc05'), unsplash('photo-1556388158-158ea5ccacbd')],
+  appel: [unsplash('photo-1512941937669-90a1b58e7e9c'), unsplash('photo-1523206489230-c012c64b2b48')],
+  reunion: [unsplash('photo-1497366216548-37526070297c'), unsplash('photo-1431540015161-0bf868a2d407')],
+  autre: TABLE_ISSUE_IMAGES.autre,
+}
+
+// Prêt Express — mots-clés nom/catégorie → photo d'objet réel
+const LOAN_KEYWORD_IMAGES: { re: RegExp; sources: string[] }[] = [
+  { re: /chargeur|charger|adaptateur|adapter|c[âa]ble|usb|batterie|powerbank/i, sources: LOAN_ITEM_IMAGES.charger },
+  { re: /casque|[eé]coute|headphone|earbud|audio/i, sources: LOAN_ITEM_IMAGES.headphone },
+  { re: /plaid|couverture|blanket|coussin/i, sources: LOAN_ITEM_IMAGES.blanket },
+  { re: /presse|magazine|journal|press|livre|book|lecture/i, sources: LOAN_ITEM_IMAGES.press },
+  { re: /parapluie|umbrella|pluie/i, sources: LOAN_ITEM_IMAGES.umbrella },
+  { re: /masque|mask|sommeil|sleep/i, sources: LOAN_ITEM_IMAGES.mask },
+  { re: /poussette|stroller|b[ée]b[ée]|baby/i, sources: LOAN_ITEM_IMAGES.stroller },
+  { re: /fauteuil roulant|wheelchair|roulant/i, sources: LOAN_ITEM_IMAGES.wheelchair },
+]
+
+/** Chaîne d'images d'un objet de prêt : id → mots-clés → générique. */
+function loanItemSources(item: QuickLoanItem): string[] {
+  const chain: string[] = [...(LOAN_ITEM_IMAGES[item.id] ?? [])]
+  const kw = LOAN_KEYWORD_IMAGES.find(({ re }) =>
+    re.test(`${item.name} ${item.category ?? ''}`),
+  )
+  if (kw) {
+    for (const s of kw.sources) if (!chain.includes(s)) chain.push(s)
+  }
+  // Termine TOUJOURS par une image générique (imageSourcesFor le garantit)
+  for (const s of imageSourcesFor(LOAN_ITEM_IMAGES, item.category || item.id)) {
+    if (!chain.includes(s)) chain.push(s)
+  }
+  return chain
+}
 
 const ZONE_LABELS: Record<string, string> = {
   main: 'Espace Principal',
@@ -1925,7 +2009,9 @@ export function VipTableScan({
     } else if (confirmation.type === 'problem' && meta) {
       const tagLabels = (meta.tags ?? []).map((id: string) => {
         const t = PROBLEM_TAGS.find((p) => p.id === id)
-        return t ? `${t.emoji} ${libelleTag(id)}` : id
+        // Task 1-b — plus d'émoji dans le récapitulatif : les vignettes du
+        // formulaire affichent désormais de VRAIES PHOTOS.
+        return t ? libelleTag(id) : id
       })
       detailsBox = (
         <div className="mt-3 space-y-1 border-t border-[var(--fp-border)] pt-3 text-left">
@@ -2324,9 +2410,11 @@ export function VipTableScan({
                           : 'border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text)] hover:-translate-y-0.5 hover:border-[var(--fp-gold)]/60',
                       )}
                     >
-                      <span className="text-base" aria-hidden>
-                        {t.emoji}
-                      </span>
+                      <SmartImg
+                        sources={imageSourcesFor(TABLE_ISSUE_IMAGES, t.id)}
+                        alt={langue === 'en' ? t.labelEn : t.label}
+                        className="h-9 w-9 shrink-0 rounded-lg"
+                      />
                       <span className="min-w-0 flex-1 text-left leading-tight">
                         {langue === 'en' ? t.labelEn : t.label}
                       </span>
@@ -2485,9 +2573,12 @@ export function VipTableScan({
                         key={m.id}
                         className="flex items-center gap-3 rounded-2xl border border-[var(--fp-border)] bg-[var(--fp-bg)] px-3.5 py-3 transition-all duration-300 hover:border-[var(--fp-gold)]/40"
                       >
-                        <span className="text-xl" aria-hidden>
-                          {m.emoji}
-                        </span>
+                        <SmartImg
+                          sources={imageSourcesFor(TABLE_DRINK_IMAGES, m.id)}
+                          alt={nomMenu(m)}
+                          className="h-12 w-12 shrink-0 rounded-full ring-1 ring-[var(--fp-gold)]/30"
+                          imgClassName="rounded-full"
+                        />
                         <span className="flex-1 text-sm font-medium text-[var(--fp-text)]">
                           {nomMenu(m)}
                         </span>
@@ -2627,7 +2718,7 @@ export function VipTableScan({
                 {headerLocation}
               </p>
               <h1 className="mt-1 text-2xl font-semibold text-[var(--fp-text)]" style={SERIF}>
-                {T('🛎️ Appeler le concierge', '🛎️ Call the concierge')}
+                {T('Appeler le concierge', 'Call the concierge')}
               </h1>
             </div>
             <Button
@@ -2660,9 +2751,11 @@ export function VipTableScan({
                           : 'border-[var(--fp-border)] bg-[var(--fp-bg)] text-[var(--fp-muted)] hover:border-[#bc7155]/40 hover:bg-[#bc7155]/6',
                       )}
                     >
-                      <span className="text-xl" aria-hidden>
-                        {t.emoji}
-                      </span>
+                      <SmartImg
+                        sources={imageSourcesFor(CONCIERGE_IMAGE_SOURCES, t.id)}
+                        alt={langue === 'en' ? t.labelEn : t.label}
+                        className="h-10 w-10 shrink-0 rounded-xl"
+                      />
                       <span className="flex-1">{langue === 'en' ? t.labelEn : t.label}</span>
                       {selected && <Check className="h-4 w-4" aria-hidden />}
                     </button>
@@ -2957,8 +3050,9 @@ export function VipTableScan({
               </motion.div>
             )}
 
-            {/* Cartes de Service — verre dépoli, icônes fines Or
-                Champagne. Chaque carte est une invitation. */}
+            {/* Cartes de Service — VRAIES PHOTOS plein carte, voile
+                anthracite + libellés blancs (façon refonte hôtel).
+                Task 1-b : fini les icônes, l'image porte le service. */}
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -2969,7 +3063,6 @@ export function VipTableScan({
             </motion.p>
             <div className="mt-3 grid grid-cols-2 gap-3">
               {SERVICE_CARDS.map((card, idxService) => {
-                const Icon = card.Icon
                 return (
                   <motion.button
                     key={card.id}
@@ -2978,36 +3071,49 @@ export function VipTableScan({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.5, delay: 0.35 + idxService * 0.08, ease: 'easeOut' }}
                     onClick={() => handleActionClick(ACTIONS_BY_TYPE[card.actionType])}
-                    className="group relative rounded-[20px] border border-[var(--fp-gold)]/25 bg-[var(--fp-g1)] p-5 text-left shadow-[0_10px_30px_-10px_rgba(0,0,0,0.10)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-[3px] hover:border-[var(--fp-gold)]/60 hover:shadow-[0_22px_44px_-12px_rgba(201,169,97,0.38)] active:scale-[0.98] active:border-[var(--fp-gold)]/60"
+                    className="group relative overflow-hidden rounded-[20px] border border-[var(--fp-gold)]/25 text-left shadow-[0_10px_30px_-10px_rgba(0,0,0,0.10)] transition-all duration-300 hover:-translate-y-[3px] hover:border-[var(--fp-gold)]/60 hover:shadow-[0_22px_44px_-12px_rgba(201,169,97,0.38)] active:scale-[0.98] active:border-[var(--fp-gold)]/60"
                     aria-label={langue === 'en' && card.labelEn ? card.labelEn : card.label}
                   >
+                    {/* Photo de service — aspect 4/3, zoom doux au survol */}
+                    <SmartImg
+                      sources={imageSourcesFor(SERVICE_CARD_IMAGE_SOURCES, card.id)}
+                      alt={langue === 'en' && card.labelEn ? card.labelEn : card.label}
+                      className="aspect-[4/3] w-full"
+                      imgClassName="transition duration-300 group-hover:scale-105"
+                    />
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent"
+                      aria-hidden
+                    />
                     {/* Flèche d'action — apparaît au survol (invite tactile) */}
                     <span
-                      className="absolute right-4 top-4 -translate-x-1 text-lg text-[var(--fp-gold)] opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-80"
+                      className="absolute right-4 top-4 -translate-x-1 text-lg text-white opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-80"
                       aria-hidden
                     >
                       →
                     </span>
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[var(--fp-gold)]/20 to-[var(--fp-gold)]/6 ring-1 ring-[var(--fp-gold)]/30 transition-colors group-hover:from-[var(--fp-gold)]/30 group-hover:to-[var(--fp-gold)]/10">
-                      <Icon className="h-5 w-5 text-[var(--fp-gold)]" aria-hidden />
-                    </span>
-                    <p className="mt-3 text-sm font-semibold text-[var(--fp-text)]" style={SERIF}>
-                      {langue === 'en' && card.labelEn ? card.labelEn : card.label}
-                    </p>
-                    {card.id === 'concierge' ? (
-                      <p className="mt-1 flex items-center gap-1.5 text-xs leading-relaxed text-[var(--fp-muted)]">
-                        <img
-                          src="/brand/amadou-concierge.png"
-                          alt={T('Amadou — concierge privé', 'Amadou — private concierge')}
-                          className="h-5 w-5 rounded-full object-cover ring-1 ring-[var(--fp-gold)]/50"
-                        />
-                        {langue === 'en' && card.descEn ? card.descEn : card.desc}
+                    <div className="absolute inset-x-0 bottom-0 p-4">
+                      <p
+                        className="text-sm font-semibold text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.45)]"
+                        style={SERIF}
+                      >
+                        {langue === 'en' && card.labelEn ? card.labelEn : card.label}
                       </p>
-                    ) : (
-                      <p className="mt-1 text-xs leading-relaxed text-[var(--fp-muted)]">
-                        {langue === 'en' && card.descEn ? card.descEn : card.desc}
-                      </p>
-                    )}
+                      {card.id === 'concierge' ? (
+                        <p className="mt-1 flex items-center gap-1.5 text-xs leading-relaxed text-white/85">
+                          <img
+                            src="/brand/amadou-concierge.png"
+                            alt={T('Amadou — concierge privé', 'Amadou — private concierge')}
+                            className="h-5 w-5 rounded-full object-cover ring-1 ring-[var(--fp-gold)]/50"
+                          />
+                          {langue === 'en' && card.descEn ? card.descEn : card.desc}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs leading-relaxed text-white/85">
+                          {langue === 'en' && card.descEn ? card.descEn : card.desc}
+                        </p>
+                      )}
+                    </div>
                   </motion.button>
                 )
               })}
@@ -3029,7 +3135,12 @@ export function VipTableScan({
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--fp-border)] bg-[var(--fp-g2)] px-4 py-2 text-[13px] font-medium text-[var(--fp-text)] backdrop-blur transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--fp-gold)] hover:bg-[var(--fp-gold)] hover:text-[#0f0f1c] hover:shadow-[0_10px_26px_-8px_rgba(201,169,97,0.55)] active:scale-[0.96] disabled:opacity-60"
                   aria-label={langue === 'en' && def.labelEn ? def.labelEn : def.label}
                 >
-                  <span aria-hidden>{def.emoji}</span>
+                  <SmartImg
+                    sources={imageSourcesFor(ACTION_IMAGE_SOURCES, def.type)}
+                    alt={langue === 'en' && def.labelEn ? def.labelEn : def.label}
+                    className="h-6 w-6 shrink-0 rounded-full ring-1 ring-[var(--fp-border)]"
+                    imgClassName="rounded-full"
+                  />
                   {langue === 'en' && shortEn ? shortEn : short}
                 </button>
               ))}
@@ -3074,12 +3185,11 @@ export function VipTableScan({
                         }
                         aria-pressed={estChoisie}
                       >
-                        <span
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--fp-gold)]/10 text-sm"
-                          aria-hidden
-                        >
-                          {z.emoji}
-                        </span>
+                        <SmartImg
+                          sources={imageSourcesFor(ZONE_IMAGE_SOURCES, z.id)}
+                          alt={langue === 'en' && z.labelEn ? z.labelEn : z.label}
+                          className="h-8 w-8 shrink-0 rounded-lg"
+                        />
                         {langue === 'en' && z.labelEn ? z.labelEn : z.label}
                         {/* Coche ✓ — la zone sélectionnée devient dorée
                             avec une coche visible (demande directeur) */}
@@ -3303,12 +3413,12 @@ export function VipTableScan({
                           </p>
                         </motion.div>
                       )}
-                      <span
-                        className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--fp-card)] text-xl ring-1 ring-[var(--fp-gold)]/30"
-                        aria-hidden
-                      >
-                        {item.emoji ?? '📦'}
-                      </span>
+                      <SmartImg
+                        sources={loanItemSources(item)}
+                        alt={item.name}
+                        className="mx-auto h-12 w-12 rounded-full ring-1 ring-[var(--fp-gold)]/30"
+                        imgClassName="rounded-full"
+                      />
                       <p className="mt-2 truncate text-sm font-medium text-[var(--fp-text)]">
                         {item.name}
                       </p>
@@ -3347,7 +3457,13 @@ export function VipTableScan({
                 className="text-base font-semibold text-[#bc7155]"
                 style={SERIF}
               >
-                🥂 {T('Bienvenue', 'Welcome')}, {table.vipClient.name}
+                <SmartImg
+                  sources={imageSourcesFor(TABLE_DRINK_IMAGES, 'champagne')}
+                  alt="Champagne"
+                  className="me-2 inline-block h-7 w-7 rounded-full align-middle ring-1 ring-[#bc7155]/40"
+                  imgClassName="rounded-full"
+                />
+                {T('Bienvenue', 'Welcome')}, {table.vipClient.name}
               </p>
               <p className="mt-0.5 text-sm text-[var(--fp-text)]">
                 {T('Nous sommes honorés de vous accueillir.', 'We are honoured to welcome you.')}
@@ -3410,17 +3526,12 @@ export function VipTableScan({
                 )}
                 aria-label={langue === 'en' && action.labelEn ? action.labelEn : action.label}
               >
-                {/* Pastille emoji colorée par tone */}
-                <span
-                  className={cn(
-                    'flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl ring-1 transition-colors',
-                    tone.bg,
-                    tone.ring,
-                  )}
-                  aria-hidden
-                >
-                  {action.emoji}
-                </span>
+                {/* Pastille PHOTO — vraie image du service (Task 1-b) */}
+                <SmartImg
+                  sources={imageSourcesFor(ACTION_IMAGE_SOURCES, action.type)}
+                  alt={langue === 'en' && action.labelEn ? action.labelEn : action.label}
+                  className={cn('h-14 w-14 shrink-0 rounded-2xl ring-1', tone.ring)}
+                />
 
                 {/* Texte */}
                 <div className="min-w-0 flex-1">
@@ -3583,12 +3694,11 @@ export function VipTableScan({
                     )}
                     aria-pressed={estChoisie}
                   >
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--fp-gold)]/10 text-lg"
-                      aria-hidden
-                    >
-                      {z.emoji}
-                    </span>
+                    <SmartImg
+                      sources={imageSourcesFor(ZONE_IMAGE_SOURCES, z.id)}
+                      alt={langue === 'en' ? z.labelEn : z.label}
+                      className="h-10 w-10 shrink-0 rounded-xl"
+                    />
                     {langue === 'en' ? z.labelEn : z.label}
                     {estChoisie && (
                       <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#0f0f1c]/85 text-[10px] font-bold text-[var(--fp-gold)]" aria-hidden>

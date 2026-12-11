@@ -90,6 +90,10 @@ import {
   type Option,
 } from "@/lib/questionnaire-config"
 import { ScratchCard } from "@/components/feedbackpro/scratch-card"
+// Task 1-b — VRAIES PHOTOS (Unsplash) au lieu des émojis services/produits
+import { SmartImg } from "@/components/feedbackpro/smart-img"
+import { imageSourcesFor } from "@/lib/service-images"
+import { dishImageSources } from "@/lib/hotel-images"
 
 // ---------- Types locaux (contrat API) ----------
 
@@ -222,6 +226,79 @@ function optionsPourQuestion(
   if (typeof parentAnswer !== "string") return []
   const parent = question.options.find((o) => o.id === parentAnswer)
   return parent?.sousOptions ?? []
+}
+
+// ---------- Task 1-b — Vraies photos (Unsplash) pour les options ----------
+// Les options qui désignent un SERVICE, un PRODUIT ou un LIEU tangible
+// (cuisine, petit-déjeuner, chambre, réception, SPA, sanitaires, urgences…)
+// affichent une VRAIE PHOTO (SmartImg, chaîne de secours) au lieu d'un
+// émoji. Les options « jugement » (lent, impoli, ✅/❌, 😊…) conservent
+// leur émoji : aucune photo ne peut les représenter honnêtement.
+const unsplash = (id: string, w = 800) =>
+  `https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`
+
+/** Chaîne d'images d'un plat : matcher par nom (catalogue hôtel) + catégorie. */
+const dish = (
+  name: string,
+  category: "breakfast" | "starter" | "main" | "dessert" | "drink" | "cocktail" | "snack" = "main"
+) => dishImageSources({ name, category })
+
+const OPTION_PHOTO_SOURCES: Record<string, string[]> = {
+  // ----- Restauration : plats, boissons, buffet ----- (vraies photos via
+  // le matcher de plats dishImageSources : nom → catégorie → générique)
+  cuisine: dish("Plat gastronomique"),
+  cuisine_delicieuse: dish("Cuisine délicieuse, produits frais"),
+  qualite_repas: dish("Repas du chef"),
+  plat_froid: dish("Plat du jour"),
+  portion_petite: dish("Assiette dressée"),
+  gout_insatisfaisant: dish("Plat du chef"),
+  buffet_froid: dish("Buffet du chef"),
+  produits_pas_frais: dish("Pain frais", "snack"),
+  cafeteria_attente: dish("Café", "drink"),
+  petit_dejeuner: dish("Petit-déjeuner", "breakfast"),
+  le_petit_dejeuner: dish("Petit-déjeuner", "breakfast"),
+  qualite_petit_dej: dish("Petit-déjeuner", "breakfast"),
+  petit_dej_offert: dish("Petit-déjeuner", "breakfast"),
+  // ----- Hôtellerie : chambre, literie, réception, SPA, vue, services -----
+  chambre: [unsplash("photo-1611892440504-42a792e24d32"), unsplash("photo-1618773928121-c32242e63f39")],
+  confort_chambre: [unsplash("photo-1611892440504-42a792e24d32"), unsplash("photo-1631049307264-da0ec9d70304")],
+  confort_literie: [unsplash("photo-1631049307264-da0ec9d70304"), unsplash("photo-1618773928121-c32242e63f39")],
+  la_literie: [unsplash("photo-1631049307264-da0ec9d70304"), unsplash("photo-1618773928121-c32242e63f39")],
+  literie_inconfortable: [unsplash("photo-1631049307264-da0ec9d70304"), unsplash("photo-1618773928121-c32242e63f39")],
+  reception: [unsplash("photo-1566073771259-6a8506099945"), unsplash("photo-1520250497591-112f2f40a3f4")],
+  checkin_comptoir: [unsplash("photo-1566073771259-6a8506099945"), unsplash("photo-1414235077428-338989a2e8c0")],
+  menage: [unsplash("photo-1584622650111-993a426fbf0a"), unsplash("photo-1618773928121-c32242e63f39")],
+  le_spa: [unsplash("photo-1544161515-4ab6ce6db874"), unsplash("photo-1540555700478-4be289fbecef")],
+  spa_piscine: [unsplash("photo-1571896349842-33c89424de2d"), unsplash("photo-1566073771259-6a8506099945")],
+  la_vue: [unsplash("photo-1507525428034-b723cf961d3e"), unsplash("photo-1540541338287-41700207dee6")],
+  bagages: [unsplash("photo-1553062407-98eeb64c6a62"), unsplash("photo-1581553680321-4fffae59fccd")],
+  douche_probleme: [unsplash("photo-1584622650111-993a426fbf0a"), unsplash("photo-1620626011761-996317b8d101")],
+  vitesse_wifi: [unsplash("photo-1544197150-b99a580bb7a8"), unsplash("photo-1519389950473-47ba0277781c")],
+  sanitaires: [unsplash("photo-1584622650111-993a426fbf0a"), unsplash("photo-1620626011761-996317b8d101")],
+  // ----- Transport -----
+  controle_securite: [unsplash("photo-1519501025264-65ba15a82390"), unsplash("photo-1486406146926-c627a92ad1ab")],
+  embarquement_quai: [unsplash("photo-1436491865332-7a61a109cc05"), unsplash("photo-1556388158-158ea5ccacbd")],
+  // ----- Santé -----
+  consultation: [unsplash("photo-1586773860418-d37222d8fce3"), unsplash("photo-1579684385127-1ef15d508118")],
+  hospitalisation: [unsplash("photo-1586773860418-d37222d8fce3"), unsplash("photo-1579684385127-1ef15d508118")],
+  bloc_imagerie: [unsplash("photo-1581092160562-40aa08e78837"), unsplash("photo-1504328345606-18bbc8c9d7d1")],
+  urgences: [unsplash("photo-1519494026892-80bbd2d6fd0d"), unsplash("photo-1579684385127-1ef15d508118")],
+  // ----- Administration -----
+  guichet_unique: [unsplash("photo-1486406146926-c627a92ad1ab"), unsplash("photo-1541888946425-d81bb19240f5")],
+  etat_civil: [unsplash("photo-1450101499163-c8848c66ca85"), unsplash("photo-1554224155-6726b3ff858f")],
+  urbanisme: [unsplash("photo-1504328345606-18bbc8c9d7d1"), unsplash("photo-1581092160562-40aa08e78837")],
+}
+
+/**
+ * Chaîne d'images d'une option « service / produit », ou null quand
+ * l'option est un jugement abstrait (émoji conservé dans ce cas).
+ */
+function optionPhotoSources(opt: Option): string[] | null {
+  if (OPTION_PHOTO_SOURCES[opt.id]) {
+    // imageSourcesFor ajoute les images génériques en fin de chaîne
+    return imageSourcesFor(OPTION_PHOTO_SOURCES, opt.id)
+  }
+  return null
 }
 
 /**
@@ -1912,6 +1989,8 @@ export function ScanView({ token, onExit }: { token: string; onExit: () => void 
                     >
                       {optionsPourQuestion(questionCourante, reponses).map((opt, idx) => {
                         const actif = reponses[questionCourante.id] === opt.id
+                        // Task 1-b — vraie photo si l'option désigne un service/produit
+                        const photos = optionPhotoSources(opt)
                         return (
                           <button
                             key={opt.id}
@@ -1929,10 +2008,19 @@ export function ScanView({ token, onExit }: { token: string; onExit: () => void 
                             )}
                             style={{ animationDelay: `${idx * 50}ms` }}
                           >
-                            {opt.emoji && (
-                              <span aria-hidden className="text-5xl leading-none sm:text-6xl">
-                                {opt.emoji}
-                              </span>
+                            {photos ? (
+                              <SmartImg
+                                sources={photos}
+                                alt={opt.label}
+                                className="size-16 rounded-full shadow-sm sm:size-20"
+                                imgClassName="rounded-full"
+                              />
+                            ) : (
+                              opt.emoji && (
+                                <span aria-hidden className="text-5xl leading-none sm:text-6xl">
+                                  {opt.emoji}
+                                </span>
+                              )
                             )}
                             <span className="text-xs font-semibold leading-tight sm:text-sm">
                               {opt.label}
@@ -1955,6 +2043,8 @@ export function ScanView({ token, onExit }: { token: string; onExit: () => void 
                           ? (reponses[questionCourante.id] as string[])
                           : []
                         const actif = liste.includes(opt.id)
+                        // Task 1-b — vraie photo si l'option désigne un service/produit
+                        const photos = optionPhotoSources(opt)
                         return (
                           <button
                             key={opt.id}
@@ -1971,10 +2061,19 @@ export function ScanView({ token, onExit }: { token: string; onExit: () => void 
                             )}
                             style={{ animationDelay: `${idx * 50}ms` }}
                           >
-                            {opt.emoji && (
-                              <span aria-hidden className="text-5xl leading-none sm:text-6xl">
-                                {opt.emoji}
-                              </span>
+                            {photos ? (
+                              <SmartImg
+                                sources={photos}
+                                alt={opt.label}
+                                className="size-16 rounded-full shadow-sm sm:size-20"
+                                imgClassName="rounded-full"
+                              />
+                            ) : (
+                              opt.emoji && (
+                                <span aria-hidden className="text-5xl leading-none sm:text-6xl">
+                                  {opt.emoji}
+                                </span>
+                              )
                             )}
                             <span className="text-xs font-semibold leading-tight sm:text-sm">
                               {opt.label}
@@ -2210,7 +2309,13 @@ export function ScanView({ token, onExit }: { token: string; onExit: () => void 
                                 const opt = optionsPourQuestion(q, reponses).find(
                                   (o) => o.id === id
                                 )
-                                return opt ? `${opt.emoji ?? ""} ${opt.label}`.trim() : id
+                                // Task 1-b — les options « photo » n'affichent
+                                // plus d'émoji dans le récapitulatif.
+                                return opt
+                                  ? optionPhotoSources(opt)
+                                    ? opt.label
+                                    : `${opt.emoji ?? ""} ${opt.label}`.trim()
+                                  : id
                               })
                               .filter(Boolean)
                             texteReponse = labels.join(", ")
