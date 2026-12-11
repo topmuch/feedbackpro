@@ -1248,7 +1248,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
               <button
                 key={item.id}
                 onClick={() => addToCart(item)}
-                className={cn('w-40 shrink-0 overflow-hidden rounded-2xl text-left shadow-sm transition active:scale-[0.98] hover:shadow-md', p.card)}
+                className={cn('w-40 shrink-0 overflow-hidden rounded-3xl text-left shadow-sm transition active:scale-[0.98] hover:shadow-md', p.card)}
               >
                 <SmartImg sources={dishImageSources(item)} alt={item.name} className="aspect-[16/9] w-full" />
                 <div className="p-2">
@@ -2372,7 +2372,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
         <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-full shadow-lg" />
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-3xl shadow-lg" />
           <h2 className="mt-4 text-xl font-bold">Avis envoyé !</h2>
           <p className="mt-2 text-sm text-white/85">Merci ! Votre message sera publié après validation par l&apos;hôtel, puis découvert par le prochain client de la chambre {location.ref}.</p>
           <p className="mt-2 text-[10px] text-white/70">Modération automatique activée — aucun contenu inapproprié ne sera publié.</p>

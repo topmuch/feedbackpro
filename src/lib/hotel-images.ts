@@ -120,16 +120,30 @@ export function categoryImageSources(category: string): string[] {
   return [...(DISH_CATEGORY_IMAGES[category] ?? []), DISH_FALLBACK]
 }
 
+/* ─── Images LOCALES fournies par l'hôtelier (upload) ─────────────────────── */
+// Photos officielles de l'hôtel, servies en statique depuis /uploads/hotel/.
+// Placées en TÊTE de chaque chaîne : si elles chargent, elles gagnent ;
+// sinon SmartImg retombe automatiquement sur les photos Unsplash.
+
+const LOCAL = (f: string) => `/uploads/hotel/${f}`
+
+const IMG_ROOM_SERVICE = LOCAL('room-service.jpg')      // plateau repas en chambre
+const IMG_MENAGE = LOCAL('menage.jpg')                  // gouvernante + serviettes
+const IMG_CONCIERGERIE = LOCAL('conciergerie.jpg')      // plaque "CONCIERGE"
+const IMG_MAINTENANCE = LOCAL('maintenance-hotel.jpg')  // maintenance technique
+const IMG_VISITER = LOCAL('visiter-la-ville.webp')      // découverte de la ville
+const IMG_AVIS = LOCAL('avis.png')                      // "Votre avis nous intéresse"
+
 /* ─── Services de chambre (demandes) ──────────────────────────────────────── */
 
 export const SERVICE_IMAGES: Record<string, string[]> = {
-  housekeeping: [U('photo-1584622650111-993a426fbf0a'), U('photo-1618773928121-c32242e63f39')],
+  housekeeping: [IMG_MENAGE, U('photo-1584622650111-993a426fbf0a'), U('photo-1618773928121-c32242e63f39')],
   spa: [U('photo-1544161515-4ab6ce6db874'), U('photo-1540555700478-4be289fbecef')],
   restaurant_booking: [U('photo-1414235077428-338989a2e8c0'), U('photo-1517248135467-4c7edcad34c4')],
   wakeup: [U('photo-1495364141860-b0d03eccd065'), U('photo-1611892440504-42a792e24d32')],
   laundry: [U('photo-1521651201144-634f700b36ef'), U('photo-1584622650111-993a426fbf0a')],
-  concierge: [U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
-  roomservice: [U('photo-1484723091739-30a097e8f929'), U('photo-1504674900247-0877df9cc836')],
+  concierge: [IMG_CONCIERGERIE, U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
+  roomservice: [IMG_ROOM_SERVICE, U('photo-1484723091739-30a097e8f929'), U('photo-1504674900247-0877df9cc836')],
   transfer: [U('photo-1449965408869-eaa3f722e40d'), U('photo-1544620347-c4fd4a3d5957')],
 }
 
@@ -144,19 +158,19 @@ export function serviceImageSources(id: string): string[] {
 
 export const ROOM_CARD_IMAGES: Record<string, string[]> = {
   // Room Service — plateau repas en chambre
-  menu: [U('photo-1504674900247-0877df9cc836'), U('photo-1484723091739-30a097e8f929')],
+  menu: [IMG_ROOM_SERVICE, U('photo-1504674900247-0877df9cc836'), U('photo-1484723091739-30a097e8f929')],
   // Ménage / Spa
-  services: [U('photo-1544161515-4ab6ce6db874'), U('photo-1584622650111-993a426fbf0a')],
+  services: [IMG_MENAGE, U('photo-1544161515-4ab6ce6db874'), U('photo-1584622650111-993a426fbf0a')],
   // Conciergerie — réception / lobby
-  concierge: [U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
-  // Signaler un problème — appeler / contacter
-  incidents: [U('photo-1512314889357-e157c22f938d'), U('photo-1540541338287-41700207dee6')],
-  // Tourisme
-  tourism: [U('photo-1507525428034-b723cf961d3e'), U('photo-1549366021-9f761d450615')],
-  // Capsule temporelle — laisser un message écrit
-  capsule: [U('photo-1516534775068-ba3e7458af70'), U('photo-1526045612212-70caf35c14df')],
+  concierge: [IMG_CONCIERGERIE, U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
+  // Signaler un problème — maintenance technique
+  incidents: [IMG_MAINTENANCE, U('photo-1512314889357-e157c22f938d'), U('photo-1540541338287-41700207dee6')],
+  // Visiter la ville
+  tourism: [IMG_VISITER, U('photo-1507525428034-b723cf961d3e'), U('photo-1549366021-9f761d450615')],
+  // Avis vocal — message pour le prochain client
+  capsule: [IMG_AVIS, U('photo-1516534775068-ba3e7458af70'), U('photo-1526045612212-70caf35c14df')],
   // Noter mon séjour
-  feedback: [U('photo-1520250497591-112f2f40a3f4'), U('photo-1540541338287-41700207dee6')],
+  feedback: [IMG_AVIS, U('photo-1520250497591-112f2f40a3f4'), U('photo-1540541338287-41700207dee6')],
 }
 
 export function roomCardImageSources(id: string): string[] {
@@ -166,8 +180,8 @@ export function roomCardImageSources(id: string): string[] {
 /* ─── Incidents ───────────────────────────────────────────────────────────── */
 
 export const INCIDENT_IMAGES: Record<string, string[]> = {
-  maintenance: [U('photo-1504148455328-c376907d081c'), U('photo-1581092160562-40aa08e78837')],
-  cleanliness: [U('photo-1584622650111-993a426fbf0a'), U('photo-1618773928121-c32242e63f39')],
+  maintenance: [IMG_MAINTENANCE, U('photo-1504148455328-c376907d081c'), U('photo-1581092160562-40aa08e78837')],
+  cleanliness: [IMG_MENAGE, U('photo-1584622650111-993a426fbf0a'), U('photo-1618773928121-c32242e63f39')],
   noise: [U('photo-1470225620780-dba8ba36b745'), U('photo-1459749411175-04bf5292ceea')],
   safety: [U('photo-1504328345606-18bbc8c9d7d1'), U('photo-1540541338287-41700207dee6')],
   other: [U('photo-1540541338287-41700207dee6'), U('photo-1566073771259-6a8506099945')],
