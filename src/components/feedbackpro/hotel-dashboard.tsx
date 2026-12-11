@@ -31,6 +31,28 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
 import { useAppStore } from '@/store/app-store'
+import {
+  HOTELHUB_LOGO,
+  dishImageSources,
+  tourismImageSources,
+} from '@/lib/hotel-images'
+
+/** Image intelligente — chaîne de secours Unsplash, jamais cassée. */
+function ImgSmart({ sources, alt, className }: { sources: string[]; alt: string; className?: string }) {
+  const [idx, setIdx] = useState(0)
+  if (idx >= sources.length) {
+    return <div className={cn('bg-gradient-to-br from-[#06B6D4]/40 to-[#F87171]/40', className)} aria-label={alt} role="img" />
+  }
+  return (
+    <img
+      src={sources[idx]}
+      alt={alt}
+      className={cn('object-cover', className)}
+      loading="lazy"
+      onError={() => setIdx((i) => i + 1)}
+    />
+  )
+}
 
 // --- Types ---
 
@@ -445,7 +467,7 @@ export default function HotelDashboard() {
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
       )}>
         <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <span className="text-2xl">🏨</span>
+          <ImgSmart sources={HOTELHUB_LOGO} alt="HotelHub" className="size-9 shrink-0 rounded-lg" />
           <div>
             <p className="text-sm font-bold">HotelHub</p>
             <p className="text-[10px] text-white/50">Supervision hôtelière</p>
@@ -1064,8 +1086,13 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
               items.map((m) => (
                 <tr key={m.id} className="border-t border-[#EAE5DC]/50 hover:bg-[#F0FDFA]/50">
                   <td className="px-3 py-2.5">
-                    <p className="text-xs font-bold text-[#064e3b]">{m.name} {m.isFeatured && <Star className="inline size-3 fill-[#F59E0B] text-[#F59E0B]" />}</p>
-                    {m.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{m.description}</p>}
+                    <div className="flex items-center gap-2.5">
+                      <ImgSmart sources={dishImageSources(m)} alt={m.name} className="size-12 shrink-0 rounded-lg" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#064e3b]">{m.name} {m.isFeatured && <Star className="inline size-3 fill-[#F59E0B] text-[#F59E0B]" />}</p>
+                        {m.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-1">{m.description}</p>}
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2.5"><Badge className="bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{MENU_CAT_LABELS[m.category] ?? m.category}</Badge></td>
                   <td className="px-3 py-2.5 text-right text-xs font-bold text-[#064e3b]">{formatFCFA(m.price)}</td>
@@ -1446,16 +1473,25 @@ function TourismTab({ places }: { places: HotelTouristPlace[]; onRefresh: () => 
           </div>
         ) : (
           places.map((p) => (
-            <div key={p.id} className="rounded-xl bg-white p-4 shadow-sm">
-              <div className="mb-2 flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-bold text-[#064e3b]">{p.name}</p>
-                  <Badge className="mt-1 bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{p.category}</Badge>
-                </div>
-                {p.isFeatured && <Star className="size-4 fill-[#F59E0B] text-[#F59E0B]" />}
+            <div key={p.id} className="overflow-hidden rounded-xl bg-white shadow-sm">
+              <div className="relative">
+                <ImgSmart sources={tourismImageSources(p)} alt={p.name} className="aspect-[16/9] w-full" />
+                {p.isFeatured && (
+                  <span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 shadow">
+                    <Star className="size-4 fill-[#F59E0B] text-[#F59E0B]" />
+                  </span>
+                )}
               </div>
-              {p.description && <p className="text-xs text-[#1A1A1A]/60">{p.description}</p>}
-              {p.distance && <p className="mt-2 text-[10px] text-[#1A1A1A]/40">📍 {p.distance}</p>}
+              <div className="p-4">
+                <div className="mb-2 flex items-start justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-[#064e3b]">{p.name}</p>
+                    <Badge className="mt-1 bg-[#06B6D4]/10 text-[10px] text-[#06B6D4]">{p.category}</Badge>
+                  </div>
+                </div>
+                {p.description && <p className="text-xs text-[#1A1A1A]/60">{p.description}</p>}
+                {p.distance && <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{p.distance}</p>}
+              </div>
             </div>
           ))
         )}

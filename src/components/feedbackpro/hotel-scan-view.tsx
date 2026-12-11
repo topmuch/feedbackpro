@@ -11,14 +11,19 @@
 //
 // Voix Aminata : accueille le client au scan + guide les formulaires.
 // Design Tropical/Resort : turquoise #06B6D4 + corail #F87171.
+//
+// 2025 — Refonte visuelle :
+//   • Mode sombre / mode clair (bascule dans l'en-tête, persistée)
+//   • TOUTES les icônes / émojis remplacés par de VRAIES PHOTOS
+//     haute qualité (Unsplash) — voir src/lib/hotel-images.ts
+//   • Grandes images héro + grilles de photos (plats circulaires)
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, createContext, useContext } from 'react'
 import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
-  ShoppingBag, UtensilsCrossed, Bell, AlertTriangle, Star, MapPin,
-  Waves, BedDouble, Sparkles, Shield, Navigation, Send, Check,
-  Coffee, Droplet, ConciergeBell, KeyRound, Clock,
+  ShoppingBag, AlertTriangle, Star, Navigation, Send,
+  Sun, Moon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -28,6 +33,12 @@ import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
 import { detectHotelLang, makeHotelT, buildWelcomeVoice, ttsLangCode, type HotelLang } from '@/lib/hotel-i18n'
 import { setTtsLang } from '@/lib/staff-tts'
+import {
+  HERO_IMAGES, HERO_HOTEL,
+  dishImageSources, categoryImageSources,
+  serviceImageSources, roomCardImageSources,
+  incidentImageSources, tourismImageSources,
+} from '@/lib/hotel-images'
 
 // --- Types ---
 
@@ -78,34 +89,132 @@ type CartItem = {
 
 const COLOR_TURQUOISE = '#06B6D4'
 const COLOR_CORAIL = '#F87171'
-const COLOR_DARK = '#064e3b'
 
 const MENU_CAT_LABELS: Record<string, string> = {
   breakfast: 'Petit-déjeuner', starter: 'Entrées', main: 'Plats', dessert: 'Desserts',
   drink: 'Boissons', cocktail: 'Cocktails', snack: 'Snacks',
 }
 
-const MENU_CAT_EMOJI: Record<string, string> = {
-  breakfast: '🥐', starter: '🥗', main: '🍽️', dessert: '🍰',
-  drink: '🥤', cocktail: '🍹', snack: '🍔',
-}
-
 const SERVICE_REQUEST_TYPES = [
-  { id: 'housekeeping', label: 'Ménage / Linge', emoji: '🧺', voice: 'Demande de ménage ou de linge. Indiquez ce dont vous avez besoin.' },
-  { id: 'spa', label: 'Réservation Spa', emoji: '💆', voice: 'Réservation spa. Quel soin souhaitez-vous ?' },
-  { id: 'restaurant_booking', label: 'Réservation Restaurant', emoji: '🍴', voice: 'Réservation au restaurant. Pour combien de personnes et à quelle heure ?' },
-  { id: 'wakeup', label: 'Réveil', emoji: '⏰', voice: 'Réveil. À quelle heure souhaitez-vous être réveillé ?' },
-  { id: 'laundry', label: 'Blanchisserie', emoji: '👔', voice: 'Service de blanchisserie. Indiquez les vêtements.' },
-  { id: 'concierge', label: 'Conciergerie', emoji: '🛎️', voice: 'Demande à la conciergerie. Que puis-je faire pour vous ?' },
+  { id: 'housekeeping', label: 'Ménage / Linge', voice: 'Demande de ménage ou de linge. Indiquez ce dont vous avez besoin.' },
+  { id: 'spa', label: 'Réservation Spa', voice: 'Réservation spa. Quel soin souhaitez-vous ?' },
+  { id: 'restaurant_booking', label: 'Réservation Restaurant', voice: 'Réservation au restaurant. Pour combien de personnes et à quelle heure ?' },
+  { id: 'wakeup', label: 'Réveil', voice: 'Réveil. À quelle heure souhaitez-vous être réveillé ?' },
+  { id: 'laundry', label: 'Blanchisserie', voice: 'Service de blanchisserie. Indiquez les vêtements.' },
+  { id: 'concierge', label: 'Conciergerie', voice: 'Demande à la conciergerie. Que puis-je faire pour vous ?' },
 ]
 
 const INCIDENT_TYPES = [
-  { id: 'maintenance', label: 'Maintenance', emoji: '🔧' },
-  { id: 'cleanliness', label: 'Propreté', emoji: '🧹' },
-  { id: 'noise', label: 'Nuisance sonore', emoji: '🔊' },
-  { id: 'safety', label: 'Sécurité', emoji: '🚨' },
-  { id: 'other', label: 'Autre', emoji: '📋' },
+  { id: 'maintenance', label: 'Maintenance' },
+  { id: 'cleanliness', label: 'Propreté' },
+  { id: 'noise', label: 'Nuisance sonore' },
+  { id: 'safety', label: 'Sécurité' },
+  { id: 'other', label: 'Autre' },
 ]
+
+// ============================================================
+// Thème sombre / clair — context + palette
+// ============================================================
+
+type HotelTheme = 'dark' | 'light'
+
+const HotelThemeCtx = createContext<{ theme: HotelTheme; toggle: () => void; p: Palette }>({
+  theme: 'dark',
+  toggle: () => {},
+  p: paletteFor('dark'),
+})
+
+type Palette = {
+  page: string
+  header: string
+  card: string
+  cardSoft: string
+  textMain: string
+  textSoft: string
+  textFaint: string
+  input: string
+  chip: string
+  chipOn: string
+  footer: string
+  overlayFrom: string
+  divider: string
+  btnTurquoise: string
+  btnDark: string
+  btnOutline: string
+}
+
+function paletteFor(theme: HotelTheme): Palette {
+  if (theme === 'dark') {
+    return {
+      page: 'bg-[#0B1424] text-white',
+      header: 'bg-[#111C30]/95 backdrop-blur-md border-b border-white/10',
+      card: 'bg-[#16223A] border border-white/10',
+      cardSoft: 'bg-white/[0.06] border border-white/10',
+      textMain: 'text-white',
+      textSoft: 'text-white/60',
+      textFaint: 'text-white/40',
+      input: 'bg-white/[0.06] border-white/15 text-white placeholder:text-white/30',
+      chip: 'bg-white/10 text-white/70',
+      chipOn: 'bg-[#06B6D4] text-white',
+      footer: 'bg-[#111C30]/95 backdrop-blur-md border-t border-white/10',
+      overlayFrom: 'from-[#0B1424] via-[#0B1424]/45 to-transparent',
+      divider: 'border-white/10',
+      btnTurquoise: 'bg-[#06B6D4] text-white hover:bg-[#0FA8C6]',
+      btnDark: 'bg-[#1B2A44] text-white hover:bg-[#243656]',
+      btnOutline: 'border-white/20 bg-transparent text-white hover:bg-white/10',
+    }
+  }
+  return {
+    page: 'bg-[#F7F5F0] text-[#14243B]',
+    header: 'bg-white/95 backdrop-blur-md border-b border-[#14243B]/10',
+    card: 'bg-white border border-[#14243B]/10 shadow-sm',
+    cardSoft: 'bg-[#14243B]/[0.04] border border-[#14243B]/10',
+    textMain: 'text-[#14243B]',
+    textSoft: 'text-[#14243B]/60',
+    textFaint: 'text-[#14243B]/40',
+    input: 'bg-white border-[#14243B]/15 text-[#14243B] placeholder:text-[#14243B]/30',
+    chip: 'bg-[#14243B]/[0.08] text-[#14243B]/70',
+    chipOn: 'bg-[#06B6D4] text-white',
+    footer: 'bg-white/95 backdrop-blur-md border-t border-[#14243B]/10',
+    overlayFrom: 'from-[#1A2B45] via-[#1A2B45]/40 to-transparent',
+    divider: 'border-[#14243B]/10',
+    btnTurquoise: 'bg-[#06B6D4] text-white hover:bg-[#0891B2]',
+    btnDark: 'bg-[#14243B] text-white hover:bg-[#1F3557]',
+    btnOutline: 'border-[#14243B]/20 bg-transparent text-[#14243B] hover:bg-[#14243B]/5',
+  }
+}
+
+/** Image intelligente : chaîne de secours — jamais d'image cassée. */
+function SmartImg({ sources, alt, className, imgClassName }: {
+  sources: string[]
+  alt: string
+  className?: string
+  imgClassName?: string
+}) {
+  const [idx, setIdx] = useState(0)
+  if (idx >= sources.length) {
+    return (
+      <div
+        className={cn('flex items-center justify-center bg-gradient-to-br from-[#06B6D4]/40 via-[#0891B2]/30 to-[#F87171]/40', className)}
+        aria-label={alt}
+        role="img"
+      >
+        <span className="text-[10px] font-bold text-white/90">{alt.slice(0, 3).toUpperCase()}</span>
+      </div>
+    )
+  }
+  return (
+    <div className={cn('relative overflow-hidden', className)}>
+      <img
+        src={sources[idx]}
+        alt={alt}
+        className={cn('size-full object-cover', imgClassName)}
+        loading="lazy"
+        onError={() => setIdx((i) => i + 1)}
+      />
+    </div>
+  )
+}
 
 // --- Helpers ---
 
@@ -127,6 +236,22 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   // Multi-langue FR/EN/ES — auto-détection navigateur + sélection manuelle
   const [lang, setLang] = useState<HotelLang>(() => detectHotelLang())
   const t = makeHotelT(lang)
+  // Thème sombre / clair — persisté, sombre par défaut (design resort)
+  const [theme, setTheme] = useState<HotelTheme>('dark')
+  const p = useMemo(() => paletteFor(theme), [theme])
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark'
+      try { localStorage.setItem('hotel_theme', next) } catch { /* ignore */ }
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('hotel_theme')
+      if (saved === 'dark' || saved === 'light') setTheme(saved)
+    } catch { /* ignore */ }
+  }, [])
   const changeLang = (l: HotelLang) => {
     setLang(l)
     setTtsLang(ttsLangCode(l))
@@ -182,121 +307,140 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0F172A] text-white">
+      <div className={cn('flex min-h-screen flex-col items-center justify-center gap-3', p.page)}>
         <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
-        <p className="text-sm text-white/60">Connexion à votre hôtel...</p>
+        <p className={cn('text-sm', p.textSoft)}>Connexion à votre hôtel...</p>
       </div>
     )
   }
 
   if (error || !config || !location) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#0F172A] px-6 text-center">
+      <div className={cn('flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center', p.page)}>
         <AlertTriangle className="size-12 text-[#F87171]" />
-        <h1 className="text-xl font-bold text-white">QR code introuvable</h1>
-        <p className="text-sm text-white/60">{error ?? 'Ce QR code nest pas valide ou a été désactivé.'}</p>
-        <Button onClick={onExit} variant="outline">Retour</Button>
+        <h1 className={cn('text-xl font-bold', p.textMain)}>QR code introuvable</h1>
+        <p className={cn('text-sm', p.textSoft)}>{error ?? 'Ce QR code nest pas valide ou a été désactivé.'}</p>
+        <Button onClick={onExit} variant="outline" className={p.btnOutline}>Retour</Button>
       </div>
     )
   }
 
   const loc = location.loc
+  const heroSources = HERO_IMAGES[loc] ?? HERO_HOTEL
+
+  const locLabel =
+    loc === 'room' ? `${t('room')} ${location.ref}`
+    : loc === 'restaurant' ? `${t('restaurant')} ${location.ref}`
+    : loc === 'pool' ? (location.label ?? `${t('pool')} ${location.ref}`)
+    : loc === 'bar' ? `${t('bar')} ${location.ref}`
+    : loc === 'spa' ? t('spa')
+    : ''
 
   return (
-    <div className="min-h-screen bg-[#0F172A]">
-      {/* Header — thème sombre */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#1E293B] px-4 py-3 text-white shadow-md">
-        <div className="mx-auto flex max-w-md items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold">{config.name}</p>
-            <p className="text-[10px] text-white/80">
-              {loc === 'room' && `🛏️ ${t('room')} ${location.ref}`}
-              {loc === 'restaurant' && `🍽️ ${t('restaurant')} ${location.ref}`}
-              {loc === 'pool' && `🏊 ${location.label ?? t('pool') + ' ' + location.ref}`}
-              {loc === 'bar' && `🍹 ${t('bar')} ${location.ref}`}
-              {loc === 'spa' && `💆 ${t('spa')}`}
-            </p>
-          </div>
-          {/* Language toggle FR/EN/ES */}
-          <div className="flex shrink-0 items-center gap-1">
-            {(['fr', 'en', 'es'] as HotelLang[]).map((l) => (
-              <button
-                key={l}
-                onClick={() => changeLang(l)}
-                className={cn(
-                  'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase transition',
-                  lang === l ? 'bg-white text-[#06B6D4]' : 'bg-white/20 text-white/70',
-                )}
-                aria-label={`Language ${l}`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-          {location.guestName && loc === 'room' && (
-            <p className="hidden shrink-0 truncate text-xs text-white/90 sm:block">👤 {location.guestName}</p>
-          )}
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-md px-4 py-4 pb-20">
-        {/* Mode-specific content */}
-        {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void} />}
-        {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} />}
-        {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} />}
-        {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
-      </main>
-
-      {/* Sticky footer: Urgence + Conciergerie — thème sombre */}
-      <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#1E293B] px-4 py-2 shadow-lg">
-        <div className="mx-auto flex max-w-md items-center gap-2">
-          <a
-            href={`tel:${config.emergencyPhone ?? config.phone ?? ''}`}
-            onClick={() => { try { parler(lang === 'en' ? "Emergency call started." : lang === 'es' ? "Llamada de emergencia iniciada." : "Appel d'urgence lancé.") } catch { /* ignore */ } }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
-          >
-            <Shield className="size-4" /> {t('emergency')}
-          </a>
-          <a
-            href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
-          >
-            <Phone className="size-4" /> {t('concierge')}
-          </a>
-          {config.whatsapp && (
-            <a
-              href={`https://wa.me/${config.whatsapp.replace(/[^\d]/g, '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 py-2.5 text-xs font-bold text-white"
+    <HotelThemeCtx.Provider value={{ theme, toggle: toggleTheme, p }}>
+      <div className={cn('min-h-screen transition-colors', p.page)}>
+        {/* Header — sombre / clair */}
+        <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
+          <div className="mx-auto flex max-w-md items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className={cn('truncate text-sm font-bold', p.textMain)}>{config.name}</p>
+              <p className={cn('truncate text-[10px]', p.textSoft)}>{locLabel}</p>
+            </div>
+            {/* Language toggle FR/EN/ES */}
+            <div className="flex shrink-0 items-center gap-1">
+              {(['fr', 'en', 'es'] as HotelLang[]).map((l) => (
+                <button
+                  key={l}
+                  onClick={() => changeLang(l)}
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase transition',
+                    lang === l ? 'bg-[#06B6D4] text-white' : cn(p.chip, 'hover:opacity-80'),
+                  )}
+                  aria-label={`Language ${l}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            {/* Basculer sombre / clair */}
+            <button
+              onClick={toggleTheme}
+              className={cn('flex size-8 shrink-0 items-center justify-center rounded-full transition', p.chip, 'hover:opacity-80')}
+              aria-label={theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
             >
-              <MessageCircle className="size-4" /> WhatsApp
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-md px-4 py-4 pb-24">
+          {/* Mode-specific content */}
+          {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void} />}
+          {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} />}
+          {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} />}
+          {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
+        </main>
+
+        {/* Sticky footer: Urgence + Conciergerie */}
+        <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
+          <div className="mx-auto flex max-w-md items-center gap-2">
+            <a
+              href={`tel:${config.emergencyPhone ?? config.phone ?? ''}`}
+              onClick={() => { try { parler(lang === 'en' ? "Emergency call started." : lang === 'es' ? "Llamada de emergencia iniciada." : "Appel d'urgence lancé.") } catch { /* ignore */ } }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
+            >
+              <Phone className="size-4" /> {t('emergency')}
             </a>
-          )}
-        </div>
-      </footer>
-    </div>
+            <a
+              href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
+            >
+              <Phone className="size-4" /> {t('concierge')}
+            </a>
+            {config.whatsapp && (
+              <a
+                href={`https://wa.me/${config.whatsapp.replace(/[^\d]/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#059669] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <MessageCircle className="size-4" /> WhatsApp
+              </a>
+            )}
+          </div>
+        </footer>
+      </div>
+    </HotelThemeCtx.Provider>
   )
 }
 
-// --- Welcome message builder ---
+// ============================================================
+// Hero contextuel — grande image réelle par lieu
+// ============================================================
 
-function buildWelcomeMessage(loc: HotelLocationInfo, hotelName: string): string {
-  const hour = new Date().getHours()
-  const greeting = hour < 6 ? 'Bonsoir' : hour < 18 ? 'Bonjour' : 'Bonsoir'
-  if (loc.loc === 'room') {
-    return `${greeting}, bienvenue à ${hotelName}. Vous êtes dans la chambre ${loc.ref}. ${loc.guestName ? `${loc.guestName}, ` : ''}scannez les services ci-dessous : room service, ménage, spa, ou signalez un problème. Je suis Aminata, votre assistante.`
-  }
-  if (loc.loc === 'restaurant') {
-    return `${greeting}, bienvenue au restaurant de ${hotelName}. Vous êtes à la table ${loc.ref}. Consultez le menu et commandez directement depuis votre téléphone. Bon appétit !`
-  }
-  if (loc.loc === 'pool') {
-    return `${greeting}, bienvenue à la piscine de ${hotelName}. Commandez vos cocktails et snacks directement depuis votre transat. Profitez bien !`
-  }
-  if (loc.loc === 'bar') {
-    return `${greeting}, bienvenue au bar de ${hotelName}. Consultez la carte des cocktails et commandez directement.`
-  }
-  return `${greeting}, bienvenue à ${hotelName}.`
+function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources }: {
+  loc: string
+  hotelName: string
+  title: string
+  subtitle: string
+  checkOut?: string | null
+  heroSources: string[]
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  void loc
+  return (
+    <div className="relative overflow-hidden rounded-3xl shadow-xl">
+      <SmartImg sources={heroSources} alt={hotelName} className="h-48 w-full" />
+      <div className={cn('absolute inset-0 bg-gradient-to-t', p.overlayFrom)} />
+      <div className="absolute bottom-4 left-4 right-4">
+        <p className="text-xl font-extrabold text-white drop-shadow-lg">{title}</p>
+        <p className="text-xs font-medium text-white/85 drop-shadow">{subtitle}</p>
+        {checkOut && (
+          <p className="mt-0.5 text-[10px] text-white/65">Séjour jusqu'au {new Date(checkOut).toLocaleDateString('fr-FR')}</p>
+        )}
+      </div>
+    </div>
+  )
 }
 
 // ============================================================
@@ -310,7 +454,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   view: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge'
   setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge') => void
 }) {
-  const loc = location.loc
+  const { p } = useContext(HotelThemeCtx)
   if (view === 'menu') return <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
@@ -319,40 +463,30 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'capsule') return <CapsuleView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
-  // Default: service grid
+  // Default: grille de services — VRAIES PHOTOS
   const services = [
-    { id: 'menu', label: 'Room Service', emoji: '🍽️', desc: 'Commander à manger', color: '#06B6D4' },
-    { id: 'services', label: 'Ménage / Spa', emoji: '🧺', desc: 'Services de chambre', color: '#F59E0B' },
-    { id: 'concierge', label: 'Conciergerie', emoji: '🛎️', desc: 'Discuter avec la réception', color: '#064e3b' },
-    { id: 'incidents', label: 'Signaler', emoji: '⚠️', desc: 'Problème / objet perdu', color: '#F87171' },
-    { id: 'tourism', label: 'Tourisme', emoji: '🗺️', desc: "Découvrir la ville + retour hôtel", color: '#059669' },
-    { id: 'capsule', label: 'Capsule Temporelle', emoji: '💌', desc: 'Message pour le prochain client', color: '#A855F7' },
-    { id: 'feedback', label: 'Noter mon séjour', emoji: '⭐', desc: 'Laisser un avis', color: '#F59E0B' },
+    { id: 'menu', label: 'Room Service', desc: 'Commander à manger' },
+    { id: 'services', label: 'Ménage / Spa', desc: 'Services de chambre' },
+    { id: 'concierge', label: 'Conciergerie', desc: 'Discuter avec la réception' },
+    { id: 'incidents', label: 'Signaler', desc: 'Problème / objet perdu' },
+    { id: 'tourism', label: 'Tourisme', desc: 'Découvrir la ville + retour hôtel' },
+    { id: 'capsule', label: 'Capsule Temporelle', desc: 'Message pour le prochain client' },
+    { id: 'feedback', label: 'Noter mon séjour', desc: 'Laisser un avis' },
   ]
 
   return (
-    <div className="space-y-4">
-      {/* Welcome card — grande image hero sur thème sombre */}
-      <div className="relative overflow-hidden rounded-2xl shadow-lg">
-        <img
-          src={loc === 'room' ? 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400&h=200&fit=crop'
-            : loc === 'restaurant' ? 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=200&fit=crop'
-            : 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400&h=200&fit=crop'}
-          alt={config.name}
-          className="h-32 w-full object-cover"
-          loading="lazy"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
-        <div className="absolute bottom-3 left-4 right-4">
-          <p className="text-lg font-bold text-white drop-shadow-lg">Bienvenue{location.guestName ? `, ${location.guestName}` : ''}</p>
-          <p className="text-xs text-white/80 drop-shadow">Chambre {location.ref} · {config.name}</p>
-          {location.checkOut && (
-            <p className="mt-0.5 text-[10px] text-white/60">Séjour jusqu'au {new Date(location.checkOut).toLocaleDateString('fr-FR')}</p>
-          )}
-        </div>
-      </div>
+    <div className="space-y-5">
+      {/* Welcome card — GRANDE image hero réelle */}
+      <LocationHero
+        loc={location.loc}
+        hotelName={config.name}
+        title={`Bienvenue${location.guestName ? `, ${location.guestName}` : ''}`}
+        subtitle={`Chambre ${location.ref} · ${config.name}`}
+        checkOut={location.checkOut}
+        heroSources={HERO_IMAGES.room}
+      />
 
-      {/* Services grid */}
+      {/* Services grid — grandes photos réelles */}
       <div className="grid grid-cols-2 gap-3">
         {services.map((s) => (
           <button
@@ -361,12 +495,16 @@ function RoomMode({ config, location, qrToken, view, setView }: {
               setView(s.id as typeof view)
               try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ }
             }}
-            className="flex flex-col items-center gap-2 rounded-2xl bg-[#1E293B] p-4 text-center shadow-sm transition hover:bg-[#334155]"
-            style={{ borderTop: `3px solid ${s.color}` }}
+            className={cn(
+              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
+              p.card,
+            )}
           >
-            <span className="text-3xl">{s.emoji}</span>
-            <span className="text-sm font-bold text-white">{s.label}</span>
-            <span className="text-[10px] text-white/50">{s.desc}</span>
+            <SmartImg sources={roomCardImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
+            <div className="flex flex-1 flex-col justify-center gap-0.5 px-2 py-2.5">
+              <span className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{s.label}</span>
+              <span className={cn('text-[10px] leading-tight', p.textSoft)}>{s.desc}</span>
+            </div>
           </button>
         ))}
       </div>
@@ -375,7 +513,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
 }
 
 // ============================================================
-// Room Service Menu (also used by Restaurant & Pool modes)
+// Menu (Room Service / Restaurant / Pool) — GRANDES PHOTOS
 // ============================================================
 
 function RoomServiceMenu({ qrToken, location, onBack }: {
@@ -384,6 +522,7 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
   onBack: () => void
 }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [items, setItems] = useState<MenuItem[]>([])
   const [loading, setLoading] = useState(true)
   const [cart, setCart] = useState<CartItem[]>([])
@@ -412,6 +551,8 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
   }, [items])
 
   const filtered = category === 'all' ? items : items.filter((i) => i.category === category)
+  const featured = filtered.find((i) => i.isFeatured)
+  const rest = filtered.filter((i) => i.id !== featured?.id)
 
   const addToCart = (item: MenuItem) => {
     setCart((prev) => {
@@ -472,7 +613,7 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-12">
         <Loader2 className="size-6 animate-spin text-[#06B6D4]" />
-        <p className="text-sm text-[#1A1A1A]/50">Chargement du menu...</p>
+        <p className={cn('text-sm', p.textSoft)}>Chargement du menu...</p>
       </div>
     )
   }
@@ -481,31 +622,31 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setShowCart(false)}>
+          <Button size="sm" variant="ghost" onClick={() => setShowCart(false)} className={p.textMain}>
             <ArrowLeft className="size-4" /> Continuer
           </Button>
-          <h2 className="text-sm font-bold text-[#064e3b]">Panier ({cart.length})</h2>
+          <h2 className={cn('text-sm font-bold', p.textMain)}>Panier ({cart.length})</h2>
         </div>
 
         {/* Cart items */}
-        <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+        <div className={cn('space-y-2 rounded-3xl p-4', p.card)}>
           {cart.map((c) => (
             <div key={c.itemId} className="flex items-center gap-2">
               <div className="flex-1">
-                <p className="text-sm font-semibold text-[#064e3b]">{c.name}</p>
-                <p className="text-xs text-[#1A1A1A]/50">{formatFCFA(c.price)}</p>
+                <p className={cn('text-sm font-semibold', p.textMain)}>{c.name}</p>
+                <p className={cn('text-xs', p.textSoft)}>{formatFCFA(c.price)}</p>
               </div>
-              <button onClick={() => removeFromCart(c.itemId)} className="flex size-7 items-center justify-center rounded-lg bg-[#F87171]/10 text-[#F87171]">
+              <button onClick={() => removeFromCart(c.itemId)} className="flex size-7 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171]">
                 <Minus className="size-3" />
               </button>
-              <span className="w-6 text-center text-sm font-bold">{c.qty}</span>
-              <button onClick={() => addToCart({ id: c.itemId, name: c.name, description: null, category: '', price: c.price, priceLabel: null, photoUrl: null, prepTime: 0, isFeatured: false })} className="flex size-7 items-center justify-center rounded-lg bg-[#06B6D4]/10 text-[#06B6D4]">
+              <span className={cn('w-6 text-center text-sm font-bold', p.textMain)}>{c.qty}</span>
+              <button onClick={() => addToCart({ id: c.itemId, name: c.name, description: null, category: '', price: c.price, priceLabel: null, photoUrl: null, prepTime: 0, isFeatured: false })} className="flex size-7 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]">
                 <Plus className="size-3" />
               </button>
             </div>
           ))}
-          <div className="border-t border-[#EAE5DC] pt-2">
-            <div className="flex justify-between text-sm font-bold text-[#064e3b]">
+          <div className={cn('border-t pt-2', p.divider)}>
+            <div className={cn('flex justify-between text-sm font-bold', p.textMain)}>
               <span>Total</span>
               <span>{formatFCFA(cartTotal)}</span>
             </div>
@@ -514,34 +655,34 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
 
         {/* Guest info */}
         {location.loc === 'room' && (
-          <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Nom</label>
+          <div className={cn('space-y-2 rounded-3xl p-4', p.card)}>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom</label>
             <input value={guestName} onChange={(e) => setGuestName(e.target.value)} onFocus={() => { try { parler('Votre nom pour la commande.') } catch { /* ignore */ } }}
-              className="w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Votre nom" />
+              className={cn('w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
           </div>
         )}
 
         {/* Payment mode */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Paiement</label>
+        <div className={cn('rounded-3xl p-4', p.card)}>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Paiement</label>
           <div className="mt-2 flex gap-2">
-            <button onClick={() => setPaymentMode('room')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', paymentMode === 'room' ? 'bg-[#06B6D4] text-white' : 'bg-[#F0FDFA] text-[#1A1A1A]/60')}>
+            <button onClick={() => setPaymentMode('room')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', paymentMode === 'room' ? 'bg-[#06B6D4] text-white' : p.chip)}>
               Porté sur la chambre
             </button>
-            <button onClick={() => setPaymentMode('onsite')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', paymentMode === 'onsite' ? 'bg-[#06B6D4] text-white' : 'bg-[#F0FDFA] text-[#1A1A1A]/60')}>
+            <button onClick={() => setPaymentMode('onsite')} className={cn('flex-1 rounded-lg px-3 py-2 text-xs font-bold', paymentMode === 'onsite' ? 'bg-[#06B6D4] text-white' : p.chip)}>
               Sur place
             </button>
           </div>
         </div>
 
         {/* Notes */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Notes (optionnel)</label>
+        <div className={cn('rounded-3xl p-4', p.card)}>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Notes (optionnel)</label>
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onFocus={() => { try { parler('Ajoutez des notes, par exemple sans oignon.') } catch { /* ignore */ } }}
-            className="mt-1" placeholder="Ex: sans oignon, bien cuit..." rows={2} />
+            className={cn('mt-1', p.input)} placeholder="Ex: sans oignon, bien cuit..." rows={2} />
         </div>
 
-        <Button onClick={submitOrder} disabled={submitting || cart.length === 0} className="w-full bg-[#06B6D4] py-6 text-base hover:bg-[#0891B2]">
+        <Button onClick={submitOrder} disabled={submitting || cart.length === 0} className={cn('w-full py-6 text-base', p.btnTurquoise)}>
           {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
           Commander ({formatFCFA(cartTotal)})
         </Button>
@@ -550,10 +691,10 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Back button */}
       {location.loc === 'room' && (
-        <Button size="sm" variant="ghost" onClick={onBack}>
+        <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
           <ArrowLeft className="size-4" /> Retour
         </Button>
       )}
@@ -565,43 +706,63 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
             key={cat}
             onClick={() => setCategory(cat)}
             className={cn(
-              'shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition',
-              category === cat ? 'bg-[#06B6D4] text-white' : 'bg-white text-[#1A1A1A]/60',
+              'shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition',
+              category === cat ? p.chipOn : p.chip,
             )}
           >
-            {cat === 'all' ? '🍽️ Tout' : `${MENU_CAT_EMOJI[cat] ?? ''} ${MENU_CAT_LABELS[cat] ?? cat}`}
+            {cat === 'all' ? 'Tout' : MENU_CAT_LABELS[cat] ?? cat}
           </button>
         ))}
       </div>
 
-      {/* Menu items */}
-      <div className="space-y-2">
+      {/* Plat vedette — grande image pleine largeur */}
+      {featured && (
+        <button
+          onClick={() => addToCart(featured)}
+          className={cn('group block w-full overflow-hidden rounded-3xl text-left shadow-md transition hover:shadow-lg active:scale-[0.99]', p.card)}
+        >
+          <div className="relative">
+            <SmartImg sources={dishImageSources(featured)} alt={featured.name} className="h-44 w-full" imgClassName="transition duration-300 group-hover:scale-105" />
+            <span className="absolute left-3 top-3 rounded-full bg-[#F87171] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white shadow">
+              Vedette
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 px-4 py-3">
+            <div className="min-w-0">
+              <p className={cn('truncate text-sm font-extrabold', p.textMain)}>{featured.name}</p>
+              {featured.description && <p className={cn('text-[10px] line-clamp-1', p.textSoft)}>{featured.description}</p>}
+              <p className="mt-0.5 text-xs font-bold text-[#F87171]">{formatFCFA(featured.price)} · {featured.prepTime}min</p>
+            </div>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4] text-white shadow-md">
+              <Plus className="size-5" />
+            </span>
+          </div>
+        </button>
+      )}
+
+      {/* Menu items — grille de GRANDES PHOTOS circulaires */}
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         {filtered.length === 0 ? (
-          <p className="py-8 text-center text-sm text-[#1A1A1A]/40">Aucun plat disponible</p>
+          <p className={cn('col-span-2 py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
         ) : (
-          filtered.map((item) => (
-            <div key={item.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
-              {item.photoUrl ? (
-                <img src={item.photoUrl} alt={item.name} className="size-16 rounded-lg object-cover" />
-              ) : (
-                <div className="flex size-16 items-center justify-center rounded-lg bg-[#F0FDFA] text-2xl">
-                  {MENU_CAT_EMOJI[item.category] ?? '🍽️'}
+          rest.map((item) => (
+            <div key={item.id} className={cn('flex flex-col items-center rounded-3xl p-3 text-center shadow-sm transition hover:shadow-md', p.card)}>
+              <SmartImg sources={dishImageSources(item)} alt={item.name} className="size-28 rounded-full shadow-inner" imgClassName="rounded-full" />
+              <p className={cn('mt-2 text-[13px] font-bold leading-tight', p.textMain)}>{item.name}</p>
+              {item.description && <p className={cn('mt-0.5 text-[10px] leading-snug line-clamp-2', p.textSoft)}>{item.description}</p>}
+              <div className="mt-1.5 flex w-full items-center justify-between gap-1">
+                <div className="text-left">
+                  <p className="text-xs font-extrabold text-[#F87171]">{formatFCFA(item.price)}</p>
+                  <p className={cn('text-[9px]', p.textFaint)}>{item.prepTime}min</p>
                 </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-[#064e3b]">{item.name}</p>
-                {item.description && <p className="text-[10px] text-[#1A1A1A]/50 line-clamp-2">{item.description}</p>}
-                <div className="mt-1 flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#F87171]">{formatFCFA(item.price)}</span>
-                  <span className="text-[10px] text-[#1A1A1A]/40">⏱️ {item.prepTime}min</span>
-                </div>
+                <button
+                  onClick={() => addToCart(item)}
+                  aria-label={`Ajouter ${item.name}`}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4] text-white transition hover:bg-[#0FA8C6] active:scale-90"
+                >
+                  <Plus className="size-4" />
+                </button>
               </div>
-              <button
-                onClick={() => addToCart(item)}
-                className="flex size-9 items-center justify-center rounded-lg bg-[#06B6D4] text-white transition hover:bg-[#0891B2]"
-              >
-                <Plus className="size-4" />
-              </button>
             </div>
           ))
         )}
@@ -611,7 +772,7 @@ function RoomServiceMenu({ qrToken, location, onBack }: {
       {cart.length > 0 && (
         <button
           onClick={() => setShowCart(true)}
-          className="fixed bottom-16 left-1/2 z-20 flex w-[90%] max-w-md -translate-x-1/2 items-center justify-between rounded-xl bg-[#064e3b] px-4 py-3 text-white shadow-lg"
+          className="fixed bottom-16 left-1/2 z-20 flex w-[90%] max-w-md -translate-x-1/2 items-center justify-between rounded-2xl bg-[#064e3b] px-4 py-3 text-white shadow-xl"
         >
           <span className="flex items-center gap-2 text-sm font-bold">
             <ShoppingBag className="size-4" /> {cart.reduce((s, c) => s + c.qty, 0)} article(s)
@@ -632,20 +793,20 @@ function RestaurantMode({ config, location, qrToken }: {
   location: HotelLocationInfo
   qrToken: string
 }) {
+  const { p } = useContext(HotelThemeCtx)
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl shadow-lg">
-        <img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=200&fit=crop" alt="Restaurant" className="h-32 w-full object-cover" loading="lazy" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
-        <div className="absolute bottom-3 left-4 right-4">
-          <p className="text-lg font-bold text-white drop-shadow-lg">🍽️ Table {location.ref}</p>
-          <p className="text-xs text-white/80 drop-shadow">{config.name} — Restaurant</p>
-        </div>
-      </div>
+      <LocationHero
+        loc="restaurant"
+        hotelName={config.name}
+        title={`Table ${location.ref}`}
+        subtitle={`${config.name} — Restaurant`}
+        heroSources={HERO_IMAGES.restaurant}
+      />
       <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#334155]">
-          <ConciergeBell className="size-4" /> Appeler Serveur
+        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}>
+          <Phone className="size-4" /> Appeler Serveur
         </a>
       </div>
     </div>
@@ -661,20 +822,20 @@ function PoolMode({ config, location, qrToken }: {
   location: HotelLocationInfo
   qrToken: string
 }) {
+  const { p } = useContext(HotelThemeCtx)
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl shadow-lg">
-        <img src="https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400&h=200&fit=crop" alt="Piscine" className="h-32 w-full object-cover" loading="lazy" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-transparent" />
-        <div className="absolute bottom-3 left-4 right-4">
-          <p className="text-lg font-bold text-white drop-shadow-lg">🍹 {location.label ?? 'Bar Piscine ' + location.ref}</p>
-          <p className="text-xs text-white/80 drop-shadow">{config.name}</p>
-        </div>
-      </div>
+      <LocationHero
+        loc={location.loc}
+        hotelName={config.name}
+        title={location.label ?? `Bar Piscine ${location.ref}`}
+        subtitle={config.name}
+        heroSources={HERO_IMAGES.pool}
+      />
       <RoomServiceMenu qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
-        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#334155]">
-          <Coffee className="size-4" /> Appeler Barman
+        <a href={`tel:${config.conciergePhone ?? config.phone ?? ''}`} className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 py-3 text-sm font-bold shadow-sm transition', p.btnDark)}>
+          <Phone className="size-4" /> Appeler Barman
         </a>
       </div>
     </div>
@@ -686,15 +847,17 @@ function PoolMode({ config, location, qrToken }: {
 // ============================================================
 
 function SpaMode({ config, location, qrToken }: { config: HotelConfig; location: HotelLocationInfo; qrToken: string }) {
+  void config
   return <ServiceRequests qrToken={qrToken} location={location} onBack={() => {}} />
 }
 
 // ============================================================
-// Service Requests (Ménage, Spa, etc.)
+// Service Requests (Ménage, Spa, etc.) — VRAIES PHOTOS
 // ============================================================
 
 function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [selectedType, setSelectedType] = useState<string | null>(null)
   const [details, setDetails] = useState('')
   const [preferredTime, setPreferredTime] = useState('')
@@ -735,28 +898,31 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
     const svc = SERVICE_REQUEST_TYPES.find((s) => s.id === selectedType)
     return (
       <div className="space-y-4">
-        <Button size="sm" variant="ghost" onClick={() => setSelectedType(null)}>
+        <Button size="sm" variant="ghost" onClick={() => setSelectedType(null)} className={p.textMain}>
           <ArrowLeft className="size-4" /> Retour
         </Button>
-        <h2 className="text-lg font-bold text-[#064e3b]">{svc?.emoji} {svc?.label}</h2>
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <div className={cn('overflow-hidden rounded-3xl shadow-md', p.card)}>
+          <SmartImg sources={serviceImageSources(selectedType)} alt={svc?.label ?? 'Service'} className="h-32 w-full" />
+          <p className={cn('px-4 py-3 text-lg font-bold', p.textMain)}>{svc?.label}</p>
+        </div>
+        <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Détails</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détails</label>
             <Textarea value={details} onChange={(e) => setDetails(e.target.value)} onFocus={() => { try { parler(svc?.voice ?? 'Décrivez votre demande.') } catch { /* ignore */ } }}
-              className="mt-1" placeholder="Décrivez votre demande..." rows={3} />
+              className={cn('mt-1', p.input)} placeholder="Décrivez votre demande..." rows={3} />
           </div>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Heure souhaitée (optionnel)</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure souhaitée (optionnel)</label>
             <input value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} onFocus={() => { try { parler('Heure souhaitée.') } catch { /* ignore */ } }}
-              className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Ex: 14h00" />
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Ex: 14h00" />
           </div>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Nom</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom</label>
             <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Votre nom" />
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
           </div>
         </div>
-        <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-[#06B6D4] py-5 hover:bg-[#0891B2]">
+        <Button onClick={handleSubmit} disabled={submitting} className={cn('w-full py-5', p.btnTurquoise)}>
           {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
           Envoyer la demande
         </Button>
@@ -766,10 +932,10 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack}>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className="text-lg font-bold text-[#064e3b]">Services de chambre</h2>
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Services de chambre</h2>
       <div className="grid grid-cols-2 gap-3">
         {SERVICE_REQUEST_TYPES.map((s) => (
           <button
@@ -778,10 +944,13 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
               setSelectedType(s.id)
               try { parler(s.voice) } catch { /* ignore */ }
             }}
-            className="flex flex-col items-center gap-2 rounded-2xl bg-white p-4 text-center shadow-sm"
+            className={cn(
+              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
+              p.card,
+            )}
           >
-            <span className="text-3xl">{s.emoji}</span>
-            <span className="text-xs font-bold text-[#064e3b]">{s.label}</span>
+            <SmartImg sources={serviceImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
+            <span className={cn('px-2 py-2.5 text-xs font-bold leading-tight', p.textMain)}>{s.label}</span>
           </button>
         ))}
       </div>
@@ -790,11 +959,12 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
 }
 
 // ============================================================
-// Incident Report
+// Incident Report — cartes avec VRAIES PHOTOS
 // ============================================================
 
 function IncidentReport({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [type, setType] = useState<string | null>(null)
   const [description, setDescription] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
@@ -831,40 +1001,44 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack}>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className="text-lg font-bold text-[#F87171]">⚠️ Signaler un problème</h2>
-      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+      <h2 className={cn('text-lg font-bold text-[#F87171]')}>Signaler un problème</h2>
+      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
         <div>
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Type de problème</label>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Type de problème</label>
+          <div className="mt-2 grid grid-cols-2 gap-3">
             {INCIDENT_TYPES.map((t) => (
               <button
                 key={t.id}
                 onClick={() => { setType(t.id); try { parler(`Vous signalez ${t.label}`) } catch { /* ignore */ } }}
                 className={cn(
-                  'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition',
-                  type === t.id ? 'bg-[#F87171] text-white' : 'bg-[#F0FDFA] text-[#1A1A1A]/60',
+                  'relative flex items-end overflow-hidden rounded-2xl shadow-sm transition',
+                  type === t.id ? 'ring-2 ring-[#F87171]' : '',
                 )}
               >
-                {t.emoji} {t.label}
+                <SmartImg sources={incidentImageSources(t.id)} alt={t.label} className="h-20 w-full" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                <span className={cn('absolute bottom-1.5 left-2 right-2 text-left text-[11px] font-bold leading-tight text-white', type === t.id && 'text-[#F87171]')}>
+                  {t.label}
+                </span>
               </button>
             ))}
           </div>
         </div>
         <div>
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Description</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description</label>
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => { try { parler('Décrivez le problème.') } catch { /* ignore */ } }}
-            className="mt-1" placeholder="Décrivez le problème..." rows={3} />
+            className={cn('mt-1', p.input)} placeholder="Décrivez le problème..." rows={3} />
         </div>
         <div>
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Nom (optionnel)</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom (optionnel)</label>
           <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Votre nom" />
+            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
         </div>
       </div>
-      <Button onClick={handleSubmit} disabled={submitting || !type} className="w-full bg-[#F87171] py-5 hover:bg-[#DC2626]">
+      <Button onClick={handleSubmit} disabled={submitting || !type} className="w-full bg-[#F87171] py-5 text-white hover:bg-[#DC2626]">
         {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
         Envoyer le signalement
       </Button>
@@ -883,6 +1057,7 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
   onBack: () => void
 }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [stars, setStars] = useState(0)
   const [comment, setComment] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
@@ -930,7 +1105,7 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
   if (googleRedirect && config.googleReviewUrl) {
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl bg-gradient-to-br from-[#059669] to-[#047857] p-6 text-center text-white shadow-lg">
+        <div className="rounded-3xl bg-gradient-to-br from-[#059669] to-[#047857] p-6 text-center text-white shadow-lg">
           <Star className="mx-auto size-12 fill-white" />
           <p className="mt-3 text-sm font-bold">Merci pour votre avis positif !</p>
           <p className="mt-1 text-xs text-white/80">Votre note nous encourage. Partagez votre expérience sur Google Avis pour aider d'autres voyageurs.</p>
@@ -943,43 +1118,43 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
         >
           <Star className="size-5" /> Laisser un avis Google
         </a>
-        <Button variant="outline" className="w-full" onClick={onBack}>Plus tard</Button>
+        <Button variant="outline" className={cn('w-full', p.btnOutline)} onClick={onBack}>Plus tard</Button>
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack}>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className="text-lg font-bold text-[#064e3b]">⭐ Noter mon séjour</h2>
-      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Noter mon séjour</h2>
+      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
         <div className="text-center">
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Votre note</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre note</label>
           <div className="mt-2 flex justify-center gap-2">
             {[1, 2, 3, 4, 5].map((s) => (
               <button
                 key={s}
                 onClick={() => { setStars(s); try { parler(`${s} étoile${s > 1 ? 's' : ''}`) } catch { /* ignore */ } }}
               >
-                <Star className={cn('size-8 transition', s <= stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
+                <Star className={cn('size-8 transition', s <= stars ? 'fill-[#F59E0B] text-[#F59E0B]' : p.textFaint)} />
               </button>
             ))}
           </div>
         </div>
         <div>
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Commentaire (optionnel)</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Commentaire (optionnel)</label>
           <Textarea value={comment} onChange={(e) => setComment(e.target.value)} onFocus={() => { try { parler('Laissez un commentaire.') } catch { /* ignore */ } }}
-            className="mt-1" placeholder="Votre expérience..." rows={3} />
+            className={cn('mt-1', p.input)} placeholder="Votre expérience..." rows={3} />
         </div>
         <div>
-          <label className="text-xs font-bold uppercase text-[#064e3b]">Nom (optionnel)</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom (optionnel)</label>
           <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Votre nom" />
+            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
         </div>
       </div>
-      <Button onClick={handleSubmit} disabled={submitting || stars === 0} className="w-full bg-[#06B6D4] py-5 hover:bg-[#0891B2]">
+      <Button onClick={handleSubmit} disabled={submitting || stars === 0} className={cn('w-full py-5', p.btnTurquoise)}>
         {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
         Envoyer mon avis
       </Button>
@@ -988,10 +1163,11 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
 }
 
 // ============================================================
-// Tourism View
+// Tourism View — cartes avec VRAIES PHOTOS des lieux
 // ============================================================
 
 function TourismView({ qrToken, config, onBack }: { qrToken: string; config: HotelConfig; onBack: () => void }) {
+  const { p } = useContext(HotelThemeCtx)
   const [places, setPlaces] = useState<Array<{ id: string; name: string; category: string; description: string | null; distance: string | null; lat: number | null; lng: number | null; isFeatured: boolean }>>([])
   const [loading, setLoading] = useState(true)
 
@@ -1009,63 +1185,66 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack}>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className="text-lg font-bold text-[#064e3b]">🗺️ Découvrir la ville</h2>
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Découvrir la ville</h2>
 
       {/* Retour à l'hôtel — GPS + adresse + appel réception (sécurité batterie/data) */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0891B2] p-5 text-white shadow-lg">
-        <div className="mb-3 flex items-center gap-2">
-          <Navigation className="size-6" />
-          <div>
-            <p className="text-sm font-bold">Retour à l'hôtel</p>
-            <p className="text-[10px] text-white/80">{config.name}</p>
+      <div className={cn('overflow-hidden rounded-3xl shadow-lg')}>
+        <div className="relative">
+          <SmartImg sources={HERO_HOTEL} alt={config.name} className="h-28 w-full" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#06B6D4]/90 to-[#0891B2]/70" />
+          <div className="absolute inset-0 flex items-center gap-2 px-4">
+            <Navigation className="size-6 text-white" />
+            <div>
+              <p className="text-sm font-bold text-white">Retour à l'hôtel</p>
+              <p className="text-[10px] text-white/85">{config.name}</p>
+            </div>
           </div>
         </div>
-        {/* Adresse complète en clair (sécurité batterie/data) */}
-        {config.lat && config.lng && (
+        <div className="space-y-2 bg-[#0891B2] p-3">
+          {config.lat && config.lng && (
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
+            >
+              <Navigation className="size-4" /> Itinéraire GPS Google Maps
+            </a>
+          )}
           <a
-            href={`https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
           >
-            <Navigation className="size-4" /> Itinéraire GPS Google Maps
+            <Phone className="size-4" /> Appeler la réception
           </a>
-        )}
-        {/* Appel direct réception (à côté du GPS) */}
-        <a
-          href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-white/20 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-white/30"
-        >
-          <Phone className="size-4" /> Appeler la réception
-        </a>
+        </div>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#06B6D4]" /></div>
       ) : (
-        <div className="space-y-2">
-          {places.map((p) => (
-            <div key={p.id} className="rounded-2xl bg-white p-3 shadow-sm">
-              <div className="flex items-start justify-between">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-[#064e3b]">{p.name}</p>
-                  <Badge className="mt-1 text-[10px]" style={{ backgroundColor: `${catColors[p.category] ?? '#666'}15`, color: catColors[p.category] ?? '#666' }}>
-                    {p.category}
-                  </Badge>
-                  {p.description && <p className="mt-1 text-xs text-[#1A1A1A]/60">{p.description}</p>}
-                  {p.distance && <p className="mt-1 text-[10px] text-[#1A1A1A]/40">📍 {p.distance}</p>}
-                </div>
-                {p.lat && p.lng && (
+        <div className="grid grid-cols-2 gap-3">
+          {places.map((pl) => (
+            <div key={pl.id} className={cn('overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
+              <SmartImg sources={tourismImageSources(pl)} alt={pl.name} className="aspect-[4/3] w-full" />
+              <div className="space-y-1 p-3">
+                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{pl.name}</p>
+                <Badge className="text-[10px]" style={{ backgroundColor: `${catColors[pl.category] ?? '#666'}22`, color: catColors[pl.category] ?? '#666' }}>
+                  {pl.category}
+                </Badge>
+                {pl.description && <p className={cn('text-[10px] leading-snug line-clamp-2', p.textSoft)}>{pl.description}</p>}
+                {pl.distance && <p className={cn('text-[9px]', p.textFaint)}>{pl.distance}</p>}
+                {pl.lat && pl.lng && (
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex size-8 items-center justify-center rounded-lg bg-[#06B6D4]/10 text-[#06B6D4]"
+                    className={cn('mt-1 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-bold', p.chip)}
                   >
-                    <Navigation className="size-4" />
+                    <Navigation className="size-3" /> Itinéraire
                   </a>
                 )}
               </div>
@@ -1083,6 +1262,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
 
 function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [messages, setMessages] = useState<Array<{ id: string; message: string; sender: string; createdAt: string }>>([])
   const [input, setInput] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
@@ -1131,19 +1311,19 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
 
   return (
     <div className="flex h-[70vh] flex-col space-y-3">
-      <Button size="sm" variant="ghost" onClick={onBack}>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className="text-lg font-bold text-[#064e3b]">🛎️ Conciergerie</h2>
-      <div className="flex-1 space-y-2 overflow-y-auto rounded-2xl bg-white p-3 shadow-sm">
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Conciergerie</h2>
+      <div className={cn('flex-1 space-y-2 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.length === 0 ? (
-          <p className="py-8 text-center text-sm text-[#1A1A1A]/40">Aucun message. Écrivez à la réception !</p>
+          <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun message. Écrivez à la réception !</p>
         ) : (
           messages.map((m) => (
             <div key={m.id} className={cn('flex', m.sender === 'guest' ? 'justify-end' : 'justify-start')}>
               <div className={cn(
                 'max-w-[80%] rounded-2xl px-3 py-2 text-xs',
-                m.sender === 'guest' ? 'bg-[#06B6D4] text-white' : 'bg-[#F0FDFA] text-[#1A1A1A]',
+                m.sender === 'guest' ? 'bg-[#06B6D4] text-white' : p.cardSoft,
               )}>
                 <p>{m.message}</p>
                 <p className="mt-1 text-[8px] opacity-60">{new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
@@ -1158,10 +1338,10 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !sending) send() }}
           onFocus={() => { try { parler('Écrivez votre message à la conciergerie.') } catch { /* ignore */ } }}
-          className="flex-1 rounded-xl border border-[#EAE5DC] px-3 py-2 text-sm"
+          className={cn('flex-1 rounded-xl border px-3 py-2 text-sm', p.input)}
           placeholder="Votre message..."
         />
-        <Button onClick={send} disabled={sending || !input.trim()} className="bg-[#06B6D4] hover:bg-[#0891B2]">
+        <Button onClick={send} disabled={sending || !input.trim()} className={p.btnTurquoise}>
           {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
         </Button>
       </div>
@@ -1179,6 +1359,7 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
 
 function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
   const [discovery, setDiscovery] = useState<{ guestName: string | null; message: string; mood: string; createdAt: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -1232,18 +1413,18 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
     }
   }
 
-  const moodEmoji: Record<string, string> = { positive: '😊', neutral: '中性', romantic: '❤️', family: '👨‍👩‍👧', business: '💼', celebration: '🎉' }
+  const moodEmoji: Record<string, string> = { positive: '😊', neutral: '😐', romantic: '❤️', family: '👨‍👩‍👧', business: '💼', celebration: '🎉' }
 
   if (submitted) {
     return (
       <div className="space-y-4">
-        <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft className="size-4" /> Retour</Button>
-        <div className="rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
-          <span className="text-6xl">💌</span>
+        <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
+        <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule" className="mx-auto h-32 w-32 rounded-full shadow-lg" />
           <h2 className="mt-4 text-xl font-bold">Capsule temporelle déposée !</h2>
           <p className="mt-2 text-sm text-white/80">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée.</p>
         </div>
-        <Button onClick={onBack} className="w-full bg-[#A855F7] hover:bg-[#7C3AED]">Retour aux services</Button>
+        <Button onClick={onBack} className="w-full bg-[#A855F7] py-5 text-white hover:bg-[#7C3AED]">Retour aux services</Button>
       </div>
     )
   }
@@ -1251,34 +1432,34 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
   if (showForm) {
     return (
       <div className="space-y-4">
-        <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}><ArrowLeft className="size-4" /> Retour</Button>
-        <h2 className="text-lg font-bold text-[#A855F7]">💌 Laisser un message</h2>
-        <p className="text-xs text-[#1A1A1A]/60">Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Créez une connexion humaine entre voyageurs !</p>
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
+        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un message</h2>
+        <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Créez une connexion humaine entre voyageurs !</p>
+        <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Votre message *</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre message *</label>
             <Textarea value={message} onChange={(e) => setMessage(e.target.value)} onFocus={() => { try { parler('Écrivez un message pour le prochain client.') } catch { /* ignore */ } }}
-              className="mt-1" placeholder="Cher futur voyageur, ne manquez pas le coucher de soleil depuis le balcon..." rows={4} maxLength={500} />
-            <p className="text-right text-[10px] text-[#1A1A1A]/40">{message.length}/500</p>
+              className={cn('mt-1', p.input)} placeholder="Cher futur voyageur, ne manquez pas le coucher de soleil depuis le balcon..." rows={4} maxLength={500} />
+            <p className={cn('text-right text-[10px]', p.textFaint)}>{message.length}/500</p>
           </div>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Votre nom (optionnel)</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre nom (optionnel)</label>
             <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" placeholder="Anonyme" />
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Anonyme" />
           </div>
           <div>
-            <label className="text-xs font-bold uppercase text-[#064e3b]">Humeur</label>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Humeur</label>
             <div className="mt-2 flex gap-2">
               {Object.entries(moodEmoji).map(([id, emoji]) => (
                 <button key={id} onClick={() => setMood(id)}
-                  className={cn('flex size-10 items-center justify-center rounded-lg text-lg transition', mood === id ? 'bg-[#A855F7] ring-2 ring-[#A855F7]' : 'bg-[#F0FDFA]')}>
+                  className={cn('flex size-10 items-center justify-center rounded-lg text-lg transition', mood === id ? 'bg-[#A855F7] text-white ring-2 ring-[#A855F7]' : p.chip)}>
                   {emoji}
                 </button>
               ))}
             </div>
           </div>
         </div>
-        <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-[#A855F7] py-5 hover:bg-[#7C3AED]">
+        <Button onClick={handleSubmit} disabled={submitting} className="w-full bg-[#A855F7] py-5 text-white hover:bg-[#7C3AED]">
           {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
           Déposer ma capsule
         </Button>
@@ -1288,28 +1469,33 @@ function CapsuleView({ qrToken, location, onBack }: { qrToken: string; location:
 
   return (
     <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft className="size-4" /> Retour</Button>
-      <h2 className="text-lg font-bold text-[#A855F7]">💌 Capsule Temporelle</h2>
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
+      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Capsule Temporelle</h2>
 
       {/* Discovery — message from previous guest */}
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#A855F7]" /></div>
       ) : discovery ? (
-        <div className="rounded-2xl bg-gradient-to-br from-[#A855F7]/10 to-[#7C3AED]/5 p-5 shadow-sm">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="text-2xl">{moodEmoji[discovery.mood] ?? '💌'}</span>
-            <div>
-              <p className="text-xs font-bold text-[#A855F7]">Message d'un précédent voyageur</p>
-              <p className="text-[10px] text-[#1A1A1A]/50">{discovery.guestName ?? 'Anonyme'} · {new Date(discovery.createdAt).toLocaleDateString('fr-FR')}</p>
+        <div className={cn('overflow-hidden rounded-3xl shadow-sm', p.card)}>
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule temporelle" className="h-28 w-full" />
+          <div className="space-y-2 p-5">
+            <div className="flex items-center gap-2">
+              <span className="text-2xl">{moodEmoji[discovery.mood] ?? '💌'}</span>
+              <div>
+                <p className="text-xs font-bold text-[#A855F7]">Message d'un précédent voyageur</p>
+                <p className={cn('text-[10px]', p.textSoft)}>{discovery.guestName ?? 'Anonyme'} · {new Date(discovery.createdAt).toLocaleDateString('fr-FR')}</p>
+              </div>
             </div>
+            <p className={cn('text-sm italic leading-relaxed', p.textSoft)}>"{discovery.message}"</p>
           </div>
-          <p className="text-sm italic leading-relaxed text-[#1A1A1A]/80">"{discovery.message}"</p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-[#F0FDFA] p-6 text-center">
-          <span className="text-4xl">📭</span>
-          <p className="mt-2 text-sm font-semibold text-[#064e3b]">Aucun message trouvé</p>
-          <p className="text-xs text-[#1A1A1A]/50">Soyez le premier à laisser une capsule pour le prochain client !</p>
+        <div className={cn('overflow-hidden rounded-3xl text-center', p.card)}>
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Capsule vide" className="h-32 w-full" />
+          <div className="space-y-1 p-5">
+            <p className={cn('text-sm font-semibold', p.textMain)}>Aucun message trouvé</p>
+            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser une capsule pour le prochain client !</p>
+          </div>
         </div>
       )}
 
