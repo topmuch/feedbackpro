@@ -26,6 +26,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { parler } from '@/lib/staff-tts'
+import { detectHotelLang, makeHotelT, buildWelcomeVoice, ttsLangCode, type HotelLang } from '@/lib/hotel-i18n'
+import { setTtsLang } from '@/lib/staff-tts'
 
 // --- Types ---
 
@@ -122,6 +124,26 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [config, setConfig] = useState<HotelConfig | null>(null)
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
   const [view, setView] = useState<'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge'>('home')
+  // Multi-langue FR/EN/ES — auto-détection navigateur + sélection manuelle
+  const [lang, setLang] = useState<HotelLang>(() => detectHotelLang())
+  const t = makeHotelT(lang)
+  const changeLang = (l: HotelLang) => {
+    setLang(l)
+    setTtsLang(ttsLangCode(l))
+    try { localStorage.setItem('hotel_lang', l) } catch { /* ignore */ }
+  }
+  // Restore saved language on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('hotel_lang') as HotelLang | null
+      if (saved && ['fr', 'en', 'es'].includes(saved)) {
+        setLang(saved)
+        setTtsLang(ttsLangCode(saved))
+      } else {
+        setTtsLang(ttsLangCode(detectHotelLang()))
+      }
+    } catch { /* ignore */ }
+  }, [])
 
   // Fetch hotel config + location info
   const fetchConfig = useCallback(async () => {
@@ -133,13 +155,13 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       if (json?.ok && json.data) {
         setConfig(json.data.hotel ?? null)
         setLocation(json.data.location ?? null)
-        // Voix Aminata — message d'accueil contextuel
+        // Voix Aminata — message d'accueil contextuel multilingue
         const loc = json.data.location
         const hotel = json.data.hotel
         if (loc && hotel) {
           setTimeout(() => {
             try {
-              const welcome = buildWelcomeMessage(loc, hotel.name)
+              const welcome = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
               parler(welcome)
             } catch { /* ignore */ }
           }, 500)
@@ -184,19 +206,35 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     <div className="min-h-screen bg-[#F0FDFA]">
       {/* Header */}
       <header className="sticky top-0 z-30 bg-gradient-to-r from-[#06B6D4] to-[#0891B2] px-4 py-3 text-white shadow-md">
-        <div className="mx-auto flex max-w-md items-center justify-between">
-          <div className="min-w-0">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold">{config.name}</p>
             <p className="text-[10px] text-white/80">
-              {loc === 'room' && `🛏️ Chambre ${location.ref}`}
-              {loc === 'restaurant' && `🍽️ Table ${location.ref}`}
-              {loc === 'pool' && `🏊 ${location.label ?? 'Piscine ' + location.ref}`}
-              {loc === 'bar' && `🍹 Bar ${location.ref}`}
-              {loc === 'spa' && `💆 Spa`}
+              {loc === 'room' && `🛏️ ${t('room')} ${location.ref}`}
+              {loc === 'restaurant' && `🍽️ ${t('restaurant')} ${location.ref}`}
+              {loc === 'pool' && `🏊 ${location.label ?? t('pool') + ' ' + location.ref}`}
+              {loc === 'bar' && `🍹 ${t('bar')} ${location.ref}`}
+              {loc === 'spa' && `💆 ${t('spa')}`}
             </p>
           </div>
+          {/* Language toggle FR/EN/ES */}
+          <div className="flex shrink-0 items-center gap-1">
+            {(['fr', 'en', 'es'] as HotelLang[]).map((l) => (
+              <button
+                key={l}
+                onClick={() => changeLang(l)}
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase transition',
+                  lang === l ? 'bg-white text-[#06B6D4]' : 'bg-white/20 text-white/70',
+                )}
+                aria-label={`Language ${l}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
           {location.guestName && loc === 'room' && (
-            <p className="truncate text-xs text-white/90">👤 {location.guestName}</p>
+            <p className="hidden shrink-0 truncate text-xs text-white/90 sm:block">👤 {location.guestName}</p>
           )}
         </div>
       </header>
@@ -214,16 +252,16 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         <div className="mx-auto flex max-w-md items-center gap-2">
           <a
             href={`tel:${config.emergencyPhone ?? config.phone ?? ''}`}
-            onClick={() => { try { parler("Appel d'urgence lancé.") } catch { /* ignore */ } }}
+            onClick={() => { try { parler(lang === 'en' ? "Emergency call started." : lang === 'es' ? "Llamada de emergencia iniciada." : "Appel d'urgence lancé.") } catch { /* ignore */ } }}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
           >
-            <Shield className="size-4" /> URGENCE
+            <Shield className="size-4" /> {t('emergency')}
           </a>
           <a
             href={`tel:${config.conciergePhone ?? config.phone ?? ''}`}
             className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
           >
-            <Phone className="size-4" /> Conciergerie
+            <Phone className="size-4" /> {t('concierge')}
           </a>
           {config.whatsapp && (
             <a
