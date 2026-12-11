@@ -20,6 +20,7 @@ import {
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
+  Menu, Search, CloudSun,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -214,6 +215,16 @@ const COLOR_DARK = '#064e3b'
 const COLOR_AMBER = '#F59E0B'
 const COLOR_GREEN = '#059669'
 const COLOR_RED = '#DC2626'
+// --- Palette "smart-home" (refonte dashboard DASH-REDESIGN-1) — thème violet ---
+// (les constantes turquoise/corail ci-dessus sont conservées pour les autres onglets)
+const COLOR_VIOLET = '#6D28D9' // primaire
+const COLOR_VIOLET_DEEP = '#5B21B6' // dégradé bas de rail / cartes profondes
+const COLOR_VIOLET_LIGHT = '#8B5CF6' // accent clair (graphique, icônes)
+const COLOR_VIOLET_PALE = '#EDE9FE' // violet très clair (badges, avatars)
+const COLOR_PAGE = '#F4F2FC' // fond de page
+const COLOR_INK = '#2B1B5A' // texte titre
+const COLOR_MUTED = '#A79EC8' // texte secondaire
+const COLOR_BORDER = '#ECE9F8' // bordures de cartes
 
 const ORDER_STATUS_INFO: Record<string, { label: string; color: string }> = {
   pending: { label: 'En attente', color: COLOR_CORAIL },
@@ -326,41 +337,42 @@ type NavId =
   | 'wallboard-kitchen' | 'wallboard-admin'
 
 // Special nav items that open in a new tab (external wallboard pages)
-const WALLBOARD_LINKS: Array<{ id: NavId; label: string; icon: React.ElementType; href: string; color: string }> = [
-  { id: 'wallboard-kitchen', label: 'Wallboard Cuisine', icon: UtensilsCrossed, href: '/hotel-wallboard-kitchen', color: '#06B6D4' },
-  { id: 'wallboard-admin', label: 'Wallboard Admin', icon: Monitor, href: '/hotel-wallboard-admin', color: '#064e3b' },
+// `short` = libellé compact utilisé par le rail latéral vertical
+const WALLBOARD_LINKS: Array<{ id: NavId; label: string; short: string; icon: React.ElementType; href: string; color: string }> = [
+  { id: 'wallboard-kitchen', label: 'Wallboard Cuisine', short: 'Cuisine', icon: UtensilsCrossed, href: '/hotel-wallboard-kitchen', color: '#06B6D4' },
+  { id: 'wallboard-admin', label: 'Wallboard Admin', short: 'Admin TV', icon: Monitor, href: '/hotel-wallboard-admin', color: '#064e3b' },
 ]
 
 const NAV_SECTIONS = [
   {
     title: 'Supervision',
     items: [
-      { id: 'overview' as NavId, label: "Vue d'ensemble", icon: LayoutDashboard },
-      { id: 'orders' as NavId, label: 'Commandes', icon: UtensilsCrossed },
-      { id: 'requests' as NavId, label: 'Demandes', icon: Bell },
-      { id: 'incidents' as NavId, label: 'Signalements', icon: AlertTriangle },
-      { id: 'feedback' as NavId, label: 'Feedback', icon: Star },
-      { id: 'voicereviews' as NavId, label: 'Avis vocale', icon: AudioLines },
+      { id: 'overview' as NavId, label: "Vue d'ensemble", short: 'Accueil', icon: LayoutDashboard },
+      { id: 'orders' as NavId, label: 'Commandes', short: 'Commandes', icon: UtensilsCrossed },
+      { id: 'requests' as NavId, label: 'Demandes', short: 'Demandes', icon: Bell },
+      { id: 'incidents' as NavId, label: 'Signalements', short: 'Incidents', icon: AlertTriangle },
+      { id: 'feedback' as NavId, label: 'Feedback', short: 'Avis', icon: Star },
+      { id: 'voicereviews' as NavId, label: 'Avis vocale', short: 'Vocale', icon: AudioLines },
     ],
   },
   {
     title: 'Wallboards TV',
-    items: WALLBOARD_LINKS.map(w => ({ id: w.id, label: w.label, icon: w.icon })),
+    items: WALLBOARD_LINKS.map(w => ({ id: w.id, label: w.label, short: w.short, icon: w.icon })),
   },
   {
     title: 'Services',
     items: [
-      { id: 'menu' as NavId, label: 'Menu', icon: ShoppingBag },
-      { id: 'banner' as NavId, label: 'Bannière', icon: ImageIcon },
-      { id: 'qrcodes' as NavId, label: 'QR Codes', icon: QrCode },
-      { id: 'tourism' as NavId, label: 'Tourisme', icon: MapPinned },
-      { id: 'staff' as NavId, label: 'Staff', icon: Users },
+      { id: 'menu' as NavId, label: 'Menu', short: 'Menu', icon: ShoppingBag },
+      { id: 'banner' as NavId, label: 'Bannière', short: 'Bannière', icon: ImageIcon },
+      { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
+      { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
+      { id: 'staff' as NavId, label: 'Staff', short: 'Staff', icon: Users },
     ],
   },
   {
     title: 'Administration',
     items: [
-      { id: 'settings' as NavId, label: 'Paramètres', icon: Settings },
+      { id: 'settings' as NavId, label: 'Paramètres', short: 'Réglages', icon: Settings },
     ],
   },
 ]
@@ -668,26 +680,47 @@ export default function HotelDashboard() {
     if (v) speak('Son activé.')
   }
 
+  // --- Recherche de sections (header) — filtre par label / short ---
+  const [navQuery, setNavQuery] = useState('')
+  const navMatches = useMemo(() => {
+    const q = navQuery.trim().toLowerCase()
+    if (!q) return []
+    return NAV_SECTIONS
+      .flatMap((s) => s.items)
+      .filter((it) => it.label.toLowerCase().includes(q) || it.short.toLowerCase().includes(q))
+      .slice(0, 6)
+  }, [navQuery])
+  const activeItem = NAV_SECTIONS.flatMap((s) => s.items).find((it) => it.id === activeNav)
+  const newAlertCount = alerts.filter((a) => a.status === 'new').length
+
   return (
-    <div className="flex min-h-screen bg-[#F0FDFA]">
-      {/* Sidebar */}
+    // App-shell : hauteur = viewport (h-dvh) + overflow-hidden ⇒ seul <main> défile,
+    // le header (h-16) et le rail latéral restent toujours visibles. Le drawer
+    // mobile (aside fixed) et le backdrop fixed ne sont pas affectés par le clip.
+    // .dash-rounded restaure les arrondis (voir globals.css) pour ce dashboard uniquement.
+    <div className="dash-rounded flex h-dvh overflow-hidden bg-[#F4F2FC]">
+      {/* Backdrop mobile — ferme le rail */}
+      {sidebarOpen && (
+        <button
+          aria-label="Fermer le menu"
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+        />
+      )}
+
+      {/* Sidebar — rail vertical icônes (style smart-home) */}
       <aside className={cn(
-        'fixed inset-y-0 left-0 z-50 w-64 transform bg-[#064e3b] text-white transition-transform lg:relative lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-50 flex w-[84px] shrink-0 transform flex-col items-center bg-gradient-to-b from-[#6D28D9] to-[#5B21B6] py-4 transition-transform lg:relative lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
       )}>
-        <div className="flex h-16 items-center gap-2 border-b border-white/10 px-4">
-          <ImgSmart sources={[HOTELHUB_LOGO]} alt="HotelHub" className="size-9 shrink-0 rounded-lg" />
-          <div>
-            <p className="text-sm font-bold">HotelHub</p>
-            <p className="text-[10px] text-white/50">Supervision hôtelière</p>
-          </div>
-        </div>
-        <nav className="space-y-4 p-3">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.title}>
-              <p className="mb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-white/40">{section.title}</p>
+        <ImgSmart sources={[HOTELHUB_LOGO]} alt="HotelHub" className="size-9 shrink-0 rounded-full ring-2 ring-white/30" />
+        <nav className="mt-4 flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto px-2">
+          {NAV_SECTIONS.map((section, si) => (
+            <div key={section.title} className="w-full">
+              {si > 0 && <div className="mx-2 my-2 border-t border-white/10" />}
+              <p className="mb-1.5 text-center text-[7px] font-bold uppercase tracking-wider text-white/30">{section.title}</p>
               {section.items.map((item) => {
-                // Wallboard links open in a new tab
+                // Wallboard links open in a new tab (rail : icône + short label uniquement)
                 const wallboardLink = WALLBOARD_LINKS.find((w) => w.id === item.id)
                 if (wallboardLink) {
                   return (
@@ -696,11 +729,11 @@ export default function HotelDashboard() {
                       href={wallboardLink.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+                      title={item.label}
+                      className="flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-white/55 transition hover:bg-white/10 hover:text-white"
                     >
-                      <item.icon className="size-4" style={{ color: wallboardLink.color }} />
-                      {item.label}
-                      <ExternalLink className="ml-auto size-3 text-white/30" />
+                      <item.icon className="size-5" />
+                      <span className="text-[9px] font-bold uppercase leading-none tracking-wide">{item.short}</span>
                     </a>
                   )
                 }
@@ -708,51 +741,118 @@ export default function HotelDashboard() {
                   <button
                     key={item.id}
                     onClick={() => { setActiveNav(item.id); setSidebarOpen(false) }}
+                    title={item.label}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition',
+                      'flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 transition',
                       activeNav === item.id
-                        ? 'bg-[#06B6D4] text-white shadow'
-                        : 'text-white/70 hover:bg-white/5 hover:text-white',
+                        ? 'bg-white/15 text-white ring-1 ring-white/50'
+                        : 'text-white/55 hover:bg-white/10 hover:text-white',
                     )}
                   >
-                    <item.icon className="size-4" />
-                    {item.label}
+                    <item.icon className="size-5" />
+                    <span className="text-[9px] font-bold uppercase leading-none tracking-wide">{item.short}</span>
                   </button>
                 )
               })}
             </div>
           ))}
         </nav>
-        <div className="absolute bottom-0 w-full border-t border-white/10 p-3">
-          <button onClick={() => logout()} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-white/70 hover:bg-white/5">
-            <LogOut className="size-4" /> Déconnexion
+        <div className="mt-2 flex w-full justify-center border-t border-white/10 pt-3">
+          <button
+            onClick={() => logout()}
+            title="Déconnexion"
+            className="flex size-10 items-center justify-center rounded-xl text-white/55 transition hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="size-5" />
           </button>
         </div>
       </aside>
 
       {/* Main */}
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <header className="flex h-16 items-center justify-between border-b bg-white px-4 shadow-sm">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden">
-              <LayoutDashboard className="size-5 text-[#064e3b]" />
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#ECE9F8] bg-white px-4 lg:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Ouvrir le menu"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full transition hover:bg-[#F4F2FC] lg:hidden"
+            >
+              <Menu className="size-5 text-[#2B1B5A]" />
             </button>
-            <div>
-              <h1 className="text-sm font-bold text-[#064e3b]">Centre de Supervision Hôtelière</h1>
-              <p className="text-[10px] text-[#1A1A1A]/50">{clock.toLocaleString('fr-FR')}</p>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold text-[#2B1B5A]">{activeItem?.label ?? "Vue d'ensemble"}</h1>
+              <p className="text-[10px] text-[#A79EC8]">{clock.toLocaleTimeString('fr-FR')}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="ghost" onClick={toggleSound} title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
-              {soundOn ? <Volume2 className="size-4 text-[#06B6D4]" /> : <VolumeX className="size-4 text-[#1A1A1A]/40" />}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={handleRefresh} disabled={refreshing}>
-              <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => logout()}>
-              <LogOut className="size-4" />
-            </Button>
+
+          {/* Recherche de sections */}
+          <div className="relative hidden w-full max-w-md md:block">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#A79EC8]" />
+            <input
+              value={navQuery}
+              onChange={(e) => setNavQuery(e.target.value)}
+              placeholder="Rechercher une section… (commandes, menu, staff)"
+              className="h-10 w-full rounded-full bg-[#F4F2FC] pl-10 pr-4 text-xs font-medium text-[#2B1B5A] outline-none ring-1 ring-transparent transition placeholder:text-[#A79EC8] focus:bg-white focus:ring-[#C4B5FD]"
+            />
+            {navMatches.length > 0 && (
+              <div className="absolute inset-x-0 top-12 z-30 overflow-hidden rounded-2xl border border-[#ECE9F8] bg-white p-1.5 shadow-lg">
+                {navMatches.map((m) => {
+                  const wb = WALLBOARD_LINKS.find((w) => w.id === m.id)
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => {
+                        if (wb) { window.open(wb.href, '_blank', 'noopener,noreferrer') } else { setActiveNav(m.id) }
+                        setNavQuery('')
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-[#F4F2FC]"
+                    >
+                      <m.icon className="size-4 text-[#6D28D9]" />
+                      <span className="text-xs font-bold text-[#2B1B5A]">{m.label}</span>
+                      {wb && <ExternalLink className="ml-auto size-3 text-[#A79EC8]" />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              onClick={() => setActiveNav('overview')}
+              title="Notifications client"
+              className="relative flex size-9 items-center justify-center rounded-full transition hover:bg-[#F4F2FC]"
+            >
+              <BellRing className="size-4 text-[#2B1B5A]" />
+              {newAlertCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[8px] font-bold text-white">
+                  {newAlertCount > 9 ? '9+' : newAlertCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={toggleSound}
+              title={soundOn ? 'Désactiver le son' : 'Activer le son'}
+              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#F4F2FC]"
+            >
+              {soundOn ? <Volume2 className="size-4 text-[#6D28D9]" /> : <VolumeX className="size-4 text-[#A79EC8]" />}
+            </button>
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              title="Actualiser"
+              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#F4F2FC] disabled:opacity-50"
+            >
+              <RefreshCw className={cn('size-4 text-[#2B1B5A]', refreshing && 'animate-spin')} />
+            </button>
+            <button
+              onClick={() => logout()}
+              title="Déconnexion"
+              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#F4F2FC]"
+            >
+              <LogOut className="size-4 text-[#2B1B5A]" />
+            </button>
           </div>
         </header>
 
@@ -760,12 +860,23 @@ export default function HotelDashboard() {
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-3 py-20">
-              <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
-              <p className="text-sm text-[#1A1A1A]/50">Chargement des données...</p>
+              <Loader2 className="size-8 animate-spin text-[#6D28D9]" />
+              <p className="text-sm text-[#A79EC8]">Chargement des données...</p>
             </div>
           ) : (
             <>
-              {activeNav === 'overview' && <OverviewTab stats={stats} orders={orders.slice(0, 5)} feedback={feedback.slice(0, 3)} alerts={alerts.slice(0, 6)} onAck={updateAlertStatus} />}
+              {activeNav === 'overview' && (
+                <OverviewTab
+                  stats={stats}
+                  orders={orders}
+                  feedback={feedback}
+                  alerts={alerts.slice(0, 6)}
+                  onAck={updateAlertStatus}
+                  locations={locations}
+                  staff={staff}
+                  onNavigate={setActiveNav}
+                />
+              )}
               {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
               {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
               {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
@@ -789,15 +900,149 @@ export default function HotelDashboard() {
 // Overview Tab
 // ============================================================
 
-function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
+function OverviewTab({ stats, orders, feedback, alerts, onAck, locations, staff, onNavigate }: {
   stats: { pendingOrders: number; preparingOrders: number; activeRequests: number; openIncidents: number; newAlerts: number; avgStars: string; totalFeedback: number }
   orders: HotelOrder[]
   feedback: HotelFeedback[]
   alerts: HotelAlert[]
   onAck: (id: string, status: string) => void
+  locations: HotelLocation[]
+  staff: HotelStaff[]
+  onNavigate: (id: NavId) => void
 }) {
+  // --- Météo locale (Dakar) — même endpoint que la vue scan client ---
+  const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
+  const [weatherState, setWeatherState] = useState<'loading' | 'ok' | 'error'>('loading')
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    fetch('/api/hotel/weather?lat=14.6928&lng=-17.4467&city=Dakar', { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.ok && j.data?.weather) {
+          setWeather(j.data.weather)
+          setWeatherState('ok')
+        } else {
+          setWeatherState('error')
+        }
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setWeatherState('error')
+      })
+    return () => ctrl.abort()
+  }, [])
+
+  // --- Salutation selon l'heure ---
+  const hour = new Date().getHours()
+  const greeting = hour >= 5 && hour < 12 ? 'Bonjour' : hour >= 12 && hour < 18 ? 'Bon après-midi' : 'Bonsoir'
+
+  // --- Activité 7 derniers jours (barres empilées, CSS pur) ---
+  // Mapping statuts réels (ORDER_STATUS_INFO) : pending → ambre, preparing → violet, ready+served → vert. cancelled ignoré.
+  const activity = useMemo(() => {
+    const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+    const days: Array<{ key: string; label: string; pending: number; preparing: number; done: number; total: number }> = []
+    const now = new Date()
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      days.push({
+        key: dayKey(d),
+        label: d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit' }),
+        pending: 0,
+        preparing: 0,
+        done: 0,
+        total: 0,
+      })
+    }
+    orders.forEach((o) => {
+      const d = new Date(o.createdAt)
+      if (isNaN(d.getTime())) return
+      const bucket = days.find((b) => b.key === dayKey(d))
+      if (!bucket) return
+      if (o.status === 'pending') bucket.pending++
+      else if (o.status === 'preparing') bucket.preparing++
+      else if (o.status === 'ready' || o.status === 'served') bucket.done++
+      else return
+      bucket.total++
+    })
+    const maxTotal = Math.max(1, ...days.map((b) => b.total))
+    const hasData = days.some((b) => b.total > 0)
+    return { days, maxTotal, hasData }
+  }, [orders])
+
+  // --- Équipe ---
+  const activeStaff = staff.filter((s) => s.active)
+  const initials = (name: string) =>
+    name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
+
+  // --- Raccourcis ---
+  const shortcuts: Array<{ id: NavId; label: string; icon: React.ElementType }> = [
+    { id: 'menu', label: 'Menu', icon: ShoppingBag },
+    { id: 'banner', label: 'Bannière', icon: ImageIcon },
+    { id: 'qrcodes', label: 'QR Codes', icon: QrCode },
+    { id: 'tourism', label: 'Tourisme', icon: MapPinned },
+    { id: 'staff', label: 'Staff', icon: Users },
+    { id: 'settings', label: 'Paramètres', icon: Settings },
+  ]
+
+  const recentOrders = orders.slice(0, 5)
+
   return (
     <div className="space-y-4">
+      {/* Row 1 — Bienvenue + Météo */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#5B21B6] p-6 text-white shadow-sm lg:col-span-2">
+          <div aria-hidden className="pointer-events-none absolute -right-10 -top-14 size-44 rounded-full bg-white/10" />
+          <div aria-hidden className="pointer-events-none absolute right-28 top-20 size-14 rounded-full bg-white/10" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-16 right-40 size-36 rounded-full bg-white/10" />
+          <CloudSun aria-hidden className="absolute right-6 top-6 size-10 text-white/30" />
+          <div className="relative">
+            <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider">HotelHub · Centre de supervision</span>
+            <h2 className="mt-3 text-2xl font-extrabold leading-tight">{greeting},</h2>
+            <p className="text-sm font-semibold text-white/85">Voici l'activité de votre établissement</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold">
+                <span className="mr-1 text-base font-extrabold">{stats.pendingOrders}</span>commandes en attente
+              </span>
+              <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold">
+                <span className="mr-1 text-base font-extrabold">{stats.activeRequests}</span>demandes actives
+              </span>
+              <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold">
+                <span className="mr-1 text-base font-extrabold">{stats.openIncidents}</span>incidents ouverts
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Météo locale</p>
+            <CloudSun className="size-4 text-[#8B5CF6]" />
+          </div>
+          {weatherState === 'loading' && (
+            <div className="mt-3 space-y-2">
+              <div className="h-9 w-24 animate-pulse rounded-lg bg-[#EDE9FE]" />
+              <div className="h-3 w-32 animate-pulse rounded bg-[#F4F2FC]" />
+              <div className="h-3 w-24 animate-pulse rounded bg-[#F4F2FC]" />
+            </div>
+          )}
+          {weatherState === 'error' && (
+            <div className="mt-3">
+              <p className="text-3xl font-extrabold text-[#6D28D9]">—</p>
+              <p className="text-xs font-semibold text-[#A79EC8]">Indisponible</p>
+            </div>
+          )}
+          {weatherState === 'ok' && weather && (
+            <div className="mt-3">
+              <p className="text-3xl font-extrabold text-[#6D28D9]">{weather.temperature}°C</p>
+              <p className="text-xs font-bold text-[#2B1B5A]">{weather.label}</p>
+              <p className="mt-1 text-[10px] text-[#A79EC8]">{weather.advice}</p>
+            </div>
+          )}
+          <p className="mt-auto pt-3 text-[10px] font-semibold text-[#A79EC8]">Dakar · temps réel</p>
+        </div>
+      </div>
+
+      {/* Row 2 — KPI */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={UtensilsCrossed} label="Commandes en attente" value={stats.pendingOrders} color={COLOR_CORAIL} sub={`${stats.preparingOrders} en préparation`} />
         <StatCard icon={Bell} label="Demandes actives" value={stats.activeRequests} color={COLOR_AMBER} />
@@ -805,35 +1050,208 @@ function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
         <StatCard icon={Star} label="Satisfaction" value={stats.avgStars} color={COLOR_TURQUOISE} sub={`${stats.totalFeedback} avis`} />
       </div>
 
-      {/* Notifications client (wallboard) — appels serveur/barman, réception, urgence */}
-      <div className="rounded-xl bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#064e3b]">
-            <BellRing className="size-4 text-[#F59E0B]" /> Notifications client
+      {/* Row 3 — Activité (graphique) + Équipe */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Activité — 7 derniers jours</p>
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#A79EC8]">
+                <span className="size-2 rounded-full" style={{ backgroundColor: COLOR_AMBER }} /> En attente
+              </span>
+              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#A79EC8]">
+                <span className="size-2 rounded-full" style={{ backgroundColor: COLOR_VIOLET_LIGHT }} /> En préparation
+              </span>
+              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#A79EC8]">
+                <span className="size-2 rounded-full" style={{ backgroundColor: COLOR_GREEN }} /> Livrées / Servies
+              </span>
+            </div>
+          </div>
+          {activity.hasData ? (
+            <>
+              <div className="relative mt-4 flex h-40 items-end gap-1.5 sm:gap-2.5">
+                {[25, 50, 75].map((p) => (
+                  <div key={p} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#ECE9F8]" style={{ top: `${p}%` }} />
+                ))}
+                {activity.days.map((day) => (
+                  <div key={day.key} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-[2px]">
+                    {day.total === 0 ? (
+                      <div className="h-[2px] w-full rounded bg-[#ECE9F8]" />
+                    ) : (
+                      [
+                        { key: 'pending', count: day.pending, color: COLOR_AMBER },
+                        { key: 'preparing', count: day.preparing, color: COLOR_VIOLET_LIGHT },
+                        { key: 'done', count: day.done, color: COLOR_GREEN },
+                      ].filter((s) => s.count > 0).map((s, si) => (
+                        <div
+                          key={s.key}
+                          className={cn('w-full', si === 0 && 'rounded-t-md')}
+                          style={{ height: `${Math.max(4, Math.round((s.count / activity.maxTotal) * 150))}px`, backgroundColor: s.color }}
+                        />
+                      ))
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-1.5 flex gap-1.5 sm:gap-2.5">
+                {activity.days.map((day) => (
+                  <span key={day.key} className="min-w-0 flex-1 truncate text-center text-[9px] font-semibold text-[#A79EC8]">{day.label}</span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="mt-8 text-center text-xs text-[#A79EC8]">Aucune commande sur les 7 derniers jours</p>
+          )}
+        </div>
+
+        <div className="flex flex-col rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Équipe</p>
+          <p className="mt-2 text-3xl font-extrabold text-[#6D28D9]">{activeStaff.length}</p>
+          <p className="text-[10px] font-medium text-[#A79EC8]">{staff.length} employés</p>
+          {staff.length > 0 ? (
+            <div className="mt-3 flex -space-x-2">
+              {staff.slice(0, 5).map((s) => (
+                <span key={s.id} title={s.name} className="flex size-8 items-center justify-center rounded-full bg-[#EDE9FE] text-[10px] font-bold text-[#6D28D9] ring-2 ring-white">
+                  {initials(s.name)}
+                </span>
+              ))}
+              {staff.length > 5 && (
+                <span className="flex size-8 items-center justify-center rounded-full bg-[#6D28D9] text-[10px] font-bold text-white ring-2 ring-white">
+                  +{staff.length - 5}
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-[#A79EC8]">Aucun employé enregistré</p>
+          )}
+          <button onClick={() => onNavigate('staff')} className="mt-auto pt-3 text-left text-xs font-bold text-[#6D28D9] hover:underline">
+            Gérer l'équipe →
+          </button>
+        </div>
+      </div>
+
+      {/* Row 4 — Espaces (grille type "ROOMS") */}
+      <section>
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Espaces</p>
+        {locations.length === 0 ? (
+          <p className="rounded-2xl border border-[#ECE9F8] bg-white p-6 text-center text-xs text-[#A79EC8] shadow-sm">Aucun espace enregistré pour le moment</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {locations.map((loc) => {
+              const LocIcon = loc.loc === 'restaurant' ? UtensilsCrossed : loc.loc === 'room' ? BedDouble : Waves
+              const tintCls = loc.loc === 'restaurant'
+                ? 'bg-[#FEF3C7] text-[#B45309]'
+                : loc.loc === 'room'
+                  ? 'bg-[#EDE9FE] text-[#6D28D9]'
+                  : 'bg-[#CFFAFE] text-[#0E7490]'
+              const statusBadge = loc.status === 'occupied'
+                ? { label: 'Occupée', cls: 'bg-[#059669]/10 text-[#059669]' }
+                : loc.status === 'cleaning'
+                  ? { label: 'Nettoyage', cls: 'bg-[#F59E0B]/10 text-[#F59E0B]' }
+                  : loc.status === 'vacant'
+                    ? { label: 'Libre', cls: 'bg-[#1A1A1A]/10 text-[#1A1A1A]/60' }
+                    : null
+              return (
+                <div key={loc.id} className="rounded-2xl border border-[#ECE9F8] bg-white p-3 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className={cn('flex size-9 items-center justify-center rounded-xl', tintCls)}>
+                      <LocIcon className="size-4" />
+                    </span>
+                    {statusBadge && (
+                      <span className={cn('rounded-full px-2 py-0.5 text-[9px] font-bold', statusBadge.cls)}>{statusBadge.label}</span>
+                    )}
+                  </div>
+                  <p className="mt-2 truncate text-xs font-bold text-[#2B1B5A]">{loc.label || `Chambre ${loc.ref}`}</p>
+                  <p className="truncate text-[10px] text-[#A79EC8]">{LOC_LABELS[loc.loc] ?? loc.loc} · {loc.ref}</p>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Row 5 — Scénarios (wallboards TV) + Raccourcis */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-2">
+          <a
+            href="/hotel-wallboard-kitchen"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#6D28D9] to-[#8B5CF6] p-4 text-white shadow-sm transition hover:brightness-105"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <UtensilsCrossed className="size-5" />
+            </span>
+            <div>
+              <p className="text-sm font-bold">Wallboard Cuisine</p>
+              <p className="text-[10px] text-white/75">Ouvrir sur la TV</p>
+            </div>
+          </a>
+          <a
+            href="/hotel-wallboard-admin"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#312E81] to-[#4C1D95] p-4 text-white shadow-sm transition hover:brightness-105"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <Monitor className="size-5" />
+            </span>
+            <div>
+              <p className="text-sm font-bold">Wallboard Admin TV</p>
+              <p className="text-[10px] text-white/75">Ouvrir sur la TV</p>
+            </div>
+          </a>
+        </div>
+
+        <div className="rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Raccourcis</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {shortcuts.map((sc) => (
+              <button
+                key={sc.id}
+                onClick={() => onNavigate(sc.id)}
+                className="flex flex-col items-center gap-1 rounded-xl bg-[#F4F2FC] p-2.5 transition hover:bg-[#EDE9FE]"
+              >
+                <sc.icon className="size-4 text-[#6D28D9]" />
+                <span className="text-[9px] font-bold text-[#2B1B5A]">{sc.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 6 — Notifications client (wallboard) — appels serveur/barman, réception, urgence */}
+      <div className="rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-[#EDE9FE]">
+              <BellRing className="size-3.5 text-[#6D28D9]" />
+            </span>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Notifications client</h3>
             {stats.newAlerts > 0 && (
-              <span className="rounded-full bg-[#F87171] px-2 py-0.5 text-[10px] font-bold text-white">{stats.newAlerts} nouvelle(s)</span>
+              <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold text-white">{stats.newAlerts} nouvelle(s)</span>
             )}
-          </h3>
-          <span className="text-[10px] text-[#1A1A1A]/40">Appels serveur / barman / réception / urgence</span>
+          </div>
+          <span className="text-[10px] text-[#A79EC8]">Appels serveur / barman / réception / urgence</span>
         </div>
         {alerts.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[#1A1A1A]/40">Aucune notification client</p>
+          <p className="py-4 text-center text-xs text-[#A79EC8]">Aucune notification client</p>
         ) : (
           <div className="space-y-2">
             {alerts.map((a) => {
               const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
               return (
-                <div key={a.id} className={cn('flex items-center gap-2 rounded-lg px-3 py-2', a.status === 'new' ? 'bg-[#F59E0B]/10' : 'bg-[#F0FDFA]')}>
+                <div key={a.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-2', a.status === 'new' ? 'bg-[#F59E0B]/10' : 'bg-[#F4F2FC]')}>
                   <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: info.color }} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-[#064e3b]">
+                    <p className="text-xs font-bold text-[#2B1B5A]">
                       {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
                       {a.status === 'new' && <span className="ml-2 rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>}
                     </p>
-                    <p className="text-[10px] text-[#1A1A1A]/50">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
+                    <p className="text-[10px] text-[#A79EC8]">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
                   </div>
                   {a.status === 'new' && (
-                    <button onClick={() => onAck(a.id, 'acknowledged')} className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#064e3b] shadow-sm hover:bg-[#F0FDFA]">
+                    <button onClick={() => onAck(a.id, 'acknowledged')} className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#6D28D9] shadow-sm ring-1 ring-[#ECE9F8] transition hover:bg-[#EDE9FE]">
                       Vu
                     </button>
                   )}
@@ -844,42 +1262,25 @@ function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
         )}
       </div>
 
-      {/* Wallboard links */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <a href="/hotel-wallboard-kitchen" target="_blank" rel="noopener noreferrer"
-          className="flex items-center gap-3 rounded-xl bg-gradient-to-br from-[#06B6D4] to-[#0891B2] p-4 text-white shadow-sm transition hover:shadow-md">
-          <UtensilsCrossed className="size-8" />
-          <div>
-            <p className="text-sm font-bold">Wallboard Cuisine</p>
-            <p className="text-[10px] text-white/80">Écran TV — commandes temps réel + SLA</p>
-          </div>
-        </a>
-        <a href="/hotel-wallboard-admin" target="_blank" rel="noopener noreferrer"
-          className="flex items-center gap-3 rounded-xl bg-gradient-to-br from-[#064e3b] to-[#065f46] p-4 text-white shadow-sm transition hover:shadow-md">
-          <LayoutDashboard className="size-8" />
-          <div>
-            <p className="text-sm font-bold">Wallboard Admin</p>
-            <p className="text-[10px] text-white/80">Écran TV — toutes demandes temps réel</p>
-          </div>
-        </a>
-      </div>
-
+      {/* Row 7 — Commandes récentes + Avis récents */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Recent orders */}
-        <div className="rounded-xl bg-white p-4 shadow-sm">
-          <h3 className="mb-3 text-sm font-bold text-[#064e3b]">Commandes récentes</h3>
-          {orders.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#1A1A1A]/40">Aucune commande</p>
+        <div className="rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Commandes récentes</p>
+            <button onClick={() => onNavigate('orders')} className="text-[10px] font-bold text-[#6D28D9] hover:underline">Tout voir</button>
+          </div>
+          {recentOrders.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#A79EC8]">Aucune commande</p>
           ) : (
             <div className="space-y-2">
-              {orders.map((o) => {
+              {recentOrders.map((o) => {
                 const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
                 return (
-                  <div key={o.id} className="flex items-center gap-2 rounded-lg bg-[#F0FDFA] px-3 py-2">
+                  <div key={o.id} className="flex items-center gap-2 rounded-xl bg-[#F4F2FC] px-3 py-2">
                     <span className="size-2 rounded-full" style={{ backgroundColor: st.color }} />
-                    <span className="text-xs font-bold text-[#064e3b]">{o.orderRef}</span>
-                    <span className="text-xs text-[#1A1A1A]/60">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</span>
-                    <span className="ml-auto text-xs font-semibold text-[#1A1A1A]">{formatFCFA(o.total)}</span>
+                    <span className="text-xs font-bold text-[#2B1B5A]">{o.orderRef}</span>
+                    <span className="text-xs text-[#A79EC8]">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</span>
+                    <span className="ml-auto text-xs font-semibold text-[#2B1B5A]">{formatFCFA(o.total)}</span>
                   </div>
                 )
               })}
@@ -887,22 +1288,24 @@ function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
           )}
         </div>
 
-        {/* Recent feedback */}
-        <div className="rounded-xl bg-white p-4 shadow-sm">
-          <h3 className="mb-3 text-sm font-bold text-[#064e3b]">Avis récents</h3>
+        <div className="rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#A79EC8]">Avis récents</p>
+            <button onClick={() => onNavigate('feedback')} className="text-[10px] font-bold text-[#6D28D9] hover:underline">Tout voir</button>
+          </div>
           {feedback.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#1A1A1A]/40">Aucun avis</p>
+            <p className="py-6 text-center text-xs text-[#A79EC8]">Aucun avis</p>
           ) : (
             <div className="space-y-2">
               {feedback.map((f) => (
-                <div key={f.id} className="rounded-lg bg-[#F0FDFA] px-3 py-2">
+                <div key={f.id} className="rounded-xl bg-[#F4F2FC] px-3 py-2">
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((s) => (
                       <Star key={s} className={cn('size-3', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
                     ))}
-                    <span className="ml-2 text-xs font-semibold text-[#064e3b]">{f.guestName ?? 'Anonyme'}</span>
+                    <span className="ml-2 text-xs font-semibold text-[#2B1B5A]">{f.guestName ?? 'Anonyme'}</span>
                   </div>
-                  {f.comment && <p className="mt-1 text-xs text-[#1A1A1A]/60 line-clamp-2">{f.comment}</p>}
+                  {f.comment && <p className="mt-1 text-xs text-[#A79EC8] line-clamp-2">{f.comment}</p>}
                 </div>
               ))}
             </div>
@@ -915,15 +1318,15 @@ function OverviewTab({ stats, orders, feedback, alerts, onAck }: {
 
 function StatCard({ icon: Icon, label, value, color, sub }: { icon: React.ElementType; label: string; value: string | number; color: string; sub?: string }) {
   return (
-    <div className="rounded-xl bg-white p-4 shadow-sm">
-      <div className="mb-2 flex items-center gap-2">
-        <div className="flex size-8 items-center justify-center rounded-lg" style={{ backgroundColor: `${color}15` }}>
-          <Icon className="size-4" style={{ color }} />
-        </div>
-        <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">{label}</p>
+    <div className="flex items-center gap-3 rounded-2xl border border-[#ECE9F8] bg-white p-4 shadow-sm">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}1A` }}>
+        <Icon className="size-5" style={{ color }} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xl font-extrabold text-[#2B1B5A]">{value}</p>
+        <p className="truncate text-[10px] font-medium text-[#A79EC8]">{label}</p>
+        {sub && <p className="truncate text-[10px] text-[#A79EC8]">{sub}</p>}
       </div>
-      <p className="text-2xl font-bold" style={{ color }}>{value}</p>
-      {sub && <p className="text-[10px] text-[#1A1A1A]/40">{sub}</p>}
     </div>
   )
 }

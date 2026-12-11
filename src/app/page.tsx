@@ -378,7 +378,10 @@ export default function Home() {
   // ---------- HotelHub — Dashboard hotelier (tenantType "hotel") ----------
   if (view === "hotel") {
     return (
-      <main className="min-h-screen bg-background">
+      // Pas de min-h-screen ici : HotelDashboard gère lui-même son app-shell
+      // (h-dvh + overflow-hidden + main interne qui défile, header toujours visible).
+      // min-h-screen forcerait 100vh > 100dvh sur iOS et ferait scroller la page.
+      <main className="bg-background">
         <HotelDashboard />
       </main>
     )

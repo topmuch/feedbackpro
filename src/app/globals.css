@@ -143,6 +143,42 @@
   }
 }
 
+/* ---------- DASH-ROUNDED — restauration SCOPÉE des arrondis (dashboards smart-home, ex : HotelDashboard) ----------
+   Le bloc @theme inline ci-dessus écrase les tokens --radius-* avec 0px ET INLINE la valeur dans les
+   utilitaires Tailwind (compilé : .rounded-2xl, .rounded-3xl { border-radius: 0 }). Les utilitaires ne
+   référencent donc PAS var(--radius-*) : une simple surcharge de variable CSS (ex : [--radius-2xl:1rem]
+   sur un wrapper) est SANS EFFET. On restaure donc explicitement les arrondis Tailwind par défaut pour
+   les DESCENDANTS de .dash-rounded uniquement (règles hors-layer ⇒ prioritaires sur les utilitaires
+   @layer utilities, y compris leurs variantes). rounded-full (pills, badges, avatars) et rounded-none
+   restent inchangés. Aucun effet en dehors du wrapper qui porte la classe. */
+.dash-rounded .rounded-xs { border-radius: 0.125rem; }
+.dash-rounded .rounded-sm { border-radius: 0.25rem; }
+.dash-rounded .rounded-md { border-radius: 0.375rem; }
+.dash-rounded .rounded-lg { border-radius: 0.5rem; }
+.dash-rounded .rounded-xl { border-radius: 0.75rem; }
+.dash-rounded .rounded-2xl { border-radius: 1rem; }
+.dash-rounded .rounded-3xl { border-radius: 1.5rem; }
+.dash-rounded .rounded-4xl { border-radius: 2rem; }
+/* Variantes directionnelles — haut / bas / gauche / droite */
+.dash-rounded .rounded-t-md { border-top-left-radius: 0.375rem; border-top-right-radius: 0.375rem; }
+.dash-rounded .rounded-t-lg { border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem; }
+.dash-rounded .rounded-t-xl { border-top-left-radius: 0.75rem; border-top-right-radius: 0.75rem; }
+.dash-rounded .rounded-t-2xl { border-top-left-radius: 1rem; border-top-right-radius: 1rem; }
+.dash-rounded .rounded-t-3xl { border-top-left-radius: 1.5rem; border-top-right-radius: 1.5rem; }
+.dash-rounded .rounded-b-md { border-bottom-left-radius: 0.375rem; border-bottom-right-radius: 0.375rem; }
+.dash-rounded .rounded-b-lg { border-bottom-left-radius: 0.5rem; border-bottom-right-radius: 0.5rem; }
+.dash-rounded .rounded-b-xl { border-bottom-left-radius: 0.75rem; border-bottom-right-radius: 0.75rem; }
+.dash-rounded .rounded-b-2xl { border-bottom-left-radius: 1rem; border-bottom-right-radius: 1rem; }
+.dash-rounded .rounded-b-3xl { border-bottom-left-radius: 1.5rem; border-bottom-right-radius: 1.5rem; }
+.dash-rounded .rounded-l-md { border-top-left-radius: 0.375rem; border-bottom-left-radius: 0.375rem; }
+.dash-rounded .rounded-l-lg { border-top-left-radius: 0.5rem; border-bottom-left-radius: 0.5rem; }
+.dash-rounded .rounded-l-xl { border-top-left-radius: 0.75rem; border-bottom-left-radius: 0.75rem; }
+.dash-rounded .rounded-l-2xl { border-top-left-radius: 1rem; border-bottom-left-radius: 1rem; }
+.dash-rounded .rounded-r-md { border-top-right-radius: 0.375rem; border-bottom-right-radius: 0.375rem; }
+.dash-rounded .rounded-r-lg { border-top-right-radius: 0.5rem; border-bottom-right-radius: 0.5rem; }
+.dash-rounded .rounded-r-xl { border-top-right-radius: 0.75rem; border-bottom-right-radius: 0.75rem; }
+.dash-rounded .rounded-r-2xl { border-top-right-radius: 1rem; border-bottom-right-radius: 1rem; }
+
 /* ---------- Notification visuelle (badges Wallboard / Signalements) ----------
    Halo pulsé autour des badges rouges de la sidebar : capte l'œil des ops
    dès qu'un nouveau signalement arrive, sans criarde ni clignotement agressif. */
