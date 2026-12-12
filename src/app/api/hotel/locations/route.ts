@@ -45,6 +45,8 @@ function serializeLocation(l: {
   checkIn: Date | null
   checkOut: Date | null
   status: string
+  roomPin: string | null
+  roomPinActivatedAt: Date | null
   createdAt: Date
   updatedAt: Date
 }) {
@@ -62,6 +64,10 @@ function serializeLocation(l: {
     checkIn: l.checkIn ? l.checkIn.toISOString() : null,
     checkOut: l.checkOut ? l.checkOut.toISOString() : null,
     status: l.status,
+    // Sécurité #1 — Code PIN dynamique de chambre (null si non activé).
+    // Le dashboard affiche « PIN actif » + bouton « Libérer » si roomPin est set.
+    roomPin: l.roomPin,
+    roomPinActivatedAt: l.roomPinActivatedAt ? l.roomPinActivatedAt.toISOString() : null,
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
   }

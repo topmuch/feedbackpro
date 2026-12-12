@@ -2741,6 +2741,8 @@ model HotelLocation {
   checkIn     DateTime?
   checkOut    DateTime?
   status      String   @default("active")    // active | occupied | cleaning | vacant
+  roomPin     String?                         // PIN 4 chiffres généré au check-in (sécurité commandes)
+  roomPinActivatedAt DateTime?                // quand le PIN a été activé
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2785,6 +2787,7 @@ model HotelOrder {
   locRef        String                          // "302" / "15" / "bar1"
   guestName     String?
   guestPhone    String?
+  deviceToken   String?                         // identifiant appareil (rate limiting max 2 commandes en attente)
   items         String                          // JSON: [{itemId, name, price, qty, photoUrl}]
   total         Int                             // FCFA
   paymentMode   String   @default("room")       // room (porté sur la chambre) | onsite (sur place)

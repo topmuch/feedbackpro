@@ -162,6 +162,10 @@ type HotelLocation = {
   capacity: number | null
   guestName: string | null
   status: string
+  // Sécurité #1 — Code PIN dynamique de chambre (null = non activé).
+  // Affiché dans l'onglet QR Codes avec boutons Activer / Libérer.
+  roomPin: string | null
+  roomPinActivatedAt: string | null
 }
 
 type HotelMenuItem = {
@@ -582,7 +586,17 @@ export default function HotelDashboard() {
       const newRequests = nextRequests.filter((r) => !seenRequestIds.current.has(r.id))
       const newIncidents = nextIncidents.filter((i) => !seenIncidentIds.current.has(i.id))
       const newAlerts = nextAlerts.filter((a) => !seenAlertIds.current.has(a.id) && a.status === 'new')
-      if (newOrders.length > 0) { playDing(); speak(`Nouvelle commande. ${newOrders[0].locRef}.`) }
+      if (newOrders.length > 0) {
+        playDing()
+        // Sécurité #3 — Annonce vocale prioritaire pour les commandes élevées
+        // (> 25 000 FCFA) : la réception est invitée à valider humainement.
+        const hv = newOrders.find((o) => o.total > 25000)
+        if (hv) {
+          speak(`Attention, commande élevée. ${hv.locRef}. Montant ${hv.total} francs CFA.`)
+        } else {
+          speak(`Nouvelle commande. ${newOrders[0].locRef}.`)
+        }
+      }
       if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }
       if (newIncidents.length > 0) { playDing(); speak(`Nouveau signalement. ${newIncidents[0].type}.`) }
       if (newAlerts.length > 0) {
@@ -1785,9 +1799,22 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
   const [filter, setFilter] = useState<string>('all')
   const [detailOrder, setDetailOrder] = useState<HotelOrder | null>(null)
   const filtered = filter === 'all' ? orders : orders.filter((o) => o.status === filter)
+  // Sécurité #3 — Validation humaine express : commande > 25 000 FCFA.
+  // Le total est souligné visuellement (ligne orange) + badge « Commande élevée »
+  // pour alerter la réception. L'API ajoute aussi `highValue` au POST response.
+  const HIGH_VALUE_THRESHOLD = 25000
+  const highValueCount = filtered.filter((o) => o.total > HIGH_VALUE_THRESHOLD).length
 
   return (
     <div className="space-y-3">
+      {/* Sécurité #3 — Bandeau d'alerte commandes élevées */}
+      {highValueCount > 0 && (
+        <div className="flex items-center gap-2 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-3 py-2 text-xs font-bold text-[#B45309]">
+          <AlertTriangle className="size-4" />
+          {highValueCount} commande{highValueCount > 1 ? 's' : ''} élevée{highValueCount > 1 ? 's' : ''} (&gt; 25 000 FCFA) à surveiller en priorité
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {['all', 'pending', 'preparing', 'ready', 'served'].map((f) => (
           <button
@@ -1825,10 +1852,18 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                 filtered.map((o) => {
                   const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
                   const items = parseItems(o.items)
+                  const highValue = o.total > 25000
                   return (
-                    <tr key={o.id} className="border-t border-[#EAE5DC]/50 hover:bg-[#E9EEFB]/50">
+                    <tr key={o.id} className={cn('border-t border-[#EAE5DC]/50 hover:bg-[#E9EEFB]/50', highValue && 'bg-[#F59E0B]/[0.08] hover:bg-[#F59E0B]/[0.13]')}>
                       <td className="px-3 py-2.5">
-                        <p className="text-xs font-bold text-[#1D2B64]">{o.orderRef}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-[#1D2B64]">{o.orderRef}</p>
+                          {highValue && (
+                            <Badge className="bg-[#F59E0B]/20 text-[10px] text-[#B45309]" title="Commande > 25 000 FCFA">
+                              <AlertTriangle className="mr-0.5 size-2.5" /> Élevée
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(o.createdAt)}</p>
                       </td>
                       <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">
@@ -1840,7 +1875,7 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                           <span key={i} className="block">{it.qty}x {it.name}</span>
                         ))}
                       </td>
-                      <td className="px-3 py-2.5 text-right text-xs font-bold text-[#1D2B64]">{formatFCFA(o.total)}</td>
+                      <td className={cn('px-3 py-2.5 text-right text-xs font-bold', highValue ? 'text-[#B45309]' : 'text-[#1D2B64]')}>{formatFCFA(o.total)}</td>
                       <td className="px-3 py-2.5 text-center">
                         <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
                       </td>
@@ -2906,6 +2941,12 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+  // Sécurité #1 — PIN chambre : pour désactiver les boutons pendant
+  // l'appel API (POST/DELETE /api/hotel/locations/[id]/pin).
+  const [pinBusyId, setPinBusyId] = useState<string | null>(null)
+  // PIN fraîchement activé — affiché en toast + dialog de confirmation
+  // avec le code à communiquer au client au check-in.
+  const [activatedPin, setActivatedPin] = useState<{ ref: string; pin: string } | null>(null)
 
   // Couleurs par type de lieu pour le bandeau dégradé des cartes QR
   const locColors: Record<string, { bg: string; text: string; img: string }> = {
@@ -2981,6 +3022,53 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
     }
   }
 
+  // ---------------------------------------------------------------
+  // Sécurité #1 — Activer / Libérer le PIN chambre
+  // ---------------------------------------------------------------
+  // POST /api/hotel/locations/[id]/pin → génère un PIN 4 chiffres,
+  // passe la chambre en status='occupied'. Le PIN est affiché en
+  // dialog pour que la réception le communique au client au check-in.
+  // DELETE /api/hotel/locations/[id]/pin → libère le PIN (check-out),
+  // passe la chambre en status='vacant'.
+  // ---------------------------------------------------------------
+  const handleActivatePin = async (id: string, ref: string) => {
+    setPinBusyId(id)
+    try {
+      const res = await fetch(`/api/hotel/locations/${id}/pin`, { method: 'POST' })
+      const json = await res.json()
+      if (json?.ok) {
+        setActivatedPin({ ref, pin: json.data.pin ?? '' })
+        toast({ title: `PIN activé — Chambre ${ref}`, description: `Code : ${json.data.pin}` })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Activation impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setPinBusyId(null)
+    }
+  }
+
+  const handleReleasePin = async (id: string, ref: string) => {
+    if (!confirm(`Libérer le PIN de la chambre ${ref} ? (check-out)`)) return
+    setPinBusyId(id)
+    try {
+      const res = await fetch(`/api/hotel/locations/${id}/pin`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: `PIN libéré — Chambre ${ref}`, description: 'La chambre est maintenant disponible (vacant).' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Libération impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setPinBusyId(null)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -3044,6 +3132,43 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                 {loc.guestName && (
                   <p className="px-4 pt-2 text-xs text-white/60">👤 {loc.guestName}</p>
                 )}
+
+                {/* Sécurité #1 — Code PIN chambre (uniquement pour les chambres) */}
+                {loc.loc === 'room' && (
+                  <div className="mx-4 mt-3 rounded-xl bg-white/[0.06] p-2.5">
+                    {loc.roomPin ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <KeyRound className="size-3.5 text-[#22C55E]" />
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-white/70">PIN actif</span>
+                          </div>
+                          <span className="rounded-md bg-[#22C55E]/20 px-2 py-0.5 font-mono text-sm font-extrabold tracking-[0.3em] text-[#22C55E]">
+                            {loc.roomPin}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => handleReleasePin(loc.id, loc.ref)}
+                          disabled={pinBusyId === loc.id}
+                          className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#DC2626]/90 px-2 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#DC2626] disabled:opacity-60"
+                        >
+                          {pinBusyId === loc.id ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
+                          Libérer (check-out)
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleActivatePin(loc.id, loc.ref)}
+                        disabled={pinBusyId === loc.id}
+                        className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#22C55E] px-2 py-1.5 text-[10px] font-bold text-white transition hover:brightness-105 disabled:opacity-60"
+                      >
+                        {pinBusyId === loc.id ? <Loader2 className="size-3 animate-spin" /> : <KeyRound className="size-3" />}
+                        Activer le PIN
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* QR code 200x200 sur fond sombre — cliquable */}
                 <div className="flex justify-center py-3">
                   <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
@@ -3151,6 +3276,44 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
             <Button onClick={handleCreate} disabled={saving} className="bg-[#2F3EA8] hover:bg-[#24349A]">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
               Créer + générer QR
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sécurité #1 — Dialog confirmation PIN activé (à communiquer au client) */}
+      <Dialog open={!!activatedPin} onOpenChange={(v) => !v && setActivatedPin(null)}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1D2B64]">
+              <KeyRound className="size-5 text-[#22C55E]" />
+              PIN activé — Chambre {activatedPin?.ref}
+            </DialogTitle>
+            <DialogDescription>
+              Communiquez ce code à 4 chiffres au client au check-in. Il sera exigé
+              pour toute commande portée sur la chambre (room service).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3 py-3">
+            <div className="rounded-2xl bg-[#22C55E]/10 px-6 py-4">
+              <span className="font-mono text-4xl font-extrabold tracking-[0.4em] text-[#22C55E]">
+                {activatedPin?.pin}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (activatedPin) navigator.clipboard?.writeText(activatedPin.pin)
+                toast({ title: 'PIN copié' })
+              }}
+            >
+              <Copy className="size-3.5" /> Copier le code
+            </Button>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => setActivatedPin(null)} className="bg-[#2F3EA8] hover:bg-[#24349A]">
+              <CheckCircle2 className="size-4" /> J'ai communiqué le code
             </Button>
           </div>
         </DialogContent>

@@ -26,7 +26,7 @@ import {
   Sun, Moon, BellRing, Mic, Square, X,
   Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
-  Copy,
+  Copy, KeyRound, MapPin,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -138,6 +138,25 @@ const INCIDENT_TYPES = [
   { id: 'safety', label: 'Sécurité' },
   { id: 'other', label: 'Autre' },
 ]
+
+// ============================================================
+// Sécurité #2 — Géofencing GPS (helper haversine)
+// ------------------------------------------------------------
+// Calcul de la distance (en mètres) entre deux coordonnées GPS
+// WGS84. Utilisé pour vérifier que le client est dans l'enceinte
+// de l'hôtel (< 150 m) avant de commander au pool/restaurant.
+// ============================================================
+function haversineDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371e3 // Earth radius in meters
+  const dLat = (lat2 - lat1) * Math.PI / 180
+  const dLng = (lng2 - lng1) * Math.PI / 180
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return R * c // distance in meters
+}
 
 // ============================================================
 // Thème sombre / clair — context + palette
@@ -1213,6 +1232,117 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const justAddedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // ---------------------------------------------------------------
+  // Sécurité #4 — deviceToken (rate limiting max 2 commandes pending)
+  // ---------------------------------------------------------------
+  // Généré une fois par appareil, persisté en localStorage. Envoyé
+  // avec chaque POST /orders pour que l'API compte les commandes
+  // pending de cet appareil et bloque au-delà de 2.
+  // ---------------------------------------------------------------
+  const deviceToken = useMemo(() => {
+    try {
+      const existing = localStorage.getItem('hotel_device_token')
+      if (existing) return existing
+      const fresh = Math.random().toString(36).slice(2) + Date.now().toString(36)
+      localStorage.setItem('hotel_device_token', fresh)
+      return fresh
+    } catch {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36)
+    }
+  }, [])
+
+  // ---------------------------------------------------------------
+  // Sécurité #1 — Code PIN chambre (dialog de saisie)
+  // ---------------------------------------------------------------
+  // Si le client commande en mode chambre avec paiement « porté sur
+  // la chambre », l'API exige un PIN 4 chiffres (activé par la
+  // réception au check-in). On stocke le PIN validé en localStorage
+  // pour le séjour — il ne sera redemandé qu'en cas d'erreur.
+  // ---------------------------------------------------------------
+  const pinStorageKey = `hotel_pin_${qrToken}`
+  const [showPinDialog, setShowPinDialog] = useState(false)
+  const [pinInput, setPinInput] = useState('')
+  // 'kitchen' | 'whatsapp' | null — pour reprendre le bon submit
+  // après validation du PIN.
+  const [pendingSubmit, setPendingSubmit] = useState<'kitchen' | 'whatsapp' | null>(null)
+
+  const getStoredPin = (): string | undefined => {
+    try {
+      const v = localStorage.getItem(pinStorageKey)
+      return v && /^\d{4}$/.test(v) ? v : undefined
+    } catch { return undefined }
+  }
+  const storePin = (pin: string) => {
+    try { localStorage.setItem(pinStorageKey, pin) } catch { /* ignore */ }
+  }
+
+  // ---------------------------------------------------------------
+  // Sécurité #2 — Géofencing GPS (pool / restaurant)
+  // ---------------------------------------------------------------
+  // Avant de poster une commande pool/restaurant, on demande la
+  // position GPS du client et on vérifie qu'il est à moins de
+  // 150 m de l'hôtel. Si l'hôtel n'a pas de coords GPS OU si la
+  // géoloc échoue (permission refusée), on autorise (avec warning).
+  // ---------------------------------------------------------------
+  const geofenceCheck = useCallback((): Promise<{ ok: boolean; message?: string }> => {
+    return new Promise((resolve) => {
+      const lat = config.lat
+      const lng = config.lng
+      if (typeof lat !== 'number' || typeof lng !== 'number' || lat === null || lng === null) {
+        resolve({ ok: true })
+        return
+      }
+      if (typeof navigator === 'undefined' || !navigator?.geolocation) {
+        resolve({ ok: true })
+        return
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const dist = haversineDistance(pos.coords.latitude, pos.coords.longitude, lat, lng)
+          if (dist > 150) {
+            resolve({
+              ok: false,
+              message: 'Ce service est réservé aux clients présents dans l\'enceinte de l\'hôtel',
+            })
+          } else {
+            resolve({ ok: true })
+          }
+        },
+        (err) => {
+          console.warn('[geofence] GPS indisponible:', err.message)
+          resolve({ ok: true }) // GPS failed → allow order with warning
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+      )
+    })
+  }, [config.lat, config.lng])
+
+  // Pré-flight : indique si cette commande exigera un PIN chambre.
+  // (l'affichage du badge « PIN actif » dans le panier s'en sert)
+  const orderNeedsPin = location.loc === 'room' && paymentMode === 'room'
+
+  // Ouvre le dialog PIN et note quel submit reprendre ensuite.
+  const promptPin = (channel: 'kitchen' | 'whatsapp') => {
+    setPinInput('')
+    setPendingSubmit(channel)
+    setShowPinDialog(true)
+    try { parler('Saisissez le code PIN de votre chambre.') } catch { /* ignore */ }
+  }
+
+  // L'utilisateur valide le PIN dialog → on relance le bon submit.
+  const confirmPinDialog = () => {
+    const pin = pinInput.trim()
+    if (!/^\d{4}$/.test(pin)) {
+      toast({ title: 'PIN invalide', description: 'Saisissez 4 chiffres.', variant: 'destructive' })
+      return
+    }
+    setShowPinDialog(false)
+    const channel = pendingSubmit
+    setPendingSubmit(null)
+    if (channel === 'kitchen') void submitOrder(pin)
+    else if (channel === 'whatsapp') void submitWhatsappOrder(pin)
+  }
+
   const fetchMenu = useCallback(async () => {
     try {
       const res = await fetch(`/api/hotel/menu?qrToken=${encodeURIComponent(qrToken)}&loc=${location.loc}`, { cache: 'no-store' })
@@ -1295,8 +1425,26 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
     deliveryMode === 'express' ? 'Livraison express demandée (+500 FCFA, ~5 min)' : null,
   ].filter(Boolean).join(' — ') || undefined
 
-  const submitOrder = async () => {
+  const submitOrder = async (explicitPin?: string) => {
     if (cart.length === 0) return
+
+    // Sécurité #2 — Géofencing GPS (pool/restaurant uniquement)
+    if (location.loc === 'pool' || location.loc === 'restaurant') {
+      const geo = await geofenceCheck()
+      if (!geo.ok) {
+        toast({ title: 'Commande bloquée', description: geo.message ?? 'Géolocalisation requise.', variant: 'destructive' })
+        return
+      }
+    }
+
+    // Sécurité #1 — PIN chambre (room + paymentMode='room')
+    const needsPin = location.loc === 'room' && paymentMode === 'room'
+    const pin = explicitPin ?? (needsPin ? getStoredPin() : undefined)
+    if (needsPin && !pin) {
+      promptPin('kitchen')
+      return
+    }
+
     setSubmitting(true)
     try {
       const res = await fetch('/api/hotel/orders', {
@@ -1311,10 +1459,14 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
           notes: finalNotes,
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
+          pin,
+          deviceToken,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
+        // PIN valide → on le stocke pour le séjour (évite de le redemander).
+        if (pin) storePin(pin)
         try { parler('Votre commande a été envoyée en cuisine. Préparation en cours.') } catch { /* ignore */ }
         toast({ title: 'Commande envoyée à la cuisine', description: `Réf ${json.data.order?.orderRef ?? ''}` })
         setCart([])
@@ -1322,6 +1474,10 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         setDeliveryMode('standard')
         setShowCart(false)
         onBack()
+      } else if (json?.needPin) {
+        // PIN manquant/incorrect → ouvrir le dialog (le client retente).
+        promptPin('kitchen')
+        toast({ title: 'PIN requis', description: json?.error ?? 'Saisissez le PIN de votre chambre.', variant: 'destructive' })
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
@@ -1357,16 +1513,34 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
     ].filter((x) => x !== null).join('\n')
   }
 
-  const submitWhatsappOrder = async () => {
+  const submitWhatsappOrder = async (explicitPin?: string) => {
     if (cart.length === 0) return
     if (!whatsappDigits) {
       toast({ title: 'WhatsApp non configuré', description: 'L\'hôtel n\'a pas renseigné de numéro WhatsApp.', variant: 'destructive' })
       return
     }
+
+    // Sécurité #2 — Géofencing GPS (pool/restaurant uniquement)
+    if (location.loc === 'pool' || location.loc === 'restaurant') {
+      const geo = await geofenceCheck()
+      if (!geo.ok) {
+        toast({ title: 'Commande bloquée', description: geo.message ?? 'Géolocalisation requise.', variant: 'destructive' })
+        return
+      }
+    }
+
+    // Sécurité #1 — PIN chambre (room + paymentMode='room')
+    const needsPin = location.loc === 'room' && paymentMode === 'room'
+    const pin = explicitPin ?? (needsPin ? getStoredPin() : undefined)
+    if (needsPin && !pin) {
+      promptPin('whatsapp')
+      return
+    }
+
     setSubmitting(true)
     try {
       // Enregistrement de la commande dans le système (trace + historique)
-      await fetch('/api/hotel/orders', {
+      const res = await fetch('/api/hotel/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1378,18 +1552,29 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
           notes: finalNotes,
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
+          pin,
+          deviceToken,
         }),
       })
-      try { parler('Ouverture de WhatsApp avec votre commande.') } catch { /* ignore */ }
-      toast({ title: 'Commande enregistrée', description: 'Ouverture de WhatsApp…' })
-      const waUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(buildWhatsappMessage())}`
-      const win = window.open(waUrl, '_blank')
-      if (!win) window.location.href = waUrl
-      setCart([])
-      setNotes('')
-      setDeliveryMode('standard')
-      setShowCart(false)
-      onBack()
+      const json = await res.json()
+      if (json?.ok) {
+        if (pin) storePin(pin)
+        try { parler('Ouverture de WhatsApp avec votre commande.') } catch { /* ignore */ }
+        toast({ title: 'Commande enregistrée', description: 'Ouverture de WhatsApp…' })
+        const waUrl = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(buildWhatsappMessage())}`
+        const win = window.open(waUrl, '_blank')
+        if (!win) window.location.href = waUrl
+        setCart([])
+        setNotes('')
+        setDeliveryMode('standard')
+        setShowCart(false)
+        onBack()
+      } else if (json?.needPin) {
+        promptPin('whatsapp')
+        toast({ title: 'PIN requis', description: json?.error ?? 'Saisissez le PIN de votre chambre.', variant: 'destructive' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
     } finally {
@@ -1467,6 +1652,22 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
               Sur place
             </button>
           </div>
+
+          {/* Sécurité #1 — Indicateur PIN chambre actif / requis */}
+          {orderNeedsPin && (
+            <div className={cn('mt-2.5 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold', getStoredPin() ? 'bg-[#06B6D4]/15 text-[#06B6D4]' : 'bg-[#F59E0B]/15 text-[#F59E0B]')}>
+              <KeyRound className="size-3" />
+              {getStoredPin() ? 'PIN chambre enregistré pour ce séjour' : 'PIN chambre requis (4 chiffres) — vous sera demandé au moment de commander'}
+            </div>
+          )}
+
+          {/* Sécurité #2 — Indicateur géofencing (pool/restaurant) */}
+          {(location.loc === 'pool' || location.loc === 'restaurant') && (
+            <div className={cn('mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold', 'bg-[#06B6D4]/10 text-[#06B6D4]')}>
+              <MapPin className="size-3" />
+              Réservé aux clients présents dans l'enceinte de l'hôtel (vérification GPS au moment de commander)
+            </div>
+          )}
         </div>
 
         {/* Livraison : standard ou express */}
@@ -1497,7 +1698,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Mode d'envoi de la commande</label>
           <div className="mt-3 space-y-2.5">
             <button
-              onClick={submitOrder}
+              onClick={() => submitOrder()}
               disabled={submitting || cart.length === 0}
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#06B6D4] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
             >
@@ -1506,7 +1707,7 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
             </button>
             {whatsappDigits && (
               <button
-                onClick={submitWhatsappOrder}
+                onClick={() => submitWhatsappOrder()}
                 disabled={submitting || cart.length === 0}
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
               >
@@ -1521,6 +1722,53 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
             )}
           </div>
         </div>
+
+        {/* Sécurité #1 — Dialog PIN chambre (4 chiffres) */}
+        {showPinDialog && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center px-6" role="dialog" aria-modal="true" aria-label="Code PIN chambre">
+            <button className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowPinDialog(false); setPendingSubmit(null) }} aria-label="Annuler" />
+            <div className={cn('relative w-full max-w-xs rounded-3xl p-5 shadow-2xl', p.card)}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-[#06B6D4]/15 text-[#06B6D4]">
+                    <KeyRound className="size-5" />
+                  </div>
+                  <div>
+                    <h3 className={cn('text-sm font-extrabold', p.textMain)}>Code PIN chambre</h3>
+                    <p className={cn('text-[10px]', p.textSoft)}>Saisissez les 4 chiffres communiqués par la réception.</p>
+                  </div>
+                </div>
+                <button onClick={() => { setShowPinDialog(false); setPendingSubmit(null) }} className={cn('flex size-7 items-center justify-center rounded-full', p.chip)} aria-label="Annuler">
+                  <X className="size-4" />
+                </button>
+              </div>
+              <input
+                inputMode="numeric"
+                pattern="\d*"
+                maxLength={4}
+                autoFocus
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                onKeyDown={(e) => { if (e.key === 'Enter') confirmPinDialog() }}
+                className={cn('mt-4 w-full rounded-xl border px-3 py-3 text-center text-2xl font-extrabold tracking-[0.5em]', p.input)}
+                placeholder="----"
+                aria-label="PIN 4 chiffres"
+              />
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => { setShowPinDialog(false); setPendingSubmit(null) }} className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold', p.chip)}>
+                  Annuler
+                </button>
+                <button
+                  onClick={confirmPinDialog}
+                  disabled={pinInput.length !== 4}
+                  className="flex-1 rounded-xl bg-[#06B6D4] py-2.5 text-xs font-bold text-white transition hover:brightness-105 disabled:opacity-50"
+                >
+                  Valider
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }

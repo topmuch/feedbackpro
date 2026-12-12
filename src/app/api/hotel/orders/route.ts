@@ -10,11 +10,15 @@
 //
 // POST  (PUBLIC — PWA client via QR scan)
 //   Body : { qrToken, items: [{itemId, name, price, qty}], total,
-//            paymentMode, notes?, guestName?, guestPhone? }
+//            paymentMode, notes?, guestName?, guestPhone?,
+//            pin? (chambre), deviceToken? (rate limiting) }
 //   - Résout HotelLocation par qrToken → dérive hotelId, loc, locRef.
+//   - Sécurité #1 : si loc='room' + paymentMode='room' + roomPin actif,
+//     valide le pin fourni (sinon retourne { ok:false, needPin:true }, 403).
+//   - Sécurité #4 : rate limiting — max 2 commandes 'pending' par deviceToken.
 //   - Génère orderRef = "CMD-" + 6 chars alphanum.
-//   - Persiste items en JSON.
-//   - Retourne { order } (201).
+//   - Persiste items en JSON + deviceToken.
+//   - Retourne { order, highValue } (201) avec highValue = total > 25000.
 // ============================================================
 
 import { NextRequest } from 'next/server'
@@ -195,6 +199,8 @@ export async function POST(req: NextRequest) {
     notes?: unknown
     guestName?: unknown
     guestPhone?: unknown
+    pin?: unknown         // Sécurité #1 — code PIN chambre (4 chiffres)
+    deviceToken?: unknown // Sécurité #4 — identifiant appareil (rate limiting)
   }
 
   // --- qrToken (obligatoire) ---
@@ -310,6 +316,48 @@ export async function POST(req: NextRequest) {
     return fail('Emplacement introuvable pour ce qrToken', 404)
   }
 
+  // -----------------------------------------------------------
+  // Sécurité #1 — Code PIN dynamique de chambre
+  // -----------------------------------------------------------
+  // Si la commande est passée depuis une chambre (loc='room') ET
+  // portée sur la chambre (paymentMode='room'), on exige le PIN
+  // 4 chiffres que la réception a activé au check-in. Sans PIN
+  // correct → 403 { needPin: true } ; le PWA ouvre alors le dialog
+  // de saisie du PIN.
+  // -----------------------------------------------------------
+  if (location.loc === 'room' && paymentMode === 'room' && location.roomPin) {
+    const pin =
+      typeof b.pin === 'string' ? b.pin.trim().slice(0, 4) : ''
+    if (!pin || pin !== location.roomPin) {
+      return fail('PIN requis', 403, { needPin: true })
+    }
+  }
+
+  // -----------------------------------------------------------
+  // Sécurité #4 — Rate limiting par deviceToken
+  // -----------------------------------------------------------
+  // Un même appareil ne peut pas avoir plus de 2 commandes en
+  // attente (status='pending') dans le même hôtel. Cela empêche
+  // un client (ou un script) de spammer la cuisine. Le deviceToken
+  // est généré côté PWA et stocké en localStorage.
+  // -----------------------------------------------------------
+  const deviceToken =
+    typeof b.deviceToken === 'string' && b.deviceToken.trim().length > 0
+      ? b.deviceToken.trim().slice(0, 80)
+      : null
+
+  if (deviceToken) {
+    const pendingCount = await db.hotelOrder.count({
+      where: { deviceToken, status: 'pending', hotelId: location.hotelId },
+    })
+    if (pendingCount >= 2) {
+      return fail(
+        "Vous avez déjà 2 commandes en attente. Veuillez attendre qu'elles soient traitées.",
+        429,
+      )
+    }
+  }
+
   // --- Génération de la référence ---
   const orderRef = await genUniqueOrderRef()
   if (!orderRef) {
@@ -327,6 +375,7 @@ export async function POST(req: NextRequest) {
       locRef: location.ref,
       guestName,
       guestPhone,
+      deviceToken,
       items: JSON.stringify(items),
       total,
       paymentMode,
@@ -336,5 +385,10 @@ export async function POST(req: NextRequest) {
     },
   })
 
-  return ok({ order: serializeOrder(order) }, 201)
+  // --- Sécurité #3 — Flag « commande élevée » (> 25 000 FCFA) ---
+  // Le dashboard s'en sert pour mettre en avant la ligne + émettre
+  // une notification sonore dédiée (validation humaine express).
+  const highValue = total > 25000
+
+  return ok({ order: serializeOrder(order), highValue }, 201)
 }

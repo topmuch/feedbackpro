@@ -80,6 +80,10 @@ export async function GET(req: NextRequest) {
       name: hotel.name,
       address: hotel.address,
       city: hotel.city,
+      // Coordonnées GPS de l'hôtel (Sécurité #2 — géofencing côté PWA :
+      // le client doit être dans l'enceinte pour commander au pool/restaurant).
+      lat: hotel.lat,
+      lng: hotel.lng,
       phone: hotel.phone,
       whatsapp: hotel.whatsapp,
       email: hotel.email,
