@@ -34,7 +34,9 @@ function serializeFeedback(f: {
   roomNumber: string | null
   stars: number
   tags: string | null
+  categoryRatings: string | null
   comment: string | null
+  callbackRequested: boolean
   googleReviewSubmitted: boolean
   status: string
   createdAt: Date
@@ -56,7 +58,9 @@ function serializeFeedback(f: {
     roomNumber: f.roomNumber,
     stars: f.stars,
     tags: tagsParsed,
+    categoryRatings: f.categoryRatings,
     comment: f.comment,
+    callbackRequested: f.callbackRequested,
     googleReviewSubmitted: f.googleReviewSubmitted,
     status: f.status,
     createdAt: f.createdAt.toISOString(),
@@ -99,10 +103,12 @@ export async function POST(req: NextRequest) {
     qrToken?: string
     stars?: unknown
     tags?: unknown
+    categoryRatings?: unknown
     comment?: unknown
     guestName?: unknown
     guestPhone?: unknown
     roomNumber?: unknown
+    callbackRequested?: unknown
   }
 
   if (typeof b.qrToken !== 'string' || b.qrToken.trim().length === 0) {
@@ -134,6 +140,23 @@ export async function POST(req: NextRequest) {
     typeof b.comment === 'string' && b.comment.trim().length > 0
       ? b.comment.trim().slice(0, 2000)
       : null
+
+  // Boucle Qualité — notes par critère (accueil, proprete, chambre, restauration)
+  // Reçu en objet { critère: note 1-5 } → stocké en JSON.
+  let categoryRatingsJson: string | null = null
+  if (b.categoryRatings && typeof b.categoryRatings === 'object' && !Array.isArray(b.categoryRatings)) {
+    const cr: Record<string, number> = {}
+    for (const [k, v] of Object.entries(b.categoryRatings as Record<string, unknown>)) {
+      const n = typeof v === 'number' ? Math.round(v) : typeof v === 'string' ? parseInt(v, 10) : NaN
+      if (!Number.isNaN(n) && n >= 1 && n <= 5 && k.length <= 40) {
+        cr[k] = n
+      }
+    }
+    if (Object.keys(cr).length > 0) categoryRatingsJson = JSON.stringify(cr)
+  }
+
+  // Note basse : le client accepte d'être rappelé par la direction
+  const callbackRequested = b.callbackRequested === true
   const guestName =
     typeof b.guestName === 'string' && b.guestName.trim().length > 0
       ? b.guestName.trim().slice(0, 120)
@@ -164,7 +187,9 @@ export async function POST(req: NextRequest) {
       roomNumber,
       stars,
       tags: JSON.stringify(tags),
+      categoryRatings: categoryRatingsJson,
       comment,
+      callbackRequested,
       googleReviewSubmitted: false,
       status: 'active',
     },

@@ -173,6 +173,10 @@ export const ROOM_CARD_IMAGES: Record<string, string[]> = {
   capsule: [IMG_AVIS, U('photo-1516534775068-ba3e7458af70'), U('photo-1526045612212-70caf35c14df')],
   // Noter mon séjour
   feedback: [IMG_AVIS, U('photo-1520250497591-112f2f40a3f4'), U('photo-1540541338287-41700207dee6')],
+  // Minibar en chambre — boissons fraîches
+  minibar: [U('photo-1548839140-29a749e1cf4d'), U('photo-1437418747212-8d9709afab22'), U('photo-1600271886742-f049cd451bba')],
+  // Mon séjour — récapitulatif & suivi (chambre / couloir hôtel)
+  stay: [U('photo-1611892440504-42a792e24d32'), U('photo-1631049307264-da0ec9d70304'), U('photo-1566073771259-6a8506099945')],
 }
 
 export function roomCardImageSources(id: string): string[] {

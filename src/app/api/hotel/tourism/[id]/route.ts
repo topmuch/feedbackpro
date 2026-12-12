@@ -81,6 +81,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (typeof b.sortOrder !== 'number') return fail('sortOrder invalide', 400)
     data.sortOrder = Math.round(b.sortOrder)
   }
+  if (b.isPartner !== undefined) data.isPartner = b.isPartner === true
+  const partnerType = str(b.partnerType, 40)
+  if (partnerType !== undefined) data.partnerType = partnerType
+  const partnerPerk = str(b.partnerPerk, 160)
+  if (partnerPerk !== undefined) data.partnerPerk = partnerPerk
+  const partnerUrl = str(b.partnerUrl, 500)
+  if (partnerUrl !== undefined) data.partnerUrl = partnerUrl
 
   if (Object.keys(data).length === 0) {
     return fail('Rien à mettre à jour', 400)

@@ -30,8 +30,13 @@ const VALID_TYPES = new Set([
   'concierge',
   'wakeup',
   'laundry',
-  'dnd',          // Ne pas déranger (bloque les visites + notifie la gouvernante)
-  'dnd_off',      // Fin du mode Ne pas déranger
+  'dnd',              // Ne pas déranger (bloque les visites + notifie la gouvernante)
+  'dnd_off',          // Fin du mode Ne pas déranger
+  'late_checkout',    // Départ tardif demandé
+  'luggage',          // Bagages — monter / garder / porter en bas
+  'transfer',         // Transfert taxi-aéroport à l'heure du vol
+  'minibar_restock',  // Réassort minibar en chambre
+  'partner_booking',  // Réservation / devis chez un partenaire local
   'other',
 ])
 
@@ -140,10 +145,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (typeof b.type !== 'string' || !VALID_TYPES.has(b.type)) {
-    return fail(
-      'type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | other)',
-      400,
-    )
+    return fail('type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | dnd | late_checkout | luggage | transfer | minibar_restock | partner_booking | other)', 400)
   }
 
   const details =

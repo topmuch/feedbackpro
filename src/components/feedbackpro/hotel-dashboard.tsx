@@ -21,7 +21,7 @@ import {
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
-  Sun, Moon, KeyRound, Copy, CheckCircle2,
+  Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -139,7 +139,9 @@ type HotelFeedback = {
   guestName: string | null
   stars: number
   tags: string | null
+  categoryRatings?: string | null
   comment: string | null
+  callbackRequested?: boolean
   googleReviewSubmitted: boolean
   createdAt: string
 }
@@ -171,6 +173,18 @@ type HotelMenuItem = {
   dietTags: string | null // CSV : "vegetarian,gluten-free,halal"
 }
 
+// Produit minibar (catalogue en chambre — déclaration client, facturée au check-out)
+type HotelMinibarItem = {
+  id: string
+  name: string
+  description: string | null
+  category: string // drink | snack | alcohol | care
+  price: number
+  photoUrl: string | null
+  isAvailable: boolean
+  sortOrder: number
+}
+
 type HotelTouristPlace = {
   id: string
   name: string
@@ -183,6 +197,9 @@ type HotelTouristPlace = {
   walkingTime: string | null
   isFeatured: boolean
   reviewsCount: number // nombre de clients de l'hôtel y étant allés
+  isPartner?: boolean
+  partnerPerk?: string | null
+  partnerUrl?: string | null
 }
 
 type HotelStaff = {
@@ -311,6 +328,9 @@ const MENU_DIET_LABELS: Record<string, string> = Object.fromEntries(MENU_DIET_TA
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie', other: 'Autre',
+  dnd: 'Ne pas déranger', dnd_off: 'DND désactivé',
+  late_checkout: 'Départ tardif', luggage: 'Bagages', transfer: 'Transfert taxi',
+  minibar_restock: 'Réassort minibar', partner_booking: 'Partenaire local',
 }
 
 const INCIDENT_TYPE_LABELS: Record<string, string> = {
@@ -365,7 +385,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
-  | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
+  | 'menu' | 'minibar' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
   | 'wallboard-kitchen' | 'wallboard-admin'
 
 // Special nav items that open in a new tab (external wallboard pages)
@@ -395,6 +415,7 @@ const NAV_SECTIONS = [
     title: 'Services',
     items: [
       { id: 'menu' as NavId, label: 'Menu', short: 'Menu', icon: ShoppingBag },
+      { id: 'minibar' as NavId, label: 'Minibar', short: 'Minibar', icon: Wine },
       { id: 'banner' as NavId, label: 'Bannière', short: 'Bannière', icon: ImageIcon },
       { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
@@ -464,6 +485,7 @@ export default function HotelDashboard() {
   const [incidents, setIncidents] = useState<HotelIncident[]>([])
   const [feedback, setFeedback] = useState<HotelFeedback[]>([])
   const [menuItems, setMenuItems] = useState<HotelMenuItem[]>([])
+  const [minibarItems, setMinibarItems] = useState<HotelMinibarItem[]>([])
   const [locations, setLocations] = useState<HotelLocation[]>([])
   const [touristPlaces, setTouristPlaces] = useState<HotelTouristPlace[]>([])
   const [staff, setStaff] = useState<HotelStaff[]>([])
@@ -518,7 +540,7 @@ export default function HotelDashboard() {
     let nextIncidents: HotelIncident[] = []
     let nextAlerts: HotelAlert[] = []
     try {
-      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes] = await Promise.all([
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes, miniRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
@@ -529,6 +551,7 @@ export default function HotelDashboard() {
         fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/alerts', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/capsule', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/minibar', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
       if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
@@ -540,6 +563,7 @@ export default function HotelDashboard() {
       if (staffRes?.ok) setStaff(staffRes.data.staff ?? [])
       if (alertRes?.ok) { nextAlerts = alertRes.data.alerts ?? []; setAlerts(nextAlerts) }
       if (capRes?.ok) setCapsules(capRes.data.capsules ?? [])
+      if (miniRes?.ok) setMinibarItems(miniRes.data.items ?? [])
     } catch (e) {
       console.error('[hotel-dashboard] fetch error:', e)
     } finally {
@@ -1069,6 +1093,7 @@ export default function HotelDashboard() {
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
               {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
+              {activeNav === 'minibar' && <MinibarTab items={minibarItems} onRefresh={loadData} />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
@@ -2253,8 +2278,13 @@ function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
 // Feedback Tab
 // ============================================================
 
+const QUALITY_CRITERIA_LABELS: Record<string, string> = {
+  accueil: 'Accueil', proprete: 'Propreté', chambre: 'Chambre', restauration: 'Restauration',
+}
+
 function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
   const avg = feedback.length > 0 ? (feedback.reduce((s, f) => s + f.stars, 0) / feedback.length).toFixed(1) : '—'
+  const callbacks = feedback.filter((f) => f.callbackRequested).length
   return (
     <div className="space-y-3">
       <div className="rounded-xl bg-white p-4 shadow-sm">
@@ -2264,6 +2294,12 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
             <p className="text-3xl font-bold text-[#1D2B64]">{avg}</p>
             <p className="text-xs text-[#1A1A1A]/50">{feedback.length} avis au total</p>
           </div>
+          {callbacks > 0 && (
+            <div className="ml-auto rounded-xl bg-[#DC2626]/10 px-4 py-3 text-center">
+              <p className="text-2xl font-bold text-[#DC2626]">{callbacks}</p>
+              <p className="text-[10px] font-bold text-[#DC2626]">Rappel(s) demandé(s)</p>
+            </div>
+          )}
         </div>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
@@ -2272,21 +2308,43 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
             <p className="text-sm text-[#1A1A1A]/40">Aucun avis pour le moment</p>
           </div>
         ) : (
-          feedback.map((f) => (
-            <div key={f.id} className="rounded-xl bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Star key={s} className={cn('size-4', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
-                ))}
-                <span className="ml-2 text-xs font-semibold text-[#1D2B64]">{f.guestName ?? 'Anonyme'}</span>
-                {f.googleReviewSubmitted && (
-                  <Badge className="ml-auto bg-[#059669]/10 text-[10px] text-[#059669]">Google Avis</Badge>
+          feedback.map((f) => {
+            let criteria: Record<string, number> | null = null
+            try {
+              criteria = f.categoryRatings ? JSON.parse(f.categoryRatings) : null
+            } catch { criteria = null }
+            return (
+              <div key={f.id} className={cn('rounded-xl bg-white p-4 shadow-sm', f.callbackRequested && 'ring-2 ring-[#DC2626]/40')}>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className={cn('size-4', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
+                  ))}
+                  <span className="ml-2 text-xs font-semibold text-[#1D2B64]">{f.guestName ?? 'Anonyme'}</span>
+                  {f.googleReviewSubmitted && (
+                    <Badge className="ml-auto bg-[#059669]/10 text-[10px] text-[#059669]">Google Avis</Badge>
+                  )}
+                  {f.callbackRequested && (
+                    <Badge className="bg-[#DC2626]/10 text-[10px] text-[#DC2626]">
+                      <Phone className="mr-1 inline size-3" /> Rappel demandé
+                    </Badge>
+                  )}
+                </div>
+                {/* Boucle Qualité — notes par critère */}
+                {criteria && Object.keys(criteria).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {Object.entries(criteria).map(([k, v]) => (
+                      <span key={k} className="inline-flex items-center gap-1 rounded-full bg-[#2F3EA8]/8 px-2 py-0.5 text-[10px] font-semibold text-[#1D2B64]">
+                        {QUALITY_CRITERIA_LABELS[k] ?? k}
+                        <span className="font-bold text-[#F59E0B]">{v}/5</span>
+                      </span>
+                    ))}
+                  </div>
                 )}
+                {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
+                <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
               </div>
-              {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
-              <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
     </div>
@@ -3130,6 +3188,231 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
 }
 
 // ============================================================
+// ============================================================
+// Minibar Tab — catalogue en chambre (consommations client)
+// ============================================================
+
+const MINIBAR_CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'drink', label: 'Boissons' },
+  { id: 'snack', label: 'Snacks' },
+  { id: 'alcohol', label: 'Alcools' },
+  { id: 'care', label: 'Soins' },
+]
+
+function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [modalOpen, setModalOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [form, setForm] = useState({ name: '', category: 'drink', price: '', description: '' })
+
+  const CAT_LABELS: Record<string, string> = Object.fromEntries(MINIBAR_CATEGORIES.map((c) => [c.id, c.label]))
+
+  const openAdd = () => {
+    setForm({ name: '', category: 'drink', price: '', description: '' })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    const price = Math.max(0, Number(form.price.replace(/[^\d]/g, '')) || 0)
+    if (price <= 0) {
+      toast({ title: 'Prix requis', description: 'Indiquez le prix en FCFA.' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/hotel/minibar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          category: form.category,
+          price,
+          description: form.description.trim() || null,
+          sortOrder: items.length,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Produit ajouté au minibar' })
+        setModalOpen(false)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleAvailable = async (it: HotelMinibarItem) => {
+    setBusyId(it.id)
+    try {
+      const res = await fetch(`/api/hotel/minibar/${it.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isAvailable: !it.isAvailable }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: it.isAvailable ? 'Produit masqué de la chambre' : 'Produit de nouveau disponible' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    try {
+      const res = await fetch(`/api/hotel/minibar/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Produit supprimé' })
+        setDeletingId(null)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-bold text-[#1D2B64]">Minibar en chambre ({items.length})</h2>
+          <p className="mt-0.5 text-[10px] text-[#1A1A1A]/50">
+            Les clients déclarent leurs consommations depuis le QR de la chambre — facturées au check-out, sans contact ni oubli.
+          </p>
+        </div>
+        <Button size="sm" className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={openAdd}>
+          <Plus className="size-4" /> Ajouter un produit
+        </Button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+          <Wine className="mx-auto size-8 text-[#1A1A1A]/25" />
+          <p className="mt-2 text-sm text-[#1A1A1A]/40">
+            Aucun produit minibar. Ajoutez les boissons et snacks disponibles en chambre.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((it) => (
+            <div key={it.id} className={cn('rounded-xl bg-white p-4 shadow-sm', !it.isAvailable && 'opacity-55')}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1D2B64]">{it.name}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Badge className="bg-[#2F3EA8]/10 text-[10px] text-[#2F3EA8]">{CAT_LABELS[it.category] ?? it.category}</Badge>
+                    <span className="text-xs font-bold text-[#F59E0B]">{formatFCFA(it.price)}</span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-[10px] text-[#0D4FA5]"
+                    onClick={() => toggleAvailable(it)}
+                    disabled={busyId === it.id}
+                    title={it.isAvailable ? 'Masquer de la chambre' : 'Remettre en vente'}
+                  >
+                    {busyId === it.id ? <Loader2 className="size-3 animate-spin" /> : it.isAvailable ? <ToggleLeft className="size-4" /> : <CheckCircle2 className="size-4" />}
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#DC2626]" onClick={() => setDeletingId(it.id)} title="Supprimer">
+                    <Trash2 className="size-3" />
+                  </Button>
+                </div>
+              </div>
+              {it.description && <p className="mt-2 line-clamp-2 text-[11px] text-[#1A1A1A]/55">{it.description}</p>}
+              <p className={cn('mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold', it.isAvailable ? 'bg-[#059669]/10 text-[#059669]' : 'bg-[#1A1A1A]/8 text-[#1A1A1A]/50')}>
+                {it.isAvailable ? 'Disponible en chambre' : 'Indisponible'}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Formulaire ajout produit */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[#1D2B64]">Ajouter un produit minibar</DialogTitle>
+            <DialogDescription>Le produit apparaît dans la rubrique « Minibar » du QR de la chambre.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du produit *</Label>
+              <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Ex : Eau minérale 50cl" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie</Label>
+                <select
+                  className="mt-1 w-full rounded-lg border border-[#EAE5DC] bg-white px-3 py-2 text-sm"
+                  value={form.category}
+                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                >
+                  {MINIBAR_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Prix (FCFA) *</Label>
+                <Input className="mt-1" type="number" min={0} value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="1000" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea className="mt-1" rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Ex : Bouteille fraîche, marque locale…" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              Ajouter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(v) => !v && setDeletingId(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer ce produit ?</DialogTitle>
+            <DialogDescription>Le produit ne sera plus visible dans le minibar des chambres. Action irréversible.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button className="bg-[#DC2626] hover:bg-[#B91C1C]" onClick={handleDelete}>
+              <Trash2 className="size-4" /> Supprimer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
 // Tourism Tab
 // ============================================================
 
@@ -3143,13 +3426,14 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
   const [form, setForm] = useState({
     name: '', category: 'culture', description: '', distance: '', walkingTime: '',
     photoUrl: '', reviewsCount: '', isFeatured: false,
+    isPartner: false, partnerPerk: '', partnerUrl: '',
   })
 
   const CAT_LABELS: Record<string, string> = Object.fromEntries(TOURISM_CATEGORIES.map((c) => [c.id, c.label]))
 
   const openAdd = () => {
     setEditing(null)
-    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', reviewsCount: '', isFeatured: false })
+    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', reviewsCount: '', isFeatured: false, isPartner: false, partnerPerk: '', partnerUrl: '' })
     setModalOpen(true)
   }
 
@@ -3159,6 +3443,7 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
       name: p.name, category: p.category, description: p.description ?? '',
       distance: p.distance ?? '', walkingTime: p.walkingTime ?? '',
       photoUrl: p.photoUrl ?? '', reviewsCount: String(p.reviewsCount ?? 0), isFeatured: p.isFeatured,
+      isPartner: p.isPartner ?? false, partnerPerk: p.partnerPerk ?? '', partnerUrl: p.partnerUrl ?? '',
     })
     setModalOpen(true)
   }
@@ -3207,6 +3492,9 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
         photoUrl: form.photoUrl.trim() || null,
         reviewsCount: Math.max(0, Number(form.reviewsCount) || 0),
         isFeatured: form.isFeatured,
+        isPartner: form.isPartner,
+        partnerPerk: form.isPartner ? (form.partnerPerk.trim() || null) : null,
+        partnerUrl: form.isPartner ? (form.partnerUrl.trim() || null) : null,
       }
       const url = editing ? `/api/hotel/tourism/${editing.id}` : '/api/hotel/tourism'
       const method = editing ? 'PATCH' : 'POST'
@@ -3270,6 +3558,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                     <Star className="size-4 fill-[#F59E0B] text-[#F59E0B]" />
                   </span>
                 )}
+                {p.isPartner && (
+                  <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#2F3EA8] px-2 py-1 text-[9px] font-extrabold text-white shadow">
+                    <Handshake className="size-3" /> Recommandé par l&apos;hôtel
+                  </span>
+                )}
               </div>
               <div className="p-4">
                 <div className="mb-2 flex items-start justify-between">
@@ -3287,6 +3580,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                   </div>
                 </div>
                 {p.description && <p className="text-xs text-[#1A1A1A]/60 line-clamp-3">{p.description}</p>}
+                {p.isPartner && p.partnerPerk && (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[9px] font-bold text-[#B45309]">
+                    <BadgePercent className="size-3" /> Avantage client : {p.partnerPerk}
+                  </p>
+                )}
                 <p className="mt-2 text-[10px] text-[#1A1A1A]/40">
                   {[p.distance, p.walkingTime].filter(Boolean).join(' · ') || ''}
                 </p>
@@ -3385,6 +3683,44 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
               />
               Lieu mis en avant (étoile, affiché en premier)
             </label>
+            {/* --- Partenaire commercial (Concierge Local & Bons Plans) --- */}
+            <div className="rounded-xl border border-[#2F3EA8]/25 bg-[#2F3EA8]/[0.04] p-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1D2B64]">
+                <input
+                  type="checkbox"
+                  checked={form.isPartner}
+                  onChange={(e) => setForm((f) => ({ ...f, isPartner: e.target.checked }))}
+                  className="size-4 accent-[#2F3EA8]"
+                />
+                <Handshake className="size-4 text-[#2F3EA8]" />
+                Partenaire commercial — « Recommandé par l&apos;hôtel »
+              </label>
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/50">
+                Badge bleu + bouton « Demander une réservation / un devis » transmis à la conciergerie sur l&apos;app client.
+              </p>
+              {form.isPartner && (
+                <div className="mt-3 space-y-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Avantage client (ex : -10%, cocktail offert)</Label>
+                    <Input
+                      className="mt-1"
+                      value={form.partnerPerk}
+                      onChange={(e) => setForm((f) => ({ ...f, partnerPerk: e.target.value }))}
+                      placeholder="Ex : -10% sur la carte avec le code SEJOUR"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Site web du partenaire (optionnel)</Label>
+                    <Input
+                      className="mt-1"
+                      value={form.partnerUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, partnerUrl: e.target.value }))}
+                      placeholder="https://…"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>

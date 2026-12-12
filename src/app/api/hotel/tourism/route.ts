@@ -67,6 +67,10 @@ export async function GET(req: NextRequest) {
     walkingTime: p.walkingTime,
     isFeatured: p.isFeatured,
     sortOrder: p.sortOrder,
+    isPartner: p.isPartner,
+    partnerType: p.partnerType,
+    partnerPerk: p.partnerPerk,
+    partnerUrl: p.partnerUrl,
   }))
 
   return ok({ places: serialized, count: serialized.length })
@@ -107,6 +111,10 @@ export async function POST(req: NextRequest) {
       walkingTime: str(b.walkingTime, 40),
       isFeatured: b.isFeatured === true,
       sortOrder: typeof b.sortOrder === 'number' ? Math.round(b.sortOrder) : 0,
+      isPartner: b.isPartner === true,
+      partnerType: str(b.partnerType, 40),
+      partnerPerk: str(b.partnerPerk, 160),
+      partnerUrl: str(b.partnerUrl, 500),
     },
   })
 
