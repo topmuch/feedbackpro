@@ -138,5 +138,5 @@ export async function POST(req: NextRequest) {
     return fail('Écriture du fichier impossible', 500)
   }
 
-  return ok({ url: `/uploads/${safeName}`, kind }, 201)
+  return ok({ url: `/api/uploads/${safeName}`, kind }, 201)
 }

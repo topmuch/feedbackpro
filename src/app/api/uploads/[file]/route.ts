@@ -1,67 +1,59 @@
 // ============================================================
-// API - Sert les images uploadées depuis le stockage persistant
-// GET /api/uploads/[file]  → image WebP/JPEG/PNG
-//
-// Les images sont stockées dans /app/data/uploads/ (volume Docker persistant)
-// ou <cwd>/data/uploads/ en dev. Cette route les sert avec les bons headers
-// de cache (immutable, 1 an) et le Content-Type correct.
+// /api/uploads/[file] — Sert les fichiers uploadés (images + audio)
+// ------------------------------------------------------------
+// En production (standalone), le serveur Next.js ne sert pas les
+// fichiers créés au runtime dans public/uploads/. Cette API
+// lit le fichier depuis le disque et le retourne avec le bon
+// Content-Type.
 // ============================================================
 
-import { NextRequest, NextResponse } from "next/server"
-import { readFile } from "node:fs/promises"
-import { existsSync } from "node:fs"
-import path from "node:path"
+import { NextRequest, NextResponse } from 'next/server'
+import { readFile } from 'fs/promises'
+import path from 'path'
 
-const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), "data")
-const DOSSIER_UPLOADS = path.join(DATA_DIR, "uploads")
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
-// MIME types supportés
-const MIME_MAP: Record<string, string> = {
-  ".webp": "image/webp",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".gif": "image/gif",
+const MIME_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+  webp: 'image/webp', gif: 'image/gif', avif: 'image/avif',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+  m4a: 'audio/mp4', webm: 'audio/webm',
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ file: string }> }
-) {
-  try {
-    const { file } = await params
+export async function GET(req: NextRequest, { params }: { params: Promise<{ file: string }> }) {
+  const { file } = await params
 
-    // Sécurité : refuser les paths traversaux (../, /, etc.)
-    if (!file || file.includes("/") || file.includes("..") || file.includes("\\")) {
-      return NextResponse.json({ ok: false, error: "Fichier invalide" }, { status: 400 })
-    }
-
-    // Valider l'extension
-    const ext = path.extname(file).toLowerCase()
-    const contentType = MIME_MAP[ext]
-    if (!contentType) {
-      return NextResponse.json({ ok: false, error: "Format non supporté" }, { status: 415 })
-    }
-
-    const cheminComplet = path.join(DOSSIER_UPLOADS, file)
-
-    // Vérifier l'existence
-    if (!existsSync(cheminComplet)) {
-      return NextResponse.json({ ok: false, error: "Image introuvable" }, { status: 404 })
-    }
-
-    // Lire et servir
-    const buffer = await readFile(cheminComplet)
-    return new NextResponse(buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "X-Content-Type-Options": "nosniff",
-      },
-    })
-  } catch (e) {
-    console.error("uploads serve error", e)
-    return NextResponse.json({ ok: false, error: "Erreur serveur" }, { status: 500 })
+  // Sécurité: empêcher les path traversal (../ etc.)
+  if (file.includes('..') || file.includes('/') || file.includes('\\')) {
+    return new NextResponse('Not found', { status: 404 })
   }
+
+  // Déterminer l'extension pour le Content-Type
+  const ext = (file.split('.').pop() ?? '').toLowerCase()
+  const mimeType = MIME_BY_EXT[ext] ?? 'application/octet-stream'
+
+  // Chercher le fichier dans les répertoires possibles
+  const possiblePaths = [
+    path.join(process.cwd(), 'public', 'uploads', file),
+    path.join(process.cwd(), '.next', 'standalone', 'public', 'uploads', file),
+  ]
+
+  for (const filePath of possiblePaths) {
+    try {
+      const buffer = await readFile(filePath)
+      return new NextResponse(buffer, {
+        status: 200,
+        headers: {
+          'Content-Type': mimeType,
+          'Content-Length': buffer.length.toString(),
+          'Cache-Control': 'public, max-age=86400',
+        },
+      })
+    } catch {
+      // try next path
+    }
+  }
+
+  return new NextResponse('File not found', { status: 404 })
 }
