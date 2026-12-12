@@ -29,7 +29,7 @@ import {
   Maximize, Minimize, BellRing, Check,
   ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
   ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight,
-  ChevronRight,
+  ChevronRight, CalendarCheck,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -85,6 +85,20 @@ type WallAlert = {
   createdAt: string
 }
 
+type WallBooking = {
+  id: string
+  bookingRef: string
+  guestName: string
+  guestPhone: string | null
+  roomNumber: string | null
+  partySize: number
+  preferredDate: string
+  preferredTime: string
+  specialRequest: string | null
+  status: string
+  createdAt: string
+}
+
 type WallboardData = {
   pendingOrders: number
   preparingOrders: number
@@ -93,6 +107,7 @@ type WallboardData = {
   unresolvedIncidents: number
   unreadConciergeMessages: number
   newAlerts: number
+  pendingBookings?: number
   todayStats: {
     ordersToday: number
     requestsToday: number
@@ -106,6 +121,7 @@ type WallboardData = {
   recentIncidents: WallIncident[]
   recentMessages: WallMessage[]
   recentAlerts: WallAlert[]
+  recentBookings?: WallBooking[]
 }
 
 // ---------- Palette « signalétique aéroport » en bleu ----------
@@ -145,6 +161,14 @@ const ALERT_TYPE_INFO: Record<string, { label: string; color: string }> = {
   reception: { label: 'Réception', color: '#2DD4BF' },
   concierge: { label: 'Conciergerie', color: COLOR_AMBER },
   emergency: { label: 'Urgence', color: COLOR_RED },
+}
+
+const BOOKING_STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: 'À confirmer', color: COLOR_CORAIL },
+  confirmed: { label: 'Confirmée', color: COLOR_TURQUOISE },
+  seated: { label: 'Installée', color: COLOR_GREEN },
+  completed: { label: 'Terminée', color: COLOR_GREEN },
+  cancelled: { label: 'Annulée', color: COLOR_RED },
 }
 
 function timeAgo(iso: string): string {
@@ -274,6 +298,7 @@ export default function HotelWallboardAdmin() {
   const seenIncidentIdsRef = useRef<Set<string>>(new Set())
   const seenMessageIdsRef = useRef<Set<string>>(new Set())
   const seenAlertIdsRef = useRef<Set<string>>(new Set())
+  const seenBookingIdsRef = useRef<Set<string>>(new Set())
   const firstPollRef = useRef(true)
 
   const playDing = useCallback(() => {
@@ -330,12 +355,14 @@ export default function HotelWallboardAdmin() {
         const incs: WallIncident[] = json.data.recentIncidents ?? []
         const msgs: WallMessage[] = json.data.recentMessages ?? []
         const alerts: WallAlert[] = json.data.recentAlerts ?? []
+        const bookings: WallBooking[] = json.data.recentBookings ?? []
         if (!firstPollRef.current) {
           const newOrders = orders.filter((o) => !seenOrderIdsRef.current.has(o.id))
           const newRequests = reqs.filter((r) => !seenRequestIdsRef.current.has(r.id))
           const newIncidents = incs.filter((i) => !seenIncidentIdsRef.current.has(i.id))
           const newMessages = msgs.filter((m) => !seenMessageIdsRef.current.has(m.id))
           const newAlerts = alerts.filter((a) => !seenAlertIdsRef.current.has(a.id))
+          const newBookings = bookings.filter((b) => !seenBookingIdsRef.current.has(b.id))
           if (newOrders.length > 0) {
             playDing()
             announce(`Nouvelle commande ${newOrders[0].orderRef}.`)
@@ -352,6 +379,11 @@ export default function HotelWallboardAdmin() {
             playDing()
             announce('Nouveau message conciergerie.')
           }
+          if (newBookings.length > 0) {
+            playDing()
+            const bk = newBookings[0]
+            announce(`Nouvelle réservation restaurant : ${bk.guestName}, ${bk.partySize} couverts, ${bk.preferredTime}.`)
+          }
           if (newAlerts.length > 0) {
             playDing()
             const info = ALERT_TYPE_INFO[newAlerts[0].type]
@@ -365,6 +397,7 @@ export default function HotelWallboardAdmin() {
         incs.forEach((i) => seenIncidentIdsRef.current.add(i.id))
         msgs.forEach((m) => seenMessageIdsRef.current.add(m.id))
         alerts.forEach((a) => seenAlertIdsRef.current.add(a.id))
+        bookings.forEach((b) => seenBookingIdsRef.current.add(b.id))
         setData(json.data)
       }
     } catch { /* ignore */ }
@@ -489,13 +522,14 @@ export default function HotelWallboardAdmin() {
 
       {/* ================= Bandeau KPI — panneaux directionnels ================= */}
       <div className="border-b border-white/10 bg-[#0B1237]/60 px-4 py-3 sm:px-6">
-        <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
           <SignKPI arrow={ArrowUp} icon={UtensilsCrossed} label="Commandes" value={data?.pendingOrders ?? 0} sub="en attente" />
           <SignKPI arrow={ArrowDownRight} icon={UtensilsCrossed} label="Préparation" value={data?.preparingOrders ?? 0} sub="en cuisine" />
           <SignKPI arrow={ArrowRight} icon={Bell} label="Demandes" value={data?.activeRequests ?? 0} sub="actives" />
           <SignKPI arrow={ArrowUpRight} icon={BellRing} label="Notifications" value={data?.newAlerts ?? 0} sub="non traitées" />
           <SignKPI arrow={ArrowDownLeft} icon={AlertTriangle} label="Incidents" value={data?.unresolvedIncidents ?? 0} sub="non résolus" />
           <SignKPI arrow={ArrowLeft} icon={MessageCircle} label="Conciergerie" value={data?.unreadConciergeMessages ?? 0} sub="non lus" />
+          <SignKPI arrow={ArrowUpLeft} icon={CalendarCheck} label="Réservations" value={data?.pendingBookings ?? 0} sub="à confirmer" />
           <SignKPI arrow={ArrowUpLeft} icon={Star} label="Satisfaction" value={data?.todayStats?.avgStars ?? '—'} sub={`${data?.todayStats?.feedbacksToday ?? 0} avis`} />
         </div>
       </div>
@@ -646,6 +680,43 @@ export default function HotelWallboardAdmin() {
                 </SignRow>
               ))}
               {(data?.recentMessages ?? []).length === 0 && <SignEmpty text="Aucun message" />}
+            </div>
+          </section>
+
+          {/* Réservations restaurant — passent par le wallboard (réception / maître d'hôtel) */}
+          <section className={cn(
+            'space-y-2.5 rounded-xl p-3 ring-1',
+            (data?.pendingBookings ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white/[0.03] ring-white/10',
+          )}>
+            <SignPanel
+              arrow={ArrowDown}
+              icon={CalendarCheck}
+              label="Réservations restaurant"
+              count={data?.pendingBookings ?? 0}
+              alert={(data?.pendingBookings ?? 0) > 0}
+            />
+            <div className="space-y-2">
+              {(data?.recentBookings ?? []).slice(0, 6).map((b) => {
+                const st = BOOKING_STATUS[b.status] ?? { label: b.status, color: '#999' }
+                return (
+                  <SignRow key={b.id} highlight={b.status === 'pending'}>
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: st.color }} aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide">
+                        {b.bookingRef} · {b.guestName} · {b.partySize} couv.
+                        {b.roomNumber ? ` · Ch. ${b.roomNumber}` : ''}
+                      </p>
+                      <p className="truncate text-[10px] font-semibold text-white/55">
+                        {b.preferredDate} · {b.preferredTime}{b.specialRequest ? ` · ${b.specialRequest}` : ''} · {timeAgo(b.createdAt)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: st.color, backgroundColor: `${st.color}22` }}>
+                      {st.label}
+                    </span>
+                  </SignRow>
+                )
+              })}
+              {(data?.recentBookings ?? []).length === 0 && <SignEmpty text="Aucune réservation" />}
             </div>
           </section>
 

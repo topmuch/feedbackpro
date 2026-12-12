@@ -106,7 +106,22 @@ export type HotelStaffContext = {
 
 export async function requireHotelStaff(req: NextRequest): Promise<HotelStaffContext | null> {
   const user = await getSessionUser(req)
-  if (!user || user.role !== "PRO" || !user.proId) return null
+  if (!user) return null
+
+  // --- Membres du staff avec compte plateforme (HOTEL_STAFF) ---
+  // L'hôtelier crée des identifiants (email + mot de passe chiffré) pour ses
+  // employés : leur hotelId est résolu via le lien HotelStaff.userId →
+  // ils voient les données de L'HÔTEL qui les emploie, pas les leurs.
+  if (user.role === 'HOTEL_STAFF') {
+    const link = await db.hotelStaff.findFirst({
+      where: { userId: user.id, active: true },
+      select: { hotelId: true },
+    })
+    if (!link) return null
+    return { user: { id: user.id, email: user.email, role: user.role }, hotelId: link.hotelId }
+  }
+
+  if (user.role !== 'PRO' || !user.proId) return null
 
   const pro = await db.pro.findUnique({ where: { id: user.proId } })
   if (!pro) return null

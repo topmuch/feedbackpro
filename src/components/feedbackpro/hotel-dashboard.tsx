@@ -21,6 +21,7 @@ import {
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
+  Sun, Moon, KeyRound, Copy, CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,34 @@ function ImgSmart({ sources, alt, className }: { sources: string[]; alt: string;
       className={cn('object-cover', className)}
       loading="lazy"
       onError={() => setIdx((i) => i + 1)}
+    />
+  )
+}
+
+/**
+ * Aperçu d'upload résilient — si le fichier référencé n'existe plus
+ * (ex: base réinitialisée), affiche un placeholder « image introuvable »
+ * au lieu du pictogramme d'image cassée du navigateur.
+ */
+function UploadPreviewImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) {
+    return (
+      <div
+        className={cn('flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[#DC2626]/40 bg-[#DC2626]/5 text-[#DC2626]', className)}
+        title="Fichier introuvable — re-téléchargez l'image"
+      >
+        <ImagePlus className="size-5" />
+        <span className="text-[8px] font-bold uppercase leading-none">Introuvable</span>
+      </div>
+    )
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      onError={() => setFailed(true)}
     />
   )
 }
@@ -160,6 +189,9 @@ type HotelStaff = {
   id: string
   name: string
   role: string
+  email?: string | null
+  userId?: string | null
+  hasLogin?: boolean
   phone: string | null
   pin: string | null
   active: boolean
@@ -413,6 +445,18 @@ export default function HotelDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [railCollapsed, setRailCollapsed] = useState(false)
   const [clock, setClock] = useState(new Date())
+
+  // --- Mode sombre / clair (persisté, clair par défaut) ---
+  const [darkMode, setDarkMode] = useState(() => {
+    try { return localStorage.getItem('hotel_dash_theme') === 'dark' } catch { return false }
+  })
+  const toggleDarkMode = useCallback(() => {
+    setDarkMode((v) => {
+      const next = !v
+      try { localStorage.setItem('hotel_dash_theme', next ? 'dark' : 'light') } catch { /* ignore */ }
+      return next
+    })
+  }, [])
 
   // Data
   const [orders, setOrders] = useState<HotelOrder[]>([])
@@ -694,12 +738,22 @@ export default function HotelDashboard() {
   const activeItem = NAV_SECTIONS.flatMap((s) => s.items).find((it) => it.id === activeNav)
   const newAlertCount = alerts.filter((a) => a.status === 'new').length
 
+  // --- Badges visuels des onglets (notifications en attente) ---
+  // Toute commande / demande / signalement / alerte non traitée affiche un
+  // compteur sur son onglet — visible aussi côté wallboard (Aminata).
+  const navBadges = useMemo<Partial<Record<NavId, { count: number; color: string }>>>(() => ({
+    orders: stats.pendingOrders > 0 ? { count: stats.pendingOrders, color: '#F59E0B' } : undefined,
+    requests: stats.activeRequests > 0 ? { count: stats.activeRequests, color: '#2F3EA8' } : undefined,
+    incidents: stats.openIncidents > 0 ? { count: stats.openIncidents, color: '#DC2626' } : undefined,
+  }), [stats])
+
   return (
     // App-shell : hauteur = viewport (h-dvh) + overflow-hidden ⇒ seul <main> défile,
     // le header (h-16) et le rail latéral restent toujours visibles. Le drawer
     // mobile (aside fixed) et le backdrop fixed ne sont pas affectés par le clip.
     // .dash-rounded restaure les arrondis (voir globals.css) pour ce dashboard uniquement.
-    <div className="dash-rounded flex h-dvh overflow-hidden bg-[#EEF1F8]">
+    // .hotel-dark active le mode sombre (tokens + couleurs réinterprétées, voir globals.css).
+    <div className={cn('dash-rounded flex h-dvh overflow-hidden bg-[#EEF1F8]', darkMode && 'hotel-dark')}>
       {/* Backdrop mobile — ferme le rail */}
       {sidebarOpen && (
         <button
@@ -768,14 +822,36 @@ export default function HotelDashboard() {
               {section.items.map((item) => {
                 // Wallboard links open in a new tab
                 const wallboardLink = WALLBOARD_LINKS.find((w) => w.id === item.id)
+                const badge = navBadges[item.id]
                 const inner = (
                   <>
                     <item.icon className="size-5 shrink-0" />
                     {!railCollapsed && (
                       <>
                         <span className="truncate text-[13px] font-semibold">{item.label}</span>
-                        {wallboardLink && <ExternalLink className="ml-auto size-3.5 text-white/40" />}
+                        {badge ? (
+                          <span
+                            className={cn(
+                              'ml-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-black text-white',
+                              badge.count > 0 && 'animate-pulse',
+                            )}
+                            style={{ backgroundColor: badge.color }}
+                          >
+                            {badge.count > 9 ? '9+' : badge.count}
+                          </span>
+                        ) : wallboardLink ? (
+                          <ExternalLink className="ml-auto size-3.5 text-white/40" />
+                        ) : null}
                       </>
+                    )}
+                    {/* Rail compact : point coloré en pastille sur l'icône */}
+                    {railCollapsed && badge && (
+                      <span
+                        className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[8px] font-black text-white"
+                        style={{ backgroundColor: badge.color }}
+                      >
+                        {badge.count > 9 ? '9+' : badge.count}
+                      </span>
                     )}
                   </>
                 )
@@ -789,7 +865,7 @@ export default function HotelDashboard() {
                       target="_blank"
                       rel="noopener noreferrer"
                       title={item.label}
-                      className={cn('mb-0.5 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 transition', idleCls, !railCollapsed && 'justify-start', railCollapsed && 'justify-center')}
+                      className={cn('relative mb-0.5 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 transition', idleCls, !railCollapsed && 'justify-start', railCollapsed && 'justify-center')}
                     >
                       {inner}
                     </a>
@@ -887,6 +963,15 @@ export default function HotelDashboard() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            {/* Mode sombre / clair */}
+            <button
+              onClick={toggleDarkMode}
+              title={darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              aria-label={darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#EEF1F8]"
+            >
+              {darkMode ? <Sun className="size-4 text-[#F59E0B]" /> : <Moon className="size-4 text-[#1D2B64]" />}
+            </button>
             <button
               onClick={() => setActiveNav('overview')}
               title="Notifications client"
@@ -3263,7 +3348,7 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo du lieu</Label>
               <div className="mt-2 flex items-center gap-3">
                 {form.photoUrl ? (
-                  <img src={form.photoUrl} alt="Aperçu" className="size-16 rounded-lg border border-[#EAE5DC] object-cover" />
+                  <UploadPreviewImg src={form.photoUrl} alt="Aperçu" className="size-16 rounded-lg border border-[#EAE5DC] object-cover" />
                 ) : (
                   <div className="flex size-16 items-center justify-center rounded-lg border border-dashed border-[#EAE5DC] text-[#1A1A1A]/30">
                     <ImagePlus className="size-5" />
@@ -3339,13 +3424,32 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [form, setForm] = useState({ name: '', role: 'receptionist', phone: '' })
+  const [form, setForm] = useState({ name: '', role: 'receptionist', phone: '', email: '', password: '' })
+  // Identifiants créés (affichés UNE fois, partageables avec le membre)
+  const [credentials, setCredentials] = useState<{ name: string; email: string; password: string } | null>(null)
+  // Dialogue « Gérer l'accès » d'un membre existant (créer / réinitialiser)
+  const [accessTarget, setAccessTarget] = useState<HotelStaff | null>(null)
+  const [accessForm, setAccessForm] = useState({ email: '', password: '' })
+  const [accessSaving, setAccessSaving] = useState(false)
 
   const ROLE_LABELS: Record<string, string> = Object.fromEntries(STAFF_ROLES.map((r) => [r.id, r.label]))
+
+  /** Génère un mot de passe pronounceable 10 caractères (partageable). */
+  const genPassword = () => {
+    const syllables = ['ba', 'ob', 'di', 'ka', 'mi', 'na', 'so', 'la', 'te', 'fu', 'ri', 'go']
+    let pw = ''
+    for (let i = 0; i < 4; i++) pw += syllables[Math.floor(Math.random() * syllables.length)]
+    pw = pw.charAt(0).toUpperCase() + pw.slice(1) + Math.floor(10 + Math.random() * 90)
+    setForm((f) => ({ ...f, password: pw }))
+  }
 
   const handleAdd = async () => {
     if (form.name.trim().length < 2) {
       toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    if (form.email.trim() && form.password.length < 6) {
+      toast({ title: 'Mot de passe trop court', description: 'Min. 6 caractères pour l\'accès plateforme.' })
       return
     }
     setSaving(true)
@@ -3357,13 +3461,18 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
           name: form.name.trim(),
           role: form.role,
           phone: form.phone.trim() || undefined,
+          email: form.email.trim() || undefined,
+          password: form.password || undefined,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
         toast({ title: 'Staff ajouté', description: `${form.name.trim()} fait maintenant partie de votre équipe.` })
+        if (json.data?.credentials) {
+          setCredentials({ name: form.name.trim(), email: json.data.credentials.email, password: json.data.credentials.password })
+        }
         setModalOpen(false)
-        setForm({ name: '', role: 'receptionist', phone: '' })
+        setForm({ name: '', role: 'receptionist', phone: '', email: '', password: '' })
         onRefresh()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
@@ -3372,6 +3481,44 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
       toast({ title: 'Erreur réseau', variant: 'destructive' })
     } finally {
       setSaving(false)
+    }
+  }
+
+  /** Créer / réinitialiser les identifiants d'un membre existant. */
+  const handleSaveAccess = async () => {
+    if (!accessTarget) return
+    if (accessForm.email.trim() && accessForm.password.length < 6) {
+      toast({ title: 'Mot de passe trop court', description: 'Min. 6 caractères.' })
+      return
+    }
+    if (!accessForm.email.trim() && !accessForm.password) {
+      toast({ title: 'Rien à enregistrer' })
+      return
+    }
+    setAccessSaving(true)
+    try {
+      const res = await fetch(`/api/hotel/staff/${accessTarget.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(accessForm.email.trim() ? { email: accessForm.email.trim() } : {}),
+          ...(accessForm.password ? { password: accessForm.password } : {}),
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Accès plateforme enregistré', description: `${accessTarget.name} peut se connecter avec ces identifiants.` })
+        setCredentials({ name: accessTarget.name, email: accessForm.email.trim() || accessTarget.email || '', password: accessForm.password })
+        setAccessTarget(null)
+        setAccessForm({ email: '', password: '' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setAccessSaving(false)
     }
   }
 
@@ -3425,6 +3572,7 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
             <tr>
               <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#1D2B64]">Nom</th>
               <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#1D2B64]">Rôle</th>
+              <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#1D2B64]">Accès plateforme</th>
               <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#1D2B64]">Téléphone</th>
               <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#1D2B64]">Statut</th>
               <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#1D2B64]">Actions</th>
@@ -3432,18 +3580,35 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
           </thead>
           <tbody>
             {staff.length === 0 ? (
-              <tr><td colSpan={5} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff. Cliquez sur « Ajouter » pour créer votre premier membre.</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff. Cliquez sur « Ajouter » pour créer votre premier membre.</td></tr>
             ) : (
               staff.map((s) => (
                 <tr key={s.id} className={cn('border-t border-[#EAE5DC]/50', !s.active && 'opacity-60')}>
                   <td className="px-3 py-2.5 text-xs font-bold text-[#1D2B64]">{s.name}</td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{ROLE_LABELS[s.role] ?? s.role}</td>
+                  <td className="px-3 py-2.5 text-xs">
+                    {s.hasLogin || s.userId ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#059669]/10 px-2 py-0.5 text-[10px] font-bold text-[#059669]">
+                        <CheckCircle2 className="size-3" /> {s.email ?? 'Actif'}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-[#1A1A1A]/40">Pas d'accès</span>
+                    )}
+                  </td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{s.phone ?? '—'}</td>
                   <td className="px-3 py-2.5 text-center">
                     <span className={cn('inline-block size-2.5 rounded-full', s.active ? 'bg-[#059669]' : 'bg-[#DC2626]')} title={s.active ? 'Actif' : 'Suspendu'} />
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex justify-end gap-1">
+                      <Button
+                        size="sm" variant="ghost"
+                        className="h-7 px-2 text-[10px] text-[#2F3EA8]"
+                        onClick={() => { setAccessTarget(s); setAccessForm({ email: s.email ?? '', password: '' }) }}
+                        title="Créer / réinitialiser les identifiants de connexion"
+                      >
+                        <KeyRound className="size-3" /> {s.hasLogin || s.userId ? 'Accès' : 'Créer accès'}
+                      </Button>
                       <Button
                         size="sm" variant="ghost"
                         className={cn('h-7 px-2 text-[10px]', s.active ? 'text-[#F59E0B]' : 'text-[#059669]')}
@@ -3466,10 +3631,10 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
 
       {/* Formulaire ajout */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-[#1D2B64]">Ajouter un membre du staff</DialogTitle>
-            <DialogDescription>Le membre pourra être assigné aux demandes et signalements.</DialogDescription>
+            <DialogDescription>Le membre pourra être assigné aux demandes et signalements. Avec un email + mot de passe, il peut aussi SE CONNECTER à la plateforme.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -3492,12 +3657,111 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone</Label>
               <Input className="mt-1" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+221 77 000 00 00" />
             </div>
+
+            {/* Identifiants de connexion — partageables */}
+            <div className="rounded-xl border border-[#2F3EA8]/25 bg-[#E9EEFB]/60 p-3">
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#2F3EA8]">
+                <KeyRound className="size-3.5" /> Accès plateforme (optionnel)
+              </p>
+              <div className="mt-2 space-y-2">
+                <div>
+                  <Label className="text-xs font-semibold text-[#1A1A1A]/70">Email de connexion</Label>
+                  <Input
+                    className="mt-1" type="email" value={form.email}
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    placeholder="aminata@lebaobab.sn"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-[#1A1A1A]/70">Mot de passe (min. 6, chiffré SHA-256)</Label>
+                  <div className="mt-1 flex gap-2">
+                    <Input
+                      value={form.password}
+                      onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                      placeholder="Mot de passe partageable"
+                    />
+                    <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={genPassword} title="Générer un mot de passe">
+                      Générer
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-[10px] leading-snug text-[#1A1A1A]/50">
+                  Le membre se connectera sur la page de connexion avec cet email et ce mot de passe. Les identifiants s'afficheront une fois après la création pour les partager.
+                </p>
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
             <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={handleAdd} disabled={saving}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
               Ajouter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Identifiants créés — partageables (affichés une seule fois) */}
+      <Dialog open={!!credentials} onOpenChange={(v) => !v && setCredentials(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#059669]"><CheckCircle2 className="size-5" /> Accès créé</DialogTitle>
+            <DialogDescription>
+              {credentials?.name} peut maintenant se connecter à la plateforme. Partagez ces identifiants — ils ne seront plus affichés.
+            </DialogDescription>
+          </DialogHeader>
+          {credentials && (
+            <div className="space-y-2 rounded-xl border border-[#2F3EA8]/25 bg-[#E9EEFB]/60 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-[#1A1A1A]/50">Email</p>
+                  <p className="truncate font-bold text-[#1D2B64]">{credentials.email}</p>
+                </div>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => { try { navigator.clipboard.writeText(credentials.email) } catch { /* ignore */ }}}>
+                  <Copy className="size-3" />
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-[#1A1A1A]/50">Mot de passe</p>
+                  <p className="truncate font-mono font-bold text-[#1D2B64]">{credentials.password}</p>
+                </div>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => { try { navigator.clipboard.writeText(credentials.password) } catch { /* ignore */ }}}>
+                  <Copy className="size-3" />
+                </Button>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={() => setCredentials(null)}>Terminé</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Gérer l'accès d'un membre existant (créer / réinitialiser) */}
+      <Dialog open={!!accessTarget} onOpenChange={(v) => !v && setAccessTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1D2B64]"><KeyRound className="size-5" /> Accès plateforme</DialogTitle>
+            <DialogDescription>
+              Créez ou réinitialisez les identifiants de connexion de <strong>{accessTarget?.name}</strong>. Le mot de passe est chiffré (SHA-256) avant stockage.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Email de connexion *</Label>
+              <Input className="mt-1" type="email" value={accessForm.email} onChange={(e) => setAccessForm((f) => ({ ...f, email: e.target.value }))} placeholder="prenom@lebaobab.sn" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">{accessTarget?.hasLogin || accessTarget?.userId ? 'Nouveau mot de passe (laisser vide pour conserver)' : 'Mot de passe *'}</Label>
+              <Input className="mt-1" value={accessForm.password} onChange={(e) => setAccessForm((f) => ({ ...f, password: e.target.value }))} placeholder="Min. 6 caractères" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAccessTarget(null)}>Annuler</Button>
+            <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={handleSaveAccess} disabled={accessSaving}>
+              {accessSaving ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+              Enregistrer l'accès
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3838,7 +4102,7 @@ function SettingsTab() {
           <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Logo de l&apos;hôtel</p>
           <div className="flex flex-wrap items-center gap-4">
             {form.logoUrl ? (
-              <img src={form.logoUrl} alt="Logo de l'hôtel" className="size-20 rounded-xl border border-[#EAE5DC] object-contain" />
+              <UploadPreviewImg src={form.logoUrl} alt="Logo de l'hôtel" className="size-20 rounded-xl border border-[#EAE5DC] object-contain" />
             ) : (
               <div className="flex size-20 items-center justify-center rounded-xl border border-dashed border-[#EAE5DC] text-[#1A1A1A]/30">
                 <ImagePlus className="size-6" />

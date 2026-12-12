@@ -26,6 +26,8 @@
 //       recentIncidents,         // 10 derniers incidents
 //       recentMessages,          // 10 derniers messages conciergerie
 //       recentAlerts,            // 12 dernières alertes client (appels, notifications)
+//       recentBookings,          // 10 dernières réservations restaurant
+//       pendingBookings,         // count réservations restaurant status=pending
 //       newAlerts,               // count alertes status=new
 //     }
 // ============================================================
@@ -79,6 +81,8 @@ export async function GET(req: NextRequest) {
     recentMessagesRaw,
     recentAlertsRaw,
     newAlerts,
+    recentBookingsRaw,
+    pendingBookings,
   ] = await Promise.all([
     db.hotelOrder.count({ where: { ...hotelFilter, status: 'pending' } }),
     db.hotelOrder.count({ where: { ...hotelFilter, status: 'preparing' } }),
@@ -144,7 +148,17 @@ export async function GET(req: NextRequest) {
     db.hotelAlert.count({
       where: { ...hotelFilter, status: 'new' },
     }),
+    db.hotelRestaurantBooking.findMany({
+      where: hotelFilter,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    }),
+    db.hotelRestaurantBooking.count({
+      where: { ...hotelFilter, status: 'pending' },
+    }),
   ])
+  // NB : l'ordre ci-dessus DOIT refléter la destructuration —
+  // recentAlertsRaw, newAlerts (count), recentBookingsRaw, pendingBookings (count).
 
   // --- Agrégats ---
   const avgStars =
@@ -227,6 +241,21 @@ export async function GET(req: NextRequest) {
     createdAt: a.createdAt.toISOString(),
   }))
 
+  // Réservations restaurant — passent par le wallboard (réception / maître d'hôtel)
+  const recentBookings = recentBookingsRaw.map((b) => ({
+    id: b.id,
+    bookingRef: b.bookingRef,
+    guestName: b.guestName,
+    guestPhone: b.guestPhone,
+    roomNumber: b.roomNumber,
+    partySize: b.partySize,
+    preferredDate: b.preferredDate,
+    preferredTime: b.preferredTime,
+    specialRequest: b.specialRequest,
+    status: b.status,
+    createdAt: b.createdAt.toISOString(),
+  }))
+
   return ok({
     pendingOrders,
     preparingOrders,
@@ -247,6 +276,8 @@ export async function GET(req: NextRequest) {
     recentIncidents,
     recentMessages,
     recentAlerts,
+    recentBookings,
+    pendingBookings,
     newAlerts,
   })
 }
