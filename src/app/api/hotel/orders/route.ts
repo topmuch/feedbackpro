@@ -113,15 +113,50 @@ function serializeOrder(o: {
 }
 
 // ---------------------------------------------------------------
-// GET — liste des commandes (guarded)
+// GET — liste des commandes
+// ---------------------------------------------------------------
+//  • Si ?qrToken=<token> présent → PUBLIC : on dérive hotelId depuis
+//    HotelLocation et on filtre les commandes de ce token uniquement
+//    (utilisée par la vue « Mes commandes » du PWA client).
+//  • Sinon → guarded requireHotelStaff : liste complète de l'hôtel.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
+  const url = new URL(req.url)
+  const status = url.searchParams.get('status')
+  const qrToken = url.searchParams.get('qrToken')
+
+  // --- Mode PUBLIC : Mes commandes par qrToken ---
+  if (qrToken && qrToken.trim().length > 0) {
+    const location = await db.hotelLocation.findUnique({
+      where: { qrToken: qrToken.trim() },
+      select: { hotelId: true, qrToken: true },
+    })
+    if (!location) return fail('Emplacement introuvable pour ce qrToken', 404)
+
+    const where: { qrToken: string; hotelId: string; status?: string } = {
+      qrToken: location.qrToken,
+      hotelId: location.hotelId,
+    }
+    if (status && VALID_STATUSES.has(status)) {
+      where.status = status
+    }
+
+    const orders = await db.hotelOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    })
+
+    return ok({
+      orders: orders.map(serializeOrder),
+      count: orders.length,
+    })
+  }
+
+  // --- Mode guarded : dashboard ---
   const ctx = await requireHotelStaff(req)
   if (!ctx) return unauthorized()
   const { hotelId } = ctx
-
-  const url = new URL(req.url)
-  const status = url.searchParams.get('status')
 
   const where: { hotelId: string; status?: string } = { hotelId }
   if (status && VALID_STATUSES.has(status)) {
@@ -156,6 +191,7 @@ export async function POST(req: NextRequest) {
     items?: Array<{ itemId?: unknown; name?: unknown; price?: unknown; qty?: unknown; photoUrl?: unknown }>
     total?: unknown
     paymentMode?: unknown
+    channel?: unknown
     notes?: unknown
     guestName?: unknown
     guestPhone?: unknown

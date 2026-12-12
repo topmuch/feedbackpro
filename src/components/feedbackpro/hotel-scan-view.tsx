@@ -65,6 +65,19 @@ type HotelConfig = {
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
+  wifiNetwork?: string | null
+  wifiPassword?: string | null
+}
+
+type HotelFlashAlert = {
+  id: string
+  type: string
+  title: string
+  message: string | null
+  emoji: string | null
+  targetLoc: string
+  startAt: string
+  endAt: string | null
 }
 
 type HotelLocationInfo = {
@@ -310,7 +323,7 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'orders'
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
   const { toast } = useToast()
@@ -318,6 +331,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [error, setError] = useState<string | null>(null)
   const [config, setConfig] = useState<HotelConfig | null>(null)
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
+  const [flashAlerts, setFlashAlerts] = useState<HotelFlashAlert[]>([])
   const [view, setView] = useState<RoomView>('home')
   // Dialogue contact (Réception / Conciergerie / Urgence / Serveur / Barman)
   const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null)
@@ -368,6 +382,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       if (json?.ok && json.data) {
         setConfig(json.data.hotel ?? null)
         setLocation(json.data.location ?? null)
+        setFlashAlerts(json.data.activeFlashAlerts ?? [])
         // Voix Aminata — message d'accueil contextuel multilingue
         const loc = json.data.location
         const hotel = json.data.hotel
@@ -481,6 +496,22 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         </header>
 
         <main className="mx-auto max-w-md px-4 py-4 pb-24">
+          {/* Flash Alerts — bannière PWA (événements, coupures, offres) */}
+          {flashAlerts.length > 0 && (
+            <div className="space-y-2">
+              {flashAlerts.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-xl bg-gradient-to-r from-[#7C3AED]/20 to-[#A855F7]/10 p-3 text-white border border-[#7C3AED]/30"
+                >
+                  <span className="text-lg mr-1">{a.emoji || '⚡'}</span>
+                  <span className="text-sm font-bold">{a.title}</span>
+                  {a.message && <p className="text-xs text-white/70 mt-0.5">{a.message}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Mode-specific content */}
           {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} lang={lang} view={view} setView={setView} />}
           {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
@@ -976,6 +1007,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   setView: (v: RoomView) => void
 }) {
   const { p } = useContext(HotelThemeCtx)
+  const { toast } = useToast()
   const t = makeHotelT(lang)
   // Météo locale en temps réel (Open-Meteo via /api/hotel/weather, cache 10 min)
   const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
@@ -1002,10 +1034,12 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'tourism') return <TourismView qrToken={qrToken} config={config} onBack={() => setView('home')} />
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
 
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
   const services = [
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'orders', label: 'Mes commandes', desc: 'Suivi en temps réel' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
@@ -1065,6 +1099,28 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
                   ? `${t('arrivalOn')} ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
                   : t('roomAvailable')}
           </p>
+        </div>
+      )}
+
+      {/* Wi-Fi hôtel — réseau + mot de passe (bouton copier) */}
+      {config.wifiNetwork && (
+        <div className="rounded-2xl bg-[#1E293B] p-4 text-white shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">📶</span>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold truncate">{config.wifiNetwork}</p>
+              <p className="text-xs text-white/60 truncate">{config.wifiPassword}</p>
+            </div>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(config.wifiPassword ?? '')
+                toast({ title: 'Mot de passe copié' })
+              }}
+              className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white"
+            >
+              Copier
+            </button>
+          </div>
         </div>
       )}
 
@@ -1689,12 +1745,30 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
   const [wakeupTime, setWakeupTime] = useState('07:00')
   const [wakeupMusic, setWakeupMusic] = useState('aucune')
   const [wakeupCoffee, setWakeupCoffee] = useState(false)
+  // Réveil intelligent v2 — méthode de réveil + options matinales (JSON details)
+  const [wakeupMethod, setWakeupMethod] = useState<'call' | 'whatsapp' | 'notification'>('call')
+  const [wakeupMorning, setWakeupMorning] = useState<Record<'coffee' | 'tea' | 'curtains' | 'breakfast', boolean>>({
+    coffee: false, tea: false, curtains: false, breakfast: false,
+  })
 
   const WAKEUP_MUSICS = [
     { id: 'aucune', label: 'Aucune' },
     { id: 'douce', label: 'Douce' },
     { id: 'jazz', label: 'Jazz' },
     { id: 'nature', label: 'Nature' },
+  ]
+
+  const WAKEUP_METHODS: Array<{ id: 'call' | 'whatsapp' | 'notification'; label: string; emoji: string }> = [
+    { id: 'call', label: 'Appel', emoji: '📞' },
+    { id: 'whatsapp', label: 'WhatsApp', emoji: '💬' },
+    { id: 'notification', label: 'Notification', emoji: '🔔' },
+  ]
+
+  const WAKEUP_MORNING_OPTIONS: Array<{ id: 'coffee' | 'tea' | 'curtains' | 'breakfast'; label: string; emoji: string }> = [
+    { id: 'coffee', label: 'Café', emoji: '☕' },
+    { id: 'tea', label: 'Thé', emoji: '🍵' },
+    { id: 'curtains', label: 'Rideaux', emoji: '🪟' },
+    { id: 'breakfast', label: 'Petit-déjeuner', emoji: '🍳' },
   ]
 
   // Estimations blanchisserie (affichées au client avant envoi)
@@ -1741,10 +1815,34 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
 
   const handleSubmit = async () => {
     if (!selectedType) return
-    // Réveil intelligent : détails structurés (heure + musique + café)
-    const finalDetails = selectedType === 'wakeup'
-      ? `Réveil à ${wakeupTime} — musique : ${WAKEUP_MUSICS.find((m) => m.id === wakeupMusic)?.label ?? 'aucune'}${wakeupCoffee ? ' — café noir livré au réveil (+500 FCFA)' : ''}`
-      : details.trim() || undefined
+    // Réveil intelligent v2 : détails structurés en JSON (heure + méthode +
+    // musique + café legacy + options matinales) — interprétés côté dashboard
+    // et wallboard. On conserve aussi une chaîne lisible par l'humain pour le
+    // récap visuel.
+    let finalDetails: string | undefined
+    if (selectedType === 'wakeup') {
+      const morningPicks = WAKEUP_MORNING_OPTIONS
+        .filter((o) => wakeupMorning[o.id])
+        .map((o) => `${o.emoji} ${o.label}`)
+      const human = [
+        `Réveil à ${wakeupTime}`,
+        `Méthode : ${WAKEUP_METHODS.find((m) => m.id === wakeupMethod)?.label ?? wakeupMethod}`,
+        `Musique : ${WAKEUP_MUSICS.find((m) => m.id === wakeupMusic)?.label ?? 'aucune'}`,
+        wakeupCoffee ? 'Café noir livré au réveil (+500 FCFA)' : null,
+        morningPicks.length > 0 ? `Options matinales : ${morningPicks.join(', ')}` : null,
+      ].filter(Boolean).join(' — ')
+      finalDetails = JSON.stringify({
+        kind: 'wakeup',
+        time: wakeupTime,
+        method: wakeupMethod,
+        music: wakeupMusic,
+        coffee: wakeupCoffee,
+        morning: wakeupMorning,
+        summary: human,
+      })
+    } else {
+      finalDetails = details.trim() || undefined
+    }
     setSubmitting(true)
     try {
       const res = await fetch('/api/hotel/requests', {
@@ -1785,7 +1883,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           <p className={cn('px-4 py-3 text-lg font-bold', p.textMain)}>{svc?.label}</p>
         </div>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
-          {/* Réveil intelligent : heure + musique + café */}
+          {/* Réveil intelligent : heure + méthode + musique + café + options matinales */}
           {selectedType === 'wakeup' ? (
             <>
               <div>
@@ -1796,6 +1894,20 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
                   onChange={(e) => setWakeupTime(e.target.value)}
                   className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
                 />
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Méthode de réveil</label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {WAKEUP_METHODS.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setWakeupMethod(m.id)}
+                      className={cn('flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition', wakeupMethod === m.id ? p.chipOn : p.chip)}
+                    >
+                      <span aria-hidden>{m.emoji}</span> {m.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className={cn('text-xs font-bold uppercase', p.textMain)}>Musique de réveil</label>
@@ -1821,6 +1933,30 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
                 <Coffee className="size-4 text-[#F59E0B]" />
                 <span className={cn('text-xs font-bold', p.textMain)}>Café noir livré au réveil (+500 FCFA)</span>
               </label>
+              {/* Options matinales (checkboxes) */}
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Options matinales</label>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {WAKEUP_MORNING_OPTIONS.map((o) => (
+                    <label
+                      key={o.id}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 transition',
+                        wakeupMorning[o.id] ? p.chipOn : p.cardSoft,
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={wakeupMorning[o.id]}
+                        onChange={(e) => setWakeupMorning((prev) => ({ ...prev, [o.id]: e.target.checked }))}
+                        className="size-4 accent-[#06B6D4]"
+                      />
+                      <span aria-hidden>{o.emoji}</span>
+                      <span className={cn('text-xs font-bold', p.textMain)}>{o.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </>
           ) : (
             <div>
@@ -1914,6 +2050,181 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Mes Commandes — suivi en temps réel (orders + requests par qrToken)
+// ============================================================
+
+type MyOrder = {
+  id: string
+  orderRef: string
+  loc: string
+  locRef: string
+  items: string | Array<{ name: string; qty: number }>
+  total: number
+  status: string
+  notes: string | null
+  createdAt: string
+}
+
+type MyRequest = {
+  id: string
+  requestRef: string
+  type: string
+  loc: string | null
+  locRef: string | null
+  details: string | null
+  preferredTime: string | null
+  status: string
+  createdAt: string
+}
+
+const ORDER_STATUS_INFO: Record<string, { label: string; color: string }> = {
+  pending: { label: 'En attente', color: '#F87171' },
+  preparing: { label: 'En préparation', color: '#F59E0B' },
+  ready: { label: 'Prête', color: '#06B6D4' },
+  served: { label: 'Servie', color: '#059669' },
+  cancelled: { label: 'Annulée', color: '#DC2626' },
+}
+
+const REQUEST_STATUS_INFO: Record<string, { label: string; color: string }> = {
+  pending: { label: 'En attente', color: '#F87171' },
+  in_progress: { label: 'En cours', color: '#F59E0B' },
+  resolved: { label: 'Résolu', color: '#059669' },
+}
+
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation',
+  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
+  dnd: 'Ne pas déranger', dnd_off: 'Fin DND', other: 'Autre',
+}
+
+function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void }) {
+  const { p } = useContext(HotelThemeCtx)
+  const [orders, setOrders] = useState<MyOrder[]>([])
+  const [requests, setRequests] = useState<MyRequest[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [ordRes, reqRes] = await Promise.all([
+        fetch(`/api/hotel/orders?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' }).then((r) => r.json()),
+        fetch(`/api/hotel/requests?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' }).then((r) => r.json()),
+      ])
+      if (ordRes?.ok) setOrders(ordRes.data.orders ?? [])
+      if (reqRes?.ok) setRequests(reqRes.data.requests ?? [])
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [qrToken])
+
+  useEffect(() => {
+    // fetchData() is async (fetch.then) — setState happens asynchronously
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchData()
+    const interval = setInterval(fetchData, 10000)
+    return () => clearInterval(interval)
+  }, [fetchData])
+
+  function parseItems(raw: string | Array<{ name: string; qty: number }>): Array<{ name: string; qty: number }> {
+    if (Array.isArray(raw)) return raw
+    try { return JSON.parse(raw) } catch { return [] }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Mes commandes</h2>
+      <p className={cn('text-[11px]', p.textSoft)}>Suivi en temps réel · mise à jour toutes les 10 s</p>
+
+      {loading ? (
+        <div className={cn('flex flex-col items-center justify-center gap-2 py-10', p.cardSoft)}>
+          <Loader2 className="size-6 animate-spin text-[#06B6D4]" />
+          <p className={cn('text-xs', p.textSoft)}>Chargement…</p>
+        </div>
+      ) : orders.length === 0 && requests.length === 0 ? (
+        <div className={cn('flex flex-col items-center justify-center rounded-3xl py-12 text-center', p.card)}>
+          <ShoppingBag className={cn('size-12 mb-3', p.textFaint)} />
+          <p className={cn('text-sm font-bold', p.textMain)}>Aucune commande pour le moment</p>
+          <p className={cn('mt-1 text-[11px]', p.textSoft)}>Vos commandes et demandes apparaîtront ici.</p>
+        </div>
+      ) : (
+        <>
+          {/* Commandes */}
+          {orders.length > 0 && (
+            <div className="space-y-2">
+              <p className={cn('text-xs font-bold uppercase tracking-wide', p.textSoft)}>Commandes</p>
+              {orders.map((o) => {
+                const items = parseItems(o.items)
+                const info = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#8A94B8' }
+                return (
+                  <div key={o.id} className={cn('overflow-hidden rounded-2xl', p.card)}>
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+                      <div className="min-w-0">
+                        <p className={cn('text-sm font-bold', p.textMain)}>{o.orderRef}</p>
+                        <p className={cn('text-[10px] font-semibold', p.textSoft)}>
+                          {new Date(o.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
+                        {info.label}
+                      </span>
+                    </div>
+                    <div className={cn('space-y-1 px-4 pb-3', p.divider)}>
+                      {items.map((it, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#06B6D4]/20 text-[10px] font-bold text-[#06B6D4]">
+                            {it.qty}
+                          </span>
+                          <span className={cn('flex-1 text-xs font-medium', p.textMain)}>{it.name}</span>
+                        </div>
+                      ))}
+                      {o.notes && (
+                        <p className="rounded-md bg-[#F87171]/10 px-2 py-1 text-[10px] font-bold text-[#F87171]">
+                          {o.notes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Demandes */}
+          {requests.length > 0 && (
+            <div className="space-y-2">
+              <p className={cn('text-xs font-bold uppercase tracking-wide', p.textSoft)}>Demandes</p>
+              {requests.map((r) => {
+                const info = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#8A94B8' }
+                return (
+                  <div key={r.id} className={cn('rounded-2xl px-4 py-3', p.card)}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className={cn('text-sm font-bold', p.textMain)}>
+                          {REQUEST_TYPE_LABELS[r.type] ?? r.type}
+                          {r.preferredTime && <span className={cn(' ml-2 text-[10px] font-semibold', p.textSoft)}>· {r.preferredTime}</span>}
+                        </p>
+                        <p className={cn('text-[10px] font-semibold', p.textSoft)}>
+                          {r.requestRef} · {new Date(r.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
+                        {info.label}
+                      </span>
+                    </div>
+                    {r.details && <p className={cn('mt-2 text-[11px]', p.textSoft)}>{r.details}</p>}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }

@@ -21,7 +21,7 @@ import {
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
-  Sun, Moon, KeyRound, Copy, CheckCircle2,
+  Sun, Moon, KeyRound, Copy, CheckCircle2, Zap, Wifi,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,14 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
@@ -237,6 +245,21 @@ type HotelSettings = {
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
   flashMessage: string | null // "Flash du jour" affiché sur l'app client
+  wifiNetwork: string | null
+  wifiPassword: string | null
+}
+
+type HotelFlashAlert = {
+  id: string
+  type: string // event | maintenance | offer
+  title: string
+  message: string | null
+  emoji: string | null
+  targetLoc: string // all | room | restaurant | pool | bar | spa
+  startAt: string
+  endAt: string | null
+  isActive: boolean
+  createdAt: string
 }
 
 // --- Constants ---
@@ -366,7 +389,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
   | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
-  | 'wallboard-kitchen' | 'wallboard-admin'
+  | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts'
 
 // Special nav items that open in a new tab (external wallboard pages)
 // `short` = libellé compact utilisé par le rail latéral vertical
@@ -399,6 +422,12 @@ const NAV_SECTIONS = [
       { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
       { id: 'staff' as NavId, label: 'Staff', short: 'Staff', icon: Users },
+    ],
+  },
+  {
+    title: 'Communication',
+    items: [
+      { id: 'flashalerts' as NavId, label: 'Alertes Flash', short: 'Flash', icon: Zap },
     ],
   },
   {
@@ -1073,6 +1102,7 @@ export default function HotelDashboard() {
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
+              {activeNav === 'flashalerts' && <FlashAlertsTab />}
               {activeNav === 'settings' && <SettingsTab />}
             </>
           )}
@@ -3951,6 +3981,379 @@ function BannerTab() {
 }
 
 // ============================================================
+// Flash Alerts Tab — événements, coupures, offres (bannières PWA)
+// ============================================================
+
+const FLASH_ALERT_TYPES: Array<{ id: string; label: string; emoji: string; color: string }> = [
+  { id: 'event', label: 'Événement', emoji: '🎉', color: '#A855F7' },
+  { id: 'maintenance', label: 'Maintenance', emoji: '🔧', color: '#F59E0B' },
+  { id: 'offer', label: 'Offre', emoji: '🎁', color: '#059669' },
+]
+
+const FLASH_TARGET_LOCS: Array<{ id: string; label: string }> = [
+  { id: 'all', label: 'Tous les emplacements' },
+  { id: 'room', label: 'Chambres' },
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'pool', label: 'Piscine' },
+  { id: 'bar', label: 'Bar' },
+  { id: 'spa', label: 'Spa' },
+]
+
+function FlashAlertsTab() {
+  const { toast } = useToast()
+  const [alerts, setAlerts] = useState<HotelFlashAlert[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    type: 'event',
+    title: '',
+    message: '',
+    emoji: '',
+    targetLoc: 'all',
+    endAt: '',
+  })
+
+  const loadAlerts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/alerts?kind=flash', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setAlerts(json.data.alerts ?? [])
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { loadAlerts() }, [loadAlerts])
+
+  const resetForm = () => {
+    setForm({
+      type: 'event',
+      title: '',
+      message: '',
+      emoji: '',
+      targetLoc: 'all',
+      endAt: '',
+    })
+    setEditingId(null)
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setDialogOpen(true)
+  }
+
+  const openEdit = (a: HotelFlashAlert) => {
+    setForm({
+      type: a.type,
+      title: a.title,
+      message: a.message ?? '',
+      emoji: a.emoji ?? '',
+      targetLoc: a.targetLoc,
+      endAt: a.endAt ? a.endAt.slice(0, 16) : '',
+    })
+    setEditingId(a.id)
+    setDialogOpen(true)
+  }
+
+  const handleSubmit = async () => {
+    if (form.title.trim().length < 2) {
+      toast({ title: 'Titre requis', description: 'Min. 2 caractères' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload: Record<string, unknown> = {
+        kind: 'flash',
+        type: form.type,
+        title: form.title.trim(),
+        message: form.message.trim() || null,
+        emoji: form.emoji.trim() || null,
+        targetLoc: form.targetLoc,
+        endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
+      }
+      if (editingId) {
+        // PATCH (update fields) — on envoie le payload sans `kind` (kind reste en query)
+        const res = await fetch(`/api/hotel/alerts/${editingId}?kind=flash`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Alerte mise à jour' })
+          setDialogOpen(false)
+          resetForm()
+          loadAlerts()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
+      } else {
+        const res = await fetch('/api/hotel/alerts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Alerte créée', description: 'Elle est active immédiatement sur la PWA.' })
+          setDialogOpen(false)
+          resetForm()
+          loadAlerts()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleActive = async (a: HotelFlashAlert) => {
+    try {
+      const res = await fetch(`/api/hotel/alerts/${a.id}?kind=flash`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !a.isActive }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: a.isActive ? 'Alerte désactivée' : 'Alerte activée' })
+        loadAlerts()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const handleDelete = async (a: HotelFlashAlert) => {
+    if (!window.confirm(`Supprimer l'alerte « ${a.title} » ?`)) return
+    try {
+      const res = await fetch(`/api/hotel/alerts/${a.id}?kind=flash`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Alerte supprimée' })
+        loadAlerts()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="size-7 animate-spin text-[#2F3EA8]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête + action créer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+            <Zap className="size-4 text-[#A855F7]" /> Alertes Flash
+          </h2>
+          <p className="mt-0.5 text-[11px] text-[#8A94B8]">
+            Messages éphémères (événements, coupures, offres) affichés en bannière sur la PWA client.
+          </p>
+        </div>
+        <Button onClick={openCreate} className="bg-[#7C3AED] hover:bg-[#6D28D9]">
+          <Plus className="size-4" /> Nouvelle alerte
+        </Button>
+      </div>
+
+      {/* Tableau des alertes */}
+      {alerts.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-white py-16 text-[#8A94B8] shadow-sm">
+          <span className="flex size-16 items-center justify-center rounded-full bg-[#F3E8FF]">
+            <Zap className="size-8 text-[#A855F7]" />
+          </span>
+          <p className="mt-3 text-base font-extrabold text-[#1D2B64]">Aucune alerte flash</p>
+          <p className="text-xs">Créez votre première alerte pour qu&apos;elle apparaisse sur la PWA client.</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wide text-[#8A94B8]">
+                <tr>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Titre</th>
+                  <th className="px-4 py-3">Cible</th>
+                  <th className="px-4 py-3">Fin</th>
+                  <th className="px-4 py-3 text-center">Active</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E8F4]">
+                {alerts.map((a) => {
+                  const tInfo = FLASH_ALERT_TYPES.find((t) => t.id === a.type)
+                  const tLoc = FLASH_TARGET_LOCS.find((t) => t.id === a.targetLoc)
+                  return (
+                    <tr key={a.id} className="transition hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
+                          style={{ backgroundColor: tInfo?.color ?? '#8A94B8' }}
+                        >
+                          {tInfo?.emoji} {tInfo?.label ?? a.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#1D2B64]">{a.emoji ? `${a.emoji} ` : ''}{a.title}</p>
+                        {a.message && <p className="text-[11px] text-[#8A94B8] line-clamp-1">{a.message}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold text-[#1D2B64]">{tLoc?.label ?? a.targetLoc}</td>
+                      <td className="px-4 py-3 text-xs text-[#8A94B8]">
+                        {a.endAt ? new Date(a.endAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <Switch checked={a.isActive} onCheckedChange={() => toggleActive(a)} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(a)} className="size-8 p-0 text-[#2F3EA8]">
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => handleDelete(a)} className="size-8 p-0 text-[#DC2626]">
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {/* Mobile cards */}
+          <div className="divide-y divide-[#E3E8F4] md:hidden">
+            {alerts.map((a) => {
+              const tInfo = FLASH_ALERT_TYPES.find((t) => t.id === a.type)
+              const tLoc = FLASH_TARGET_LOCS.find((t) => t.id === a.targetLoc)
+              return (
+                <div key={a.id} className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
+                        style={{ backgroundColor: tInfo?.color ?? '#8A94B8' }}
+                      >
+                        {tInfo?.emoji} {tInfo?.label ?? a.type}
+                      </span>
+                      <p className="mt-2 font-bold text-[#1D2B64]">{a.emoji ? `${a.emoji} ` : ''}{a.title}</p>
+                      {a.message && <p className="text-[11px] text-[#8A94B8]">{a.message}</p>}
+                      <p className="mt-1 text-[10px] text-[#8A94B8]">
+                        Cible : {tLoc?.label ?? a.targetLoc}
+                        {a.endAt && ` · Fin : ${new Date(a.endAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+                      </p>
+                    </div>
+                    <Switch checked={a.isActive} onCheckedChange={() => toggleActive(a)} />
+                  </div>
+                  <div className="mt-3 flex items-center justify-end gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(a)} className="text-[#2F3EA8]">
+                      <Pencil className="size-3.5" /> Modifier
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => handleDelete(a)} className="text-[#DC2626]">
+                      <Trash2 className="size-3.5" /> Supprimer
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Dialog créer / modifier */}
+      <Dialog open={dialogOpen} onOpenChange={(v) => { setDialogOpen(v); if (!v) resetForm() }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1D2B64]">
+              <Zap className="size-4 text-[#A855F7]" />
+              {editingId ? 'Modifier l\'alerte' : 'Nouvelle alerte flash'}
+            </DialogTitle>
+            <DialogDescription>
+              Les alertes actives s&apos;affichent en bannière sur la PWA client (en-tête violet, sous le header).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Type</Label>
+              <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FLASH_ALERT_TYPES.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.emoji} {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Titre</Label>
+              <Input className="mt-1" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="Ex: Happy Hour -20% sur les cocktails" maxLength={200} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Message (optionnel)</Label>
+              <Textarea className="mt-1" rows={2} value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} placeholder="Détails de l'alerte…" maxLength={1000} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Emoji (optionnel)</Label>
+                <Input className="mt-1" value={form.emoji} onChange={(e) => setForm((f) => ({ ...f, emoji: e.target.value }))} placeholder="⚡ 🎉 🎁 🔧" maxLength={16} />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Cible</Label>
+                <Select value={form.targetLoc} onValueChange={(v) => setForm((f) => ({ ...f, targetLoc: v }))}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FLASH_TARGET_LOCS.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Date/heure de fin (optionnel)</Label>
+              <Input className="mt-1" type="datetime-local" value={form.endAt} onChange={(e) => setForm((f) => ({ ...f, endAt: e.target.value }))} />
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Laissez vide pour une alerte perpetuelle (jusqu&apos;à désactivation).</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setDialogOpen(false); resetForm() }}>
+              Annuler
+            </Button>
+            <Button onClick={handleSubmit} disabled={saving} className="bg-[#7C3AED] hover:bg-[#6D28D9]">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editingId ? 'Enregistrer' : 'Créer l\'alerte'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
 // Settings Tab (Paramètres — fonctionnels)
 // ============================================================
 
@@ -3963,6 +4366,7 @@ function SettingsTab() {
   const [form, setForm] = useState({
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
+    wifiNetwork: '', wifiPassword: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -3984,6 +4388,8 @@ function SettingsTab() {
           seoTitle: h.seoTitle ?? '',
           seoDescription: h.seoDescription ?? '',
           seoKeywords: h.seoKeywords ?? '',
+          wifiNetwork: h.wifiNetwork ?? '',
+          wifiPassword: h.wifiPassword ?? '',
         })
       }
     } catch { /* ignore */ }
@@ -4042,6 +4448,8 @@ function SettingsTab() {
           seoTitle: form.seoTitle.trim() || null,
           seoDescription: form.seoDescription.trim() || null,
           seoKeywords: form.seoKeywords.trim() || null,
+          wifiNetwork: form.wifiNetwork.trim() || null,
+          wifiPassword: form.wifiPassword.trim() || null,
         }),
       })
       const json = await res.json()
@@ -4094,6 +4502,24 @@ function SettingsTab() {
           <div>
             <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (avis ≥ 4 étoiles)</Label>
             <Input className="mt-1" value={form.googleReviewUrl} onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))} placeholder="https://www.google.com/maps/place/..." />
+          </div>
+        </div>
+
+        {/* Wi-Fi de l'hôtel — affiché sur la PWA client avec bouton copier */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            <Wifi className="size-3.5" /> Wi-Fi de l&apos;hôtel
+          </p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Affiché en carte dédiée sur l&apos;application client (mode chambre) avec un bouton « Copier » pour le mot de passe.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du réseau (SSID)</Label>
+              <Input className="mt-1" value={form.wifiNetwork} onChange={(e) => setForm((f) => ({ ...f, wifiNetwork: e.target.value }))} placeholder="HôtelBaobab_Guest" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Mot de passe</Label>
+              <Input className="mt-1" value={form.wifiPassword} onChange={(e) => setForm((f) => ({ ...f, wifiPassword: e.target.value }))} placeholder="••••••••" />
+            </div>
           </div>
         </div>
 

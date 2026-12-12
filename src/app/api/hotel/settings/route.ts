@@ -47,6 +47,8 @@ function serializeHotel(h: {
   seoTitle: string | null
   seoDescription: string | null
   seoKeywords: string | null
+  wifiNetwork: string | null
+  wifiPassword: string | null
 }) {
   return {
     id: h.id,
@@ -71,6 +73,8 @@ function serializeHotel(h: {
     seoTitle: h.seoTitle,
     seoDescription: h.seoDescription,
     seoKeywords: h.seoKeywords,
+    wifiNetwork: h.wifiNetwork,
+    wifiPassword: h.wifiPassword,
   }
 }
 
@@ -122,6 +126,8 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.seoTitle === 'string') data.seoTitle = b.seoTitle.trim().slice(0, 120) || null
   if (typeof b.seoDescription === 'string') data.seoDescription = b.seoDescription.trim().slice(0, 500) || null
   if (typeof b.seoKeywords === 'string') data.seoKeywords = b.seoKeywords.trim().slice(0, 500) || null
+  if (typeof b.wifiNetwork === 'string') data.wifiNetwork = b.wifiNetwork.trim().slice(0, 80) || null
+  if (typeof b.wifiPassword === 'string') data.wifiPassword = b.wifiPassword.trim().slice(0, 80) || null
 
   if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
 

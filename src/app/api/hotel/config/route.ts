@@ -44,6 +44,35 @@ export async function GET(req: NextRequest) {
     return fail('Hôtel introuvable', 404)
   }
 
+  // --- Flash Alerts actives (bannière PWA) ---
+  // Actives = isActive=true AND (endAt is null OR endAt > now) AND
+  // (targetLoc = 'all' OR targetLoc = location.loc).
+  const now = new Date()
+  const flashAlertsRaw = await db.hotelFlashAlert.findMany({
+    where: {
+      hotelId: hotel.hotelId,
+      isActive: true,
+      OR: [
+        { endAt: null },
+        { endAt: { gt: now } },
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  })
+  const activeFlashAlerts = flashAlertsRaw
+    .filter((a) => a.targetLoc === 'all' || a.targetLoc === location.loc)
+    .map((a) => ({
+      id: a.id,
+      type: a.type,
+      title: a.title,
+      message: a.message,
+      emoji: a.emoji,
+      targetLoc: a.targetLoc,
+      startAt: a.startAt.toISOString(),
+      endAt: a.endAt ? a.endAt.toISOString() : null,
+    }))
+
   return ok({
     hotel: {
       id: hotel.id,
@@ -68,6 +97,8 @@ export async function GET(req: NextRequest) {
       seoTitle: hotel.seoTitle,
       seoDescription: hotel.seoDescription,
       seoKeywords: hotel.seoKeywords,
+      wifiNetwork: hotel.wifiNetwork,
+      wifiPassword: hotel.wifiPassword,
     },
     location: {
       id: location.id,
@@ -82,5 +113,6 @@ export async function GET(req: NextRequest) {
       checkOut: location.checkOut,
       status: location.status,
     },
+    activeFlashAlerts,
   })
 }

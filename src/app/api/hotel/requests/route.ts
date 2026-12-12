@@ -96,9 +96,38 @@ function serializeRequest(r: {
 }
 
 // ---------------------------------------------------------------
-// GET — liste des demandes (guarded)
+// GET — liste des demandes
+// ---------------------------------------------------------------
+//  • Si ?qrToken=<token> présent → PUBLIC : on dérive hotelId depuis
+//    HotelLocation et on filtre les demandes de ce token uniquement
+//    (utilisée par la vue « Mes commandes » du PWA client).
+//  • Sinon → guarded requireHotelStaff : liste complète de l'hôtel.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
+  const url = new URL(req.url)
+  const qrToken = url.searchParams.get('qrToken')
+
+  // --- Mode PUBLIC : Mes demandes par qrToken ---
+  if (qrToken && qrToken.trim().length > 0) {
+    const location = await db.hotelLocation.findUnique({
+      where: { qrToken: qrToken.trim() },
+      select: { hotelId: true, qrToken: true },
+    })
+    if (!location) return fail('Emplacement introuvable pour ce qrToken', 404)
+
+    const requests = await db.hotelServiceRequest.findMany({
+      where: { qrToken: location.qrToken, hotelId: location.hotelId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    })
+
+    return ok({
+      requests: requests.map(serializeRequest),
+      count: requests.length,
+    })
+  }
+
+  // --- Mode guarded : dashboard ---
   const ctx = await requireHotelStaff(req)
   if (!ctx) return unauthorized()
   const { hotelId } = ctx

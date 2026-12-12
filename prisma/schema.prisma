@@ -2705,6 +2705,8 @@ model Hotel {
   googleReviewUrl String?                         // Google Business URL (pour feedback ≥4)
   emergencyPhone  String?                         // sécurité / urgence
   conciergePhone  String?                         // réception / conciergerie
+  wifiNetwork     String?                         // nom du réseau Wi-Fi hôtel
+  wifiPassword    String?                         // mot de passe Wi-Fi
   primaryColor    String   @default("#06B6D4")    // turquoise
   accentColor     String   @default("#F87171")    // corail
   // --- Bannières des pages QR (personnalisables depuis l'onglet Bannière) ---
@@ -3106,5 +3108,25 @@ model HotelUpsellOffer {
 
   @@index([hotelId])
   @@index([status])
+  @@index([type])
+}
+
+// --- Alertes Flash Hôtel (événements, coupures, offres) ---
+model HotelFlashAlert {
+  id          String   @id @default(cuid())
+  hotelId     String
+  type        String                          // event | maintenance | offer
+  title       String
+  message     String?
+  emoji       String?
+  targetLoc   String   @default("all")
+  startAt     DateTime @default(now())
+  endAt       DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([isActive])
   @@index([type])
 }

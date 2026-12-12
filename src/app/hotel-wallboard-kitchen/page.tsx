@@ -13,7 +13,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing } from 'lucide-react'
+import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing, X } from 'lucide-react'
 
 type WallOrder = {
   id: string
@@ -126,6 +126,11 @@ export default function HotelWallboardKitchen() {
         body: JSON.stringify({ status }),
       })
     } catch { /* ignore */ }
+  }
+
+  const cancelOrder = (id: string) => {
+    if (!window.confirm('Annuler cette commande ?')) return
+    void markStatus(id, 'cancelled')
   }
 
   const poll = useCallback(async () => {
@@ -295,28 +300,41 @@ export default function HotelWallboardKitchen() {
                       </p>
                     )}
                   </div>
-                  {o.status === 'pending' ? (
+                  {/* Barre d'actions : bouton principal (flex-1) + bouton Annuler (icône X rouge) */}
+                  <div className="flex gap-2 p-2">
+                    {o.status === 'pending' ? (
+                      <button
+                        onClick={() => markStatus(o.id, 'preparing')}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#F59E0B] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#D97706] active:scale-[0.99]"
+                      >
+                        <Flame className="size-4" /> Commencer la préparation
+                      </button>
+                    ) : o.status === 'preparing' ? (
+                      <button
+                        onClick={() => markStatus(o.id, 'ready')}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#2F3EA8] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#24349A] active:scale-[0.99]"
+                      >
+                        <Check className="size-4" /> Marquer comme prête
+                      </button>
+                    ) : o.status === 'ready' ? (
+                      <button
+                        onClick={() => markStatus(o.id, 'served')}
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#059669] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#047857] active:scale-[0.99]"
+                      >
+                        <Check className="size-4" /> Marquer comme servie
+                      </button>
+                    ) : (
+                      <div className="flex-1" />
+                    )}
                     <button
-                      onClick={() => markStatus(o.id, 'preparing')}
-                      className="flex w-full items-center justify-center gap-2 bg-[#F59E0B] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#D97706] active:scale-[0.99]"
+                      onClick={() => cancelOrder(o.id)}
+                      title="Annuler cette commande"
+                      className="flex items-center justify-center gap-1 rounded-lg bg-[#DC2626] px-4 py-3.5 text-xs font-extrabold text-white transition hover:bg-[#B91C1C] active:scale-[0.99]"
                     >
-                      <Flame className="size-4" /> Commencer la préparation
+                      <X className="size-4" />
+                      Annuler
                     </button>
-                  ) : o.status === 'preparing' ? (
-                    <button
-                      onClick={() => markStatus(o.id, 'ready')}
-                      className="flex w-full items-center justify-center gap-2 bg-[#2F3EA8] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#24349A] active:scale-[0.99]"
-                    >
-                      <Check className="size-4" /> Marquer comme prête
-                    </button>
-                  ) : o.status === 'ready' ? (
-                    <button
-                      onClick={() => markStatus(o.id, 'served')}
-                      className="flex w-full items-center justify-center gap-2 bg-[#059669] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#047857] active:scale-[0.99]"
-                    >
-                      <Check className="size-4" /> Marquer comme servie
-                    </button>
-                  ) : null}
+                  </div>
                 </div>
               )
             })}
