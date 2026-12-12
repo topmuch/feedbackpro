@@ -118,10 +118,22 @@ export async function POST(req: NextRequest) {
   const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
 
   try {
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads')
-    await mkdir(uploadsDir, { recursive: true })
+    // Lire le buffer UNE FOIS (arrayBuffer ne peut être consommé qu'une fois)
     const buffer = Buffer.from(await file.arrayBuffer())
-    await writeFile(path.join(uploadsDir, safeName), buffer)
+
+    // En production (standalone), le serveur sert les fichiers statiques
+    // depuis .next/standalone/public/. En dev, depuis public/.
+    // On écrit dans les deux répertoires pour couvrir tous les cas.
+    const dirs = [
+      path.join(process.cwd(), 'public', 'uploads'),
+      path.join(process.cwd(), '.next', 'standalone', 'public', 'uploads'),
+    ]
+    for (const dir of dirs) {
+      try {
+        await mkdir(dir, { recursive: true })
+        await writeFile(path.join(dir, safeName), buffer)
+      } catch { /* ce répertoire n'existe peut-être pas en dev — ignore */ }
+    }
   } catch {
     return fail('Écriture du fichier impossible', 500)
   }

@@ -19,7 +19,7 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-12-v24-hotel-missing-features
+ARG CACHEBUST=force-2026-12-12-v25-hotel-upload-fix
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
     find /app -mindepth 1 -delete 2>/dev/null || true && \
     curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
@@ -36,6 +36,7 @@ RUN bun run build
 
 RUN cp -r node_modules/.prisma .next/standalone/node_modules/.prisma 2>/dev/null || true
 RUN cp -r node_modules/@prisma .next/standalone/node_modules/@prisma 2>/dev/null || true
+RUN cp -r public .next/standalone/public 2>/dev/null || true
 
 RUN mkdir -p /app/data
 
