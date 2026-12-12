@@ -455,12 +455,12 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               <img
                 src={config.logoUrl}
                 alt={`Logo ${config.name}`}
-                className="size-9 shrink-0 rounded-lg border border-white/15 bg-white/70 object-contain p-0.5"
+                className="size-14 shrink-0 rounded-xl border border-white/15 bg-white/70 object-contain p-1"
               />
             ) : (
               <span
                 aria-hidden
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#2F3EA8] to-[#1E2A8C] text-sm font-black text-white ring-1 ring-white/25"
+                className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2F3EA8] to-[#1E2A8C] text-base font-black text-white ring-1 ring-white/25"
               >
                 {(config.name || 'H').charAt(0).toUpperCase()}
               </span>
