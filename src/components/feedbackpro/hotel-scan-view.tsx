@@ -24,8 +24,8 @@ import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
-  Check, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
-  Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users,
+  Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
+  Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -309,13 +309,16 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // Composant principal
 // ============================================================
 
+/** Vues du mode chambre — navigation par cartes (grille d'accueil). */
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'
+
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [config, setConfig] = useState<HotelConfig | null>(null)
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
-  const [view, setView] = useState<'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'>('home')
+  const [view, setView] = useState<RoomView>('home')
   // Dialogue contact (Réception / Conciergerie / Urgence / Serveur / Barman)
   const [contactTarget, setContactTarget] = useState<ContactTarget | null>(null)
   // Multi-langue FR/EN/ES — auto-détection navigateur + sélection manuelle
@@ -430,14 +433,22 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         {/* Header — sombre / clair */}
         <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">
-            {/* Logo de l'hôtel (paramétrable dans Paramètres du dashboard) */}
+            {/* Logo de l'hôtel (paramétrable dans Paramètres du dashboard) —
+                fallback élégant : initiale de l'hôtel si aucun logo chargé */}
             {config.logoUrl ? (
               <img
                 src={config.logoUrl}
                 alt={`Logo ${config.name}`}
                 className="size-9 shrink-0 rounded-lg border border-white/15 bg-white/70 object-contain p-0.5"
               />
-            ) : null}
+            ) : (
+              <span
+                aria-hidden
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#2F3EA8] to-[#1E2A8C] text-sm font-black text-white ring-1 ring-white/25"
+              >
+                {(config.name || 'H').charAt(0).toUpperCase()}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <p className={cn('truncate text-sm font-bold', p.textMain)}>{config.name}</p>
               <p className={cn('truncate text-[10px]', p.textSoft)}>{locLabel}</p>
@@ -471,7 +482,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 
         <main className="mx-auto max-w-md px-4 py-4 pb-24">
           {/* Mode-specific content */}
-          {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} view={view} setView={setView as (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule') => void} />}
+          {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} lang={lang} view={view} setView={setView} />}
           {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
           {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />}
           {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
@@ -732,17 +743,240 @@ function ContactActionDialog({ target, config, qrToken, lang, onClose }: {
 }
 
 // ============================================================
+// Réservation Restaurant — nouvel onglet du mode chambre
+// ------------------------------------------------------------
+// Le client réserve une table depuis son QR chambre : date,
+// heure, nombre de couverts, demande spéciale. La demande
+// arrive sur le wallboard + dashboard (statut pending → confirmé).
+// API : POST /api/hotel/restaurant-bookings.
+// ============================================================
+
+const BOOKING_TIME_SLOTS = [
+  '12h00', '12h30', '13h00', '13h30', '14h00',
+  '19h00', '19h30', '20h00', '20h30', '21h00', '21h30', '22h00',
+]
+
+function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
+  config: HotelConfig
+  qrToken: string
+  location: HotelLocationInfo
+  lang: HotelLang
+  onBack: () => void
+}) {
+  const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
+  const [guestName, setGuestName] = useState(location.guestName ?? '')
+  const [guestPhone, setGuestPhone] = useState(location.guestPhone ?? '')
+  const [partySize, setPartySize] = useState(2)
+  const [preferredDate, setPreferredDate] = useState('')
+  const [preferredTime, setPreferredTime] = useState('')
+  const [specialRequest, setSpecialRequest] = useState('')
+  const [sending, setSending] = useState(false)
+  const [done, setDone] = useState<{ bookingRef: string; preferredDate: string; preferredTime: string } | null>(null)
+
+  // Date du jour (min du champ date) — fuseau local
+  const todayIso = new Date().toISOString().slice(0, 10)
+
+  const submit = async () => {
+    if (!guestName.trim()) {
+      toast({ title: 'Nom requis', description: 'Indiquez le nom pour la réservation.' })
+      return
+    }
+    if (!preferredDate) {
+      toast({ title: 'Date requise', description: 'Choisissez la date de votre réservation.' })
+      return
+    }
+    if (!preferredTime) {
+      toast({ title: 'Heure requise', description: 'Choisissez l\u2019heure d\u2019arrivée.' })
+      return
+    }
+    setSending(true)
+    try {
+      const res = await fetch('/api/hotel/restaurant-bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          guestName: guestName.trim(),
+          guestPhone: guestPhone.trim() || undefined,
+          roomNumber: location.ref,
+          partySize,
+          preferredDate,
+          preferredTime,
+          specialRequest: specialRequest.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok && json.data?.booking) {
+        const b = json.data.booking
+        setDone({ bookingRef: b.bookingRef, preferredDate: b.preferredDate, preferredTime: b.preferredTime })
+        try { parler('Votre réservation restaurant a été envoyée.') } catch { /* ignore */ }
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Réservation impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  // --- Confirmation ---
+  if (done) {
+    return (
+      <div className="space-y-4">
+        <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+          <ArrowLeft className="size-4" /> {t('back')}
+        </Button>
+        <div className={cn('rounded-3xl p-6 text-center shadow-lg', p.card)}>
+          <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-[#059669]/15">
+            <CheckCircle2 className="size-9 text-[#059669]" />
+          </div>
+          <h2 className={cn('mt-3 text-lg font-bold', p.textMain)}>{config.name}</h2>
+          <p className={cn('mt-1 text-sm font-semibold leading-snug', p.textMain)}>
+            {t('bookingSent')}
+          </p>
+          <div className={cn('mt-4 rounded-2xl px-4 py-3', p.cardSoft)}>
+            <p className={cn('text-[10px] font-bold uppercase tracking-widest', p.textSoft)}>{t('bookingRef')}</p>
+            <p className="mt-1 text-2xl font-black tracking-wider text-[#06B6D4]">{done.bookingRef}</p>
+            <p className={cn('mt-2 text-xs font-bold', p.textMain)}>
+              {done.preferredDate} · {done.preferredTime} · {partySize} {t('guests')}
+            </p>
+            <p className={cn('mt-1 text-[10px] font-semibold uppercase tracking-widest', p.textSoft)}>
+              {t('bookingPending')}
+            </p>
+          </div>
+          <button
+            onClick={() => { setDone(null); setPreferredTime(''); setSpecialRequest('') }}
+            className={cn('mt-4 w-full rounded-2xl py-2.5 text-xs font-bold', p.chip)}
+          >
+            {t('reserveATable')}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // --- Formulaire ---
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> {t('back')}
+      </Button>
+
+      {/* Bandeau restaurant */}
+      <div className="overflow-hidden rounded-3xl shadow-lg">
+        <div className="relative">
+          <SmartImg sources={roomCardImageSources('restaurant')} alt={t('bookRestaurant')} className="h-28 w-full" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#2F3EA8]/90 to-[#1E2A8C]/70" />
+          <div className="absolute inset-0 flex items-center gap-2 px-4">
+            <UtensilsCrossed className="size-6 text-white" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white">{t('reserveATable')}</p>
+              <p className="truncate text-[10px] text-white/85">{config.name}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Formulaire de réservation */}
+      <div className={cn('space-y-3 rounded-3xl p-4 shadow-md', p.card)}>
+        <div>
+          <label className={cn('text-xs font-semibold', p.textSoft)}>{t('guestName')} *</label>
+          <input
+            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            placeholder="Awa Diop"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('partySize')} *</label>
+            <select
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+              value={partySize}
+              onChange={(e) => setPartySize(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
+                <option key={n} value={n}>{n} {t('guests')}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('phoneOptional')}</label>
+            <input
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+              value={guestPhone}
+              onChange={(e) => setGuestPhone(e.target.value)}
+              placeholder="+221 77 000 00 00"
+              inputMode="tel"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('date')} *</label>
+            <input
+              type="date"
+              min={todayIso}
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+              value={preferredDate}
+              onChange={(e) => setPreferredDate(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('time')} *</label>
+            <select
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+              value={preferredTime}
+              onChange={(e) => setPreferredTime(e.target.value)}
+            >
+              <option value="">{t('chooseTime')}</option>
+              {BOOKING_TIME_SLOTS.map((slot) => (
+                <option key={slot} value={slot}>{slot}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label className={cn('text-xs font-semibold', p.textSoft)}>{t('specialRequest')}</label>
+          <textarea
+            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+            rows={2}
+            value={specialRequest}
+            onChange={(e) => setSpecialRequest(e.target.value)}
+            placeholder="Table fenêtre, chaise bébé, anniversaire…"
+          />
+        </div>
+        <button
+          onClick={submit}
+          disabled={sending}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2F3EA8] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+        >
+          {sending ? <Loader2 className="size-5 animate-spin" /> : <CalendarCheck className="size-5" />}
+          {t('send')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
 // Mode Chambre
 // ============================================================
 
-function RoomMode({ config, location, qrToken, view, setView }: {
+function RoomMode({ config, location, qrToken, lang, view, setView }: {
   config: HotelConfig
   location: HotelLocationInfo
   qrToken: string
-  view: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule'
-  setView: (v: 'home' | 'menu' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule') => void
+  lang: HotelLang
+  view: RoomView
+  setView: (v: RoomView) => void
 }) {
   const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
   // Météo locale en temps réel (Open-Meteo via /api/hotel/weather, cache 10 min)
   const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
   useEffect(() => {
@@ -756,11 +990,12 @@ function RoomMode({ config, location, qrToken, view, setView }: {
     return () => ctrl.abort()
   }, [config.lat, config.lng, config.city])
 
-  // Salutation personnalisée selon l'heure ("Bonjour" / "Bon après-midi" / "Bonsoir")
+  // Salutation personnalisée selon l'heure (traduite FR/EN/ES)
   const hour = new Date().getHours()
-  const greeting = hour >= 5 && hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir'
+  const greeting = hour >= 5 && hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening')
 
   if (view === 'menu') return <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'restaurant') return <RestaurantBookingView config={config} qrToken={qrToken} location={location} lang={lang} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'feedback') return <FeedbackForm qrToken={qrToken} location={location} config={config} onBack={() => setView('home')} />
@@ -768,15 +1003,16 @@ function RoomMode({ config, location, qrToken, view, setView }: {
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
-  // Default: grille de services — VRAIES PHOTOS (rubriques renommées)
+  // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
   const services = [
-    { id: 'menu', label: 'Room Service', desc: 'Commander à manger' },
-    { id: 'services', label: 'Ménage / Spa', desc: 'Services de chambre' },
-    { id: 'concierge', label: 'Conciergerie', desc: 'Discuter avec la réception' },
-    { id: 'incidents', label: 'Signalement', desc: 'Problème / objet perdu' },
-    { id: 'tourism', label: 'Visiter la ville', desc: 'Découvrir la ville + retour hôtel' },
-    { id: 'capsule', label: 'Avis vocal', desc: 'Message vocal pour le prochain client' },
-    { id: 'feedback', label: 'Noter mon séjour', desc: 'Laisser un avis' },
+    { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
+    { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
+    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
+    { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
+    { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
   ]
 
   return (
@@ -786,7 +1022,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
         loc={location.loc}
         hotelName={config.name}
         title={`${greeting}${location.guestName ? `, ${location.guestName}` : ''}`}
-        subtitle={`Chambre ${location.ref} · ${config.name}`}
+        subtitle={`${t('room')} ${location.ref} · ${config.name}`}
         checkOut={location.checkOut}
         heroSources={HERO_IMAGES.room}
         bannerUrl={config.bannerRoomUrl}
@@ -797,7 +1033,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
         <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
           <Megaphone className="size-6 shrink-0" />
           <div className="min-w-0">
-            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">Flash du jour</p>
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">{t('flashOfDay')}</p>
             <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
           </div>
         </div>
@@ -822,12 +1058,12 @@ function RoomMode({ config, location, qrToken, view, setView }: {
           <Clock className="size-4 shrink-0 text-[#06B6D4]" />
           <p className={cn('text-[11px] font-medium leading-snug', p.textSoft)}>
             {location.status === 'cleaning'
-              ? 'Ménage en cours — votre chambre sera prête à 14h'
+              ? t('cleaningNow')
               : location.status === 'occupied'
-                ? 'Votre chambre est prête — passez un excellent séjour'
+                ? t('roomReady')
                 : location.checkIn
-                  ? `Arrivée le ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
-                  : 'Chambre disponible'}
+                  ? `${t('arrivalOn')} ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+                  : t('roomAvailable')}
           </p>
         </div>
       )}
@@ -838,7 +1074,7 @@ function RoomMode({ config, location, qrToken, view, setView }: {
           <button
             key={s.id}
             onClick={() => {
-              setView(s.id as typeof view)
+              setView(s.id as RoomView)
               try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ }
             }}
             className={cn(

@@ -2993,6 +2993,7 @@ model HotelStaff {
   userId      String?                          // si lié à un User
   name        String
   role        String   @default("receptionist") // hotelier | receptionist | server | barman | housekeeping | concierge | security
+  email       String?                          // email de connexion (identifiants plateforme)
   phone       String?
   pin         String?                          // PIN pour wallboard cuisine (pas de login)
   active      Boolean  @default(true)

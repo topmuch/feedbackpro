@@ -159,6 +159,8 @@ export function serviceImageSources(id: string): string[] {
 export const ROOM_CARD_IMAGES: Record<string, string[]> = {
   // Room Service — plateau repas en chambre
   menu: [IMG_ROOM_SERVICE, U('photo-1504674900247-0877df9cc836'), U('photo-1484723091739-30a097e8f929')],
+  // Restaurant — réserver une table (salle élégante)
+  restaurant: [U('photo-1414235077428-338989a2e8c0'), U('photo-1517248135467-4c7edcad34c4'), U('photo-1552566626-52f8b828add9')],
   // Ménage / Spa
   services: [IMG_MENAGE, U('photo-1544161515-4ab6ce6db874'), U('photo-1584622650111-993a426fbf0a')],
   // Conciergerie — réception / lobby

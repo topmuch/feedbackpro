@@ -5,6 +5,7 @@
 // en temps réel avec SLA (temps écoulé), photos, bouton "Prête".
 // Son ding + voix Aminata sur nouvelle commande.
 // Polling /api/hotel/wallboard toutes les 5s.
+// Design admin « Key » : header bleu royal, cartes dôme, KDS blanc.
 // ============================================================
 
 'use client'
@@ -12,7 +13,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, Clock, Check, Loader2, UtensilsCrossed, AlertTriangle, Maximize, Minimize } from 'lucide-react'
+import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing } from 'lucide-react'
 
 type WallOrder = {
   id: string
@@ -20,7 +21,7 @@ type WallOrder = {
   loc: string
   locRef: string
   guestName: string | null
-  items: string
+  items: string | Array<{ name: string; qty: number }>
   total: number
   status: string
   notes: string | null
@@ -53,7 +54,9 @@ function timeElapsed(iso: string): { mins: number; label: string } {
   return { mins, label: `${mins}:${secs.toString().padStart(2, '0')}` }
 }
 
-function parseItems(raw: string): Array<{ name: string; qty: number }> {
+function parseItems(raw: string | Array<{ name: string; qty: number }>): Array<{ name: string; qty: number }> {
+  // L'API renvoie un tableau déjà parsé (compat : chaîne JSON acceptée aussi)
+  if (Array.isArray(raw)) return raw
   try { return JSON.parse(raw) } catch { return [] }
 }
 
@@ -182,50 +185,63 @@ export default function HotelWallboardKitchen() {
   const allDisplayOrders = [...activeOrders, ...readyOrders]
 
   return (
-    <div className="min-h-screen bg-[#064e3b] text-white">
+    // dash-rounded : restaure les arrondis Tailwind (le thème global les écrase à 0px)
+    <div className="dash-rounded min-h-screen bg-[#EEF1F8] text-[#1D2B64]">
       {/* Bannière de notification flottante */}
       {notification && (
-        <div className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full bg-[#06B6D4] px-6 py-2 text-sm font-bold text-white shadow-lg">
-          🔔 {notification}
+        <div className="fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-full bg-[#2F3EA8] px-6 py-2.5 text-sm font-bold text-white shadow-xl ring-4 ring-white/40">
+          <BellRing className="mr-2 inline size-4" />
+          {notification}
         </div>
       )}
-      <header className="flex items-center justify-between border-b border-white/10 px-6 py-3">
-        <div className="flex items-center gap-3">
-          <UtensilsCrossed className="size-8 text-[#06B6D4]" />
-          <div>
-            <h1 className="text-xl font-bold">Cuisine — Commandes en temps réel</h1>
-            <p className="text-xs text-white/50">HotelHub · Kitchen Display System</p>
+
+      {/* Header bleu royal — style « Key » */}
+      <header className="sticky top-0 z-40 bg-gradient-to-r from-[#2F3EA8] via-[#2B39A0] to-[#1E2A8C] shadow-lg">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-6 py-3.5 text-white">
+          <div className="flex items-center gap-3">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+              <ChefHat className="size-6" />
+            </span>
+            <div>
+              <h1 className="text-xl font-extrabold leading-tight">Cuisine — Commandes en temps réel</h1>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">HotelHub · Kitchen Display System</p>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <p className="text-2xl font-bold tabular-nums">{clock.toLocaleTimeString('fr-FR')}</p>
-            <p className="text-xs text-white/50">{clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="text-2xl font-extrabold tabular-nums leading-tight">{clock.toLocaleTimeString('fr-FR')}</p>
+              <p className="text-[11px] font-semibold text-white/60">
+                {clock.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </p>
+            </div>
+            <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-xl bg-white/10 transition hover:bg-white/20" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
+              {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+            </button>
+            <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-xl bg-white/10 transition hover:bg-white/20" title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
+              {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+            </button>
           </div>
-          <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
-            {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
-          </button>
-          <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-lg bg-white/10" title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
-            {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-          </button>
         </div>
       </header>
 
-      <div className="flex gap-4 border-b border-white/10 px-6 py-3">
-        <StatPill label="En attente" value={data?.pendingOrders ?? 0} color={COLOR_CORAIL} />
-        <StatPill label="En préparation" value={data?.preparingOrders ?? 0} color={COLOR_AMBER} />
-        <StatPill label="Prêtes" value={data?.readyOrders ?? 0} color={COLOR_GREEN} />
+      {/* Cartes dôme — style « Key » */}
+      <div className="mx-auto grid max-w-[1600px] gap-3 px-6 pt-5 sm:grid-cols-3">
+        <DomeStat label="En attente" value={data?.pendingOrders ?? 0} color={COLOR_CORAIL} icon={Clock} sub="Nouvelles commandes à lancer" />
+        <DomeStat label="En préparation" value={data?.preparingOrders ?? 0} color={COLOR_AMBER} icon={Flame} sub="Sur le feu en ce moment" />
+        <DomeStat label="Prêtes à servir" value={data?.readyOrders ?? 0} color={COLOR_GREEN} icon={Check} sub="À remettre au service" />
       </div>
 
-      <main className="p-6">
+      <main className="mx-auto max-w-[1600px] px-6 py-5">
         {loading ? (
           <div className="flex justify-center py-20">
-            <Loader2 className="size-10 animate-spin text-[#06B6D4]" />
+            <Loader2 className="size-10 animate-spin text-[#2F3EA8]" />
           </div>
         ) : allDisplayOrders.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-white/40">
-            <Check className="size-16 mb-4" />
-            <p className="text-2xl font-bold">Aucune commande en cours</p>
+          <div className="flex flex-col items-center justify-center rounded-3xl bg-white py-20 text-[#8A94B8] shadow-sm">
+            <span className="flex size-20 items-center justify-center rounded-full bg-[#E3E8FA]">
+              <Check className="size-10 text-[#2F3EA8]" />
+            </span>
+            <p className="mt-4 text-2xl font-extrabold text-[#1D2B64]">Aucune commande en cours</p>
             <p className="text-sm">Les nouvelles commandes apparaîtront ici automatiquement</p>
           </div>
         ) : (
@@ -235,62 +251,70 @@ export default function HotelWallboardKitchen() {
               const elapsed = timeElapsed(o.createdAt)
               const isLate = elapsed.mins >= 15
               const borderColor = o.status === 'pending' ? COLOR_CORAIL : o.status === 'preparing' ? COLOR_AMBER : COLOR_GREEN
+              const statusLabel = o.status === 'pending' ? 'À lancer' : o.status === 'preparing' ? 'En préparation' : 'Prête'
               return (
                 <div
                   key={o.id}
-                  className="overflow-hidden rounded-2xl bg-white text-[#1A1A1A] shadow-xl"
-                  style={{ borderTop: `4px solid ${borderColor}` }}
+                  className="overflow-hidden rounded-2xl bg-white text-[#1D2B64] shadow-md transition hover:shadow-xl"
+                  style={{ borderTop: `5px solid ${borderColor}` }}
                 >
-                  <div className="flex items-center justify-between bg-[#F0FDFA] px-4 py-2">
-                    <div>
-                      <p className="text-sm font-bold text-[#064e3b]">{o.orderRef}</p>
-                      <p className="text-xs text-[#1A1A1A]/60">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</p>
+                  <div className="flex items-center justify-between gap-2 bg-[#EEF1F8] px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold">{o.orderRef}</p>
+                      <p className="text-xs font-semibold text-[#8A94B8]">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</p>
                     </div>
-                    <div className={`text-right ${isLate ? 'text-[#DC2626]' : 'text-[#064e3b]'}`}>
-                      <Clock className="inline size-4" />
-                      <p className="text-lg font-bold tabular-nums">{elapsed.label}</p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: borderColor }}>
+                        {statusLabel}
+                      </span>
+                      <div className={`text-right ${isLate ? 'animate-pulse text-[#DC2626]' : 'text-[#1D2B64]'}`}>
+                        <p className="flex items-center gap-1 text-lg font-extrabold tabular-nums leading-none">
+                          <Clock className="size-3.5" />
+                          {elapsed.label}
+                        </p>
+                      </div>
                     </div>
                   </div>
                   <div className="space-y-2 p-4">
                     {items.map((it, i) => (
                       <div key={i} className="flex items-center gap-2">
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#06B6D4] text-xs font-bold text-white">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#2F3EA8] text-xs font-extrabold text-white">
                           {it.qty}
                         </span>
                         <span className="flex-1 text-sm font-semibold">{it.name}</span>
                       </div>
                     ))}
                     {o.notes && (
-                      <p className="rounded-lg bg-[#F87171]/10 px-2 py-1 text-xs text-[#F87171]">
-                        ⚠ {o.notes}
+                      <p className="rounded-lg bg-[#F87171]/10 px-2.5 py-1.5 text-xs font-bold text-[#DC2626]">
+                        <AlertTriangle className="mr-1 inline size-3.5" /> {o.notes}
                       </p>
                     )}
                     {isLate && (
-                      <p className="rounded-lg bg-[#DC2626]/10 px-2 py-1 text-xs font-bold text-[#DC2626]">
-                        <AlertTriangle className="inline size-3" /> SLA dépassé — {elapsed.mins} min
+                      <p className="rounded-lg bg-[#DC2626]/10 px-2.5 py-1.5 text-xs font-extrabold text-[#DC2626]">
+                        <AlertTriangle className="mr-1 inline size-3.5" /> SLA dépassé — {elapsed.mins} min
                       </p>
                     )}
                   </div>
                   {o.status === 'pending' ? (
                     <button
                       onClick={() => markStatus(o.id, 'preparing')}
-                      className="w-full bg-[#F59E0B] py-3 text-sm font-bold text-white transition hover:bg-[#D97706]"
+                      className="flex w-full items-center justify-center gap-2 bg-[#F59E0B] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#D97706] active:scale-[0.99]"
                     >
-                      Commencer la préparation
+                      <Flame className="size-4" /> Commencer la préparation
                     </button>
                   ) : o.status === 'preparing' ? (
                     <button
                       onClick={() => markStatus(o.id, 'ready')}
-                      className="w-full bg-[#06B6D4] py-3 text-sm font-bold text-white transition hover:bg-[#0891B2]"
+                      className="flex w-full items-center justify-center gap-2 bg-[#2F3EA8] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#24349A] active:scale-[0.99]"
                     >
-                      <Check className="inline size-4" /> Marquer comme prête
+                      <Check className="size-4" /> Marquer comme prête
                     </button>
                   ) : o.status === 'ready' ? (
                     <button
                       onClick={() => markStatus(o.id, 'served')}
-                      className="w-full bg-[#059669] py-3 text-sm font-bold text-white transition hover:bg-[#047857]"
+                      className="flex w-full items-center justify-center gap-2 bg-[#059669] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#047857] active:scale-[0.99]"
                     >
-                      <Check className="inline size-4" /> Marquer comme servie
+                      <Check className="size-4" /> Marquer comme servie
                     </button>
                   ) : null}
                 </div>
@@ -299,16 +323,32 @@ export default function HotelWallboardKitchen() {
           </div>
         )}
       </main>
+
+      <footer className="pb-6 text-center text-[11px] font-semibold text-[#8A94B8]">
+        HotelHub · Wallboard Cuisine · mise à jour automatique toutes les 5 s
+      </footer>
     </div>
   )
 }
 
-function StatPill({ label, value, color }: { label: string; value: number; color: string }) {
+// --- Carte dôme (style « Key » : demi-cercle coloré collé au bord gauche) ---
+function DomeStat({ label, value, color, icon: Icon, sub }: {
+  label: string
+  value: number
+  color: string
+  icon: React.ElementType
+  sub: string
+}) {
   return (
-    <div className="flex items-center gap-2 rounded-full px-4 py-1.5" style={{ backgroundColor: `${color}25` }}>
-      <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-      <span className="text-sm font-bold" style={{ color }}>{value}</span>
-      <span className="text-xs text-white/60">{label}</span>
+    <div className="relative flex items-center overflow-hidden rounded-2xl bg-white p-4 pl-14 shadow-sm">
+      <span aria-hidden className="absolute -left-11 top-1/2 flex size-[88px] -translate-y-1/2 items-center justify-center rounded-full" style={{ backgroundColor: color }}>
+        <Icon className="size-6 translate-x-[24px] text-white" />
+      </span>
+      <div className="relative min-w-0 flex-1">
+        <p className="truncate text-xs font-semibold text-[#8A94B8]">{label}</p>
+        <p className="mt-0.5 text-3xl font-extrabold leading-tight" style={{ color }}>{value}</p>
+        <p className="mt-0.5 truncate text-[10px] font-medium text-[#8A94B8]">{sub}</p>
+      </div>
     </div>
   )
 }

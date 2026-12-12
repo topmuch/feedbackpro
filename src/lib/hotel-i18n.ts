@@ -44,6 +44,19 @@ type TranslationKey =
   | 'contactTitle' | 'viewCart' | 'orderToKitchen' | 'orderViaWhatsapp'
   | 'voiceReview' | 'recordVoice' | 'stopRecording' | 'voiceNoteReady' | 'voiceSent'
   | 'incidents' | 'visitCity' | 'capsule'
+  // Écran d'accueil QR (mode chambre)
+  | 'goodMorning' | 'goodAfternoon' | 'goodEvening'
+  | 'orderFood' | 'roomServices' | 'talkReception' | 'reportProblem'
+  | 'cityTour' | 'voiceForNext' | 'rateStay' | 'bookRestaurant'
+  | 'reserveATable'
+  | 'flashOfDay' | 'cleaningNow' | 'roomReady' | 'arrivalOn' | 'roomAvailable'
+  | 'recommended' | 'weatherGood' | 'weatherHot' | 'weatherRain'
+  // Réservation restaurant
+  | 'partySize' | 'guests' | 'date' | 'time' | 'specialRequest'
+  | 'phoneOptional' | 'bookingSent' | 'bookingRef' | 'bookingPending'
+  | 'chooseTime' | 'selectDate'
+  // Divers
+  | 'checkOut' | 'today'
 
 const TRANSLATIONS: Record<TranslationKey, Record<HotelLang, string>> = {
   welcome: { fr: 'Bienvenue', en: 'Welcome', es: 'Bienvenido' },
@@ -111,6 +124,43 @@ const TRANSLATIONS: Record<TranslationKey, Record<HotelLang, string>> = {
   message: { fr: 'Message', en: 'Message', es: 'Mensaje' },
   conciergeChat: { fr: 'Conciergerie', en: 'Concierge', es: 'Conserjería' },
   typeMessage: { fr: 'Votre message...', en: 'Your message...', es: 'Su mensaje...' },
+  // Écran d'accueil QR (mode chambre)
+  goodMorning: { fr: 'Bonjour', en: 'Good morning', es: 'Buenos días' },
+  goodAfternoon: { fr: 'Bon après-midi', en: 'Good afternoon', es: 'Buenas tardes' },
+  goodEvening: { fr: 'Bonsoir', en: 'Good evening', es: 'Buenas noches' },
+  orderFood: { fr: 'Commander à manger', en: 'Order food', es: 'Pedir comida' },
+  roomServices: { fr: 'Services de chambre', en: 'Room services', es: 'Servicios de habitación' },
+  talkReception: { fr: 'Discuter avec la réception', en: 'Chat with reception', es: 'Hablar con recepción' },
+  reportProblem: { fr: 'Problème / objet perdu', en: 'Issue / lost item', es: 'Problema / objeto perdido' },
+  cityTour: { fr: 'Découvrir la ville + retour hôtel', en: 'Discover the city + hotel transfer', es: 'Descubrir la ciudad + vuelta al hotel' },
+  voiceForNext: { fr: 'Message vocal pour le prochain client', en: 'Voice message for the next guest', es: 'Mensaje de voz para el próximo huésped' },
+  rateStay: { fr: 'Laisser un avis', en: 'Leave a review', es: 'Dejar una reseña' },
+  bookRestaurant: { fr: 'Restaurant', en: 'Restaurant', es: 'Restaurante' },
+  reserveATable: { fr: 'Réserver une table', en: 'Book a table', es: 'Reservar una mesa' },
+  flashOfDay: { fr: 'Flash du jour', en: "Today's flash", es: 'Flash del día' },
+  cleaningNow: { fr: 'Ménage en cours — votre chambre sera prête à 14h', en: 'Housekeeping in progress — your room will be ready at 2 pm', es: 'Limpieza en curso — su habitación estará lista a las 14 h' },
+  roomReady: { fr: 'Votre chambre est prête — passez un excellent séjour', en: 'Your room is ready — enjoy your stay', es: 'Su habitación está lista — disfrute su estancia' },
+  arrivalOn: { fr: 'Arrivée le', en: 'Check-in on', es: 'Llegada el' },
+  roomAvailable: { fr: 'Chambre disponible', en: 'Room available', es: 'Habitación disponible' },
+  recommended: { fr: 'Recommandé pour vous', en: 'Recommended for you', es: 'Recomendado para usted' },
+  weatherGood: { fr: 'Temps idéal pour sortir', en: 'Great weather to go out', es: 'Tiempo ideal para salir' },
+  weatherHot: { fr: 'Il fait chaud — pensez à vous hydrater', en: 'It is hot — remember to hydrate', es: 'Hace calor — recuerde hidratarse' },
+  weatherRain: { fr: 'Pluie possible — prévoyez un parapluie', en: 'Rain possible — bring an umbrella', es: 'Posible lluvia — lleve paraguas' },
+  // Réservation restaurant
+  partySize: { fr: 'Nombre de personnes', en: 'Party size', es: 'Número de personas' },
+  guests: { fr: 'couverts', en: 'guests', es: 'comensales' },
+  date: { fr: 'Date souhaitée', en: 'Preferred date', es: 'Fecha deseada' },
+  time: { fr: 'Heure', en: 'Time', es: 'Hora' },
+  specialRequest: { fr: 'Demande spéciale (optionnel)', en: 'Special request (optional)', es: 'Petición especial (opcional)' },
+  phoneOptional: { fr: 'Téléphone (optionnel)', en: 'Phone (optional)', es: 'Teléfono (opcional)' },
+  bookingSent: { fr: 'Réservation envoyée ! Le restaurant vous confirmera.', en: 'Booking sent! The restaurant will confirm it.', es: '¡Reserva enviada! El restaurante se lo confirmará.' },
+  bookingRef: { fr: 'Référence de réservation', en: 'Booking reference', es: 'Referencia de la reserva' },
+  bookingPending: { fr: 'En attente de confirmation', en: 'Awaiting confirmation', es: 'Pendiente de confirmación' },
+  chooseTime: { fr: 'Choisissez une heure', en: 'Choose a time', es: 'Elija una hora' },
+  selectDate: { fr: 'Choisissez une date', en: 'Choose a date', es: 'Elija una fecha' },
+  // Divers
+  checkOut: { fr: 'Départ', en: 'Check-out', es: 'Salida' },
+  today: { fr: "Aujourd'hui", en: 'Today', es: 'Hoy' },
 }
 
 /** Fonction de traduction. */

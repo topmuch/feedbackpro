@@ -179,6 +179,67 @@
 .dash-rounded .rounded-r-xl { border-top-right-radius: 0.75rem; border-bottom-right-radius: 0.75rem; }
 .dash-rounded .rounded-r-2xl { border-top-right-radius: 1rem; border-bottom-right-radius: 1rem; }
 
+/* ============================================================
+   HotelHub Dashboard — MODE SOMBRE (scope .hotel-dark)
+   ------------------------------------------------------------
+   Bascule sombre/clair du dashboard hôtelier (bouton soleil/lune
+   du header, état persisté en localStorage). Le scope .hotel-dark
+   est appliqué sur la racine du dashboard uniquement :
+   1. Tokens shadcn surchargés (Dialog, Input, Button, Card…)
+   2. Couleurs codées en dur du dashboard (#EEF1F8, #1D2B64,
+      #1A1A1A, #8A94B8, #EAE5DC, #E3E8F4, #E9EEFB) réinterprétées
+      via [class*="…"] — pas besoin de toucher aux 3900 lignes JSX.
+   Les règles sont hors-layer ⇒ prioritaires sur les utilitaires.
+   ============================================================ */
+.hotel-dark {
+  /* Tokens shadcn adaptés au thème sombre HotelHub */
+  --background: #141a3d;
+  --foreground: #e8eaf6;
+  --card: #1a2148;
+  --card-foreground: #e8eaf6;
+  --popover: #1a2148;
+  --popover-foreground: #e8eaf6;
+  --primary: #2f3ea8;
+  --primary-foreground: #ffffff;
+  --secondary: #232b58;
+  --secondary-foreground: #e8eaf6;
+  --muted: #232b58;
+  --muted-foreground: #a9b1d6;
+  --accent: #2f3ea8;
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #4f61d4;
+  --sidebar: #1a2148;
+  --sidebar-foreground: #a9b1d6;
+  color-scheme: dark;
+  background-color: #0e1330;
+}
+/* Surface page + cartes blanches → navy */
+.hotel-dark [class*="bg-[#EEF1F8]"]:not([class*="hover:"]) { background-color: #141a3d; }
+.hotel-dark [class*="bg-white"]:not([class*="hover:"]) { background-color: #1a2148; }
+.hotel-dark [class*="bg-[#F7F8FC]"]:not([class*="hover:"]) { background-color: #12183a; }
+.hotel-dark [class*="bg-[#E9EEFB]"] { background-color: #232b58; }
+.hotel-dark [class*="bg-[#EAE5DC]"]:not([class*="hover:"]) { background-color: #232b58; }
+/* Restitue l'effet hover des puces / boutons fantômes */
+.hotel-dark [class*="hover:bg-[#EEF1F8]"]:hover { background-color: #232b58; }
+.hotel-dark [class*="hover:bg-white"] { transition: background-color 0.15s; }
+.hotel-dark [class*="hover:bg-white"]:hover { background-color: rgba(255, 255, 255, 0.08); }
+/* Textes */
+.hotel-dark [class*="text-[#1D2B64]"] { color: #e8eaf6; }
+.hotel-dark [class*="text-[#1A1A1A]"] { color: #e8eaf6; }
+.hotel-dark [class*="text-[#14243B]"] { color: #e8eaf6; }
+.hotel-dark [class*="text-[#000000]"] { color: #e8eaf6; }
+.hotel-dark [class*="text-[#8A94B8]"] { color: #a9b1d6; }
+.hotel-dark [class*="text-[#333333]"] { color: #c3c9e8; }
+/* Bordures */
+.hotel-dark [class*="border-[#EAE5DC]"] { border-color: rgba(255, 255, 255, 0.12); }
+.hotel-dark [class*="border-[#E3E8F4]"] { border-color: rgba(255, 255, 255, 0.10); }
+.hotel-dark [class*="border-[#E3E8FA]"] { border-color: rgba(255, 255, 255, 0.10); }
+.hotel-dark [class*="divide-[#EAE5DC]"] { --tw-divide-opacity: 1; border-color: rgba(255, 255, 255, 0.10); }
+/* Ombres douces → plus profondes */
+.hotel-dark [class*="shadow-sm"], .hotel-dark [class*="shadow-md"] { --tw-shadow-color: rgba(0, 0, 0, 0.5); }
+
 /* ---------- Notification visuelle (badges Wallboard / Signalements) ----------
    Halo pulsé autour des badges rouges de la sidebar : capte l'œil des ops
    dès qu'un nouveau signalement arrive, sans criarde ni clignotement agressif. */
