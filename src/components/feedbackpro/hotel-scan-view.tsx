@@ -423,7 +423,10 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
 
   return (
     <HotelThemeCtx.Provider value={{ theme, toggle: toggleTheme, p }}>
-      <div className={cn('min-h-screen transition-colors', p.page)}>
+      {/* dash-rounded : restaure les arrondis Tailwind (globals.css) — le thème global écrase
+          --radius-* à 0px pour les dashboards smart-home ; les pages invités QR doivent rester
+          douces et arrondies (cartes, images, boutons). */}
+      <div className={cn('dash-rounded min-h-screen transition-colors', p.page)}>
         {/* Header — sombre / clair */}
         <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">
