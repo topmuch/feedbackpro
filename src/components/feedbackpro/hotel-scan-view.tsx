@@ -26,6 +26,7 @@ import {
   Sun, Moon, BellRing, Mic, Square, X,
   Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
+  Copy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -496,19 +497,26 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         </header>
 
         <main className="mx-auto max-w-md px-4 py-4 pb-24">
-          {/* Flash Alerts — bannière PWA (événements, coupures, offres) */}
+          {/* Flash Alerts — bannière PWA visible (événements, coupures, offres) */}
           {flashAlerts.length > 0 && (
             <div className="space-y-2">
-              {flashAlerts.map((a) => (
-                <div
-                  key={a.id}
-                  className="rounded-xl bg-gradient-to-r from-[#7C3AED]/20 to-[#A855F7]/10 p-3 text-white border border-[#7C3AED]/30"
-                >
-                  <span className="text-lg mr-1">{a.emoji || '⚡'}</span>
-                  <span className="text-sm font-bold">{a.title}</span>
-                  {a.message && <p className="text-xs text-white/70 mt-0.5">{a.message}</p>}
-                </div>
-              ))}
+              {flashAlerts.map((a) => {
+                const bg = a.type === 'maintenance' ? 'from-[#DC2626] to-[#991B1B]' : a.type === 'offer' ? 'from-[#059669] to-[#047857]' : 'from-[#7C3AED] to-[#6D28D9]'
+                return (
+                  <div
+                    key={a.id}
+                    className={cn('rounded-2xl bg-gradient-to-r p-4 text-white shadow-lg', bg)}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="text-2xl shrink-0">{a.emoji || (a.type === 'maintenance' ? '🔧' : a.type === 'offer' ? '🎉' : '📢')}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold leading-tight">{a.title}</p>
+                        {a.message && <p className="mt-1 text-xs text-white/85 leading-relaxed">{a.message}</p>}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
 
@@ -998,6 +1006,50 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
 // Mode Chambre
 // ============================================================
 
+// --- WifiCard — mot de passe masqué par défaut, bouton afficher + copier ---
+function WifiCard({ network, password, toast }: { network: string; password: string | null; toast: (t: { title: string; description?: string }) => void }) {
+  const [showPassword, setShowPassword] = useState(false)
+  return (
+    <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#1E293B] to-[#0F172A] p-4 shadow-md ring-1 ring-white/10">
+      <div className="flex items-center gap-3">
+        {/* Icône Wi-Fi */}
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/20">
+          <span className="text-xl">📶</span>
+        </div>
+        {/* Réseau + mot de passe */}
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#06B6D4]">Wi-Fi Hôtel</p>
+          <p className="truncate text-sm font-bold text-white">{network}</p>
+          {password && (
+            <div className="mt-0.5 flex items-center gap-1">
+              <p className="truncate text-xs text-white/50">{showPassword ? password : '••••••••••'}</p>
+              <button
+                onClick={() => setShowPassword(!showPassword)}
+                className="shrink-0 text-[10px] font-bold text-[#06B6D4] hover:text-[#0891B2]"
+              >
+                {showPassword ? 'Cacher' : 'Afficher'}
+              </button>
+            </div>
+          )}
+        </div>
+        {/* Bouton copier */}
+        {password && (
+          <button
+            onClick={() => {
+              navigator.clipboard?.writeText(password)
+              toast({ title: 'Mot de passe Wi-Fi copié' })
+            }}
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#06B6D4]/20 text-[#06B6D4] transition hover:bg-[#06B6D4]/30"
+            title="Copier le mot de passe"
+          >
+            <Copy className="size-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function RoomMode({ config, location, qrToken, lang, view, setView }: {
   config: HotelConfig
   location: HotelLocationInfo
@@ -1102,26 +1154,9 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
         </div>
       )}
 
-      {/* Wi-Fi hôtel — réseau + mot de passe (bouton copier) */}
+      {/* Wi-Fi hôtel — réseau + mot de passe masqué (bouton afficher + copier) */}
       {config.wifiNetwork && (
-        <div className="rounded-2xl bg-[#1E293B] p-4 text-white shadow-sm">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">📶</span>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold truncate">{config.wifiNetwork}</p>
-              <p className="text-xs text-white/60 truncate">{config.wifiPassword}</p>
-            </div>
-            <button
-              onClick={() => {
-                navigator.clipboard?.writeText(config.wifiPassword ?? '')
-                toast({ title: 'Mot de passe copié' })
-              }}
-              className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-white"
-            >
-              Copier
-            </button>
-          </div>
-        </div>
+        <WifiCard network={config.wifiNetwork} password={config.wifiPassword} toast={toast} />
       )}
 
       {/* Services grid — grandes photos réelles */}
