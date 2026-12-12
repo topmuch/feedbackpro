@@ -7,8 +7,9 @@
 //   - 8 tables restaurant (T1-T8) avec QR tokens
 //   - 4 transats bar piscine (P1-P4) avec QR tokens
 //   - 15 menu items (room service + restaurant + bar)
-//   - 6 lieux touristiques (Dakar)
-//   - Staff (réceptionniste, serveur, barman)
+//   - 6 lieux touristiques (Dakar) + 4 partenaires locaux
+//   - 9 produits minibar en chambre
+//   - Staff (réceptionniste, serveur, barman, housekeeping)
 //
 // Idempotent — vérifie par email/token avant création.
 // Lancé au démarrage du conteneur (Dockerfile CMD).
@@ -195,7 +196,8 @@ async function main() {
     console.log(`✓ ${existingMenu} menu item(s) existe(nt) déjà`)
   }
 
-  // 8. Lieux touristiques (6 lieux Dakar)
+  // 8. Lieux touristiques (6 lieux Dakar) + 4 partenaires locaux
+  //    (Concierge Local Partenaire & Bons Plans — isPartner + perk)
   const existingPlaces = await db.hotelTouristPlace.count({ where: { hotelId } })
   if (existingPlaces === 0) {
     const places = [
@@ -205,11 +207,16 @@ async function main() {
       { name: 'Marché Sandaga', category: 'shopping', description: 'Grand marché central de Dakar', lat: 14.6655, lng: -17.4366, distance: '2 km', sortOrder: 4 },
       { name: 'Musée Théodore Monod', category: 'culture', description: 'Art et culture ouest-africaine', lat: 14.6710, lng: -17.4409, distance: '1.5 km', sortOrder: 5 },
       { name: 'Corniche Est', category: 'nature', description: 'Promenade le long de la côte', lat: 14.6789, lng: -17.4380, distance: '0 km (hôtel)', sortOrder: 6 },
+      // --- Partenaires commerciaux (« Recommandé par l'hôtel » + avantage client) ---
+      { name: 'Restaurant Chez Anta', category: 'gastronomy', description: 'Cuisine sénégalaise authentique, produits frais du marché', address: '12 Rue Jules Ferry, Dakar', lat: 14.6645, lng: -17.4352, distance: '600 m', walkingTime: '8 min', rating: 4.8, reviewsCount: 34, isPartner: true, partnerType: 'restaurant', partnerPerk: '-10% sur la carte (midi)', partnerUrl: 'https://chezanta.example.com', isFeatured: true, sortOrder: 10 },
+      { name: 'Baol Taxi — Transferts', category: 'other', description: 'Transferts aéroport et excursions, chauffeurs partenaires de l\'hôtel', address: 'Aéroport Blaise Diagne / Dakar', lat: 14.6708, lng: -17.4381, distance: '50 km', rating: 4.7, reviewsCount: 58, isPartner: true, partnerType: 'transport', partnerPerk: 'Navette aéroport prioritaire', partnerUrl: 'https://baoltaxi.example.com', sortOrder: 11 },
+      { name: 'Dakar Surf School', category: 'nature', description: 'Cours de surf et location de planches à Yoff', address: 'Plage de Yoff', lat: 14.7467, lng: -17.3708, distance: '8 km', walkingTime: '25 min', rating: 4.9, reviewsCount: 21, isPartner: true, partnerType: 'activity', partnerPerk: '1 cours offert dès 3 réservés', partnerUrl: 'https://dakarsurf.example.com', sortOrder: 12 },
+      { name: 'Spa Le Baobab Zen', category: 'other', description: 'Massage, hammam et soins du visage à 2 pas de l\'hôtel', address: 'Corniche Est, Dakar', lat: 14.6795, lng: -17.4375, distance: '300 m', walkingTime: '4 min', rating: 4.6, reviewsCount: 17, isPartner: true, partnerType: 'wellness', partnerPerk: 'Cocktail détox offert', partnerUrl: 'https://baobabzen.example.com', sortOrder: 13 },
     ]
     for (const p of places) {
       await db.hotelTouristPlace.create({ data: { hotelId, ...p } })
     }
-    console.log(`✓ ${places.length} lieux touristiques créés`)
+    console.log(`✓ ${places.length} lieux touristiques (dont 4 partenaires) créés`)
   } else {
     console.log(`✓ ${existingPlaces} lieu(x) touristique(s) existe(nt) déjà`)
   }
@@ -311,6 +318,28 @@ async function main() {
     console.log('✓ 3 messages conciergerie créés')
   } else {
     console.log(`✓ ${existingMsgs} message(s) conciergerie existe(nt) déjà`)
+  }
+
+  // 16. Minibar en chambre (Consommations Sans Friction)
+  const existingMinibar = await db.hotelMinibarItem.count({ where: { hotelId } })
+  if (existingMinibar === 0) {
+    const minibar = [
+      { name: 'Eau minérale 50cl', category: 'drink', price: 1000, sortOrder: 1, description: 'Bouteille 50cl — réassort quotidien gratuit' },
+      { name: 'Jus de bissap', category: 'drink', price: 1500, sortOrder: 2, description: 'Hibiscus frais maison, 33cl' },
+      { name: 'Coca-Cola 33cl', category: 'drink', price: 1500, sortOrder: 3 },
+      { name: 'Bière Gazelle', category: 'alcohol', price: 2500, sortOrder: 4, description: 'Bière locale, servie fraîche' },
+      { name: 'Vin rouge (verre)', category: 'alcohol', price: 3500, sortOrder: 5 },
+      { name: 'Cookies artisanaux', category: 'snack', price: 2000, sortOrder: 6, description: 'Chocolat noir — pâtisserie de la maison' },
+      { name: 'Cacahuètes grillées', category: 'snack', price: 1000, sortOrder: 7 },
+      { name: 'Kit dentaire', category: 'care', price: 0, sortOrder: 8, description: 'Gratuit — brosse + dentifrice' },
+      { name: 'Nécessaire de couture', category: 'care', price: 0, sortOrder: 9, description: 'Gratuit — sur simple demande' },
+    ]
+    for (const m of minibar) {
+      await db.hotelMinibarItem.create({ data: { hotelId, ...m } })
+    }
+    console.log(`✓ ${minibar.length} produits minibar créés`)
+  } else {
+    console.log(`✓ ${existingMinibar} produit(s) minibar existe(nt) déjà`)
   }
 
   console.log('✅ Seed HotelHub terminé')
