@@ -3,7 +3,9 @@
 // ------------------------------------------------------------
 // Redesign « signalétique aéroportuaire » : panneaux directionnels
 // horizontaux (flèche + texte majuscule + carré d'icônes sombre),
-// déclinés en BLEU ROYAL FeedVoice (#2F3EA8) sur fond navy profond.
+// déclinés en BLEU ROYAL FeedVoice (#2F3EA8) sur fond clair — mode « jour » :
+// panneaux bleu royal + carrés d'icônes navy sur fond gris-bleu très clair,
+// lignes blanches à texte navy. Même signalétique, coloris lumineux.
 //
 // Affichage plein écran pour la réception/admin. Montre TOUTES
 // les demandes en temps réel :
@@ -124,19 +126,26 @@ type WallboardData = {
   recentBookings?: WallBooking[]
 }
 
-// ---------- Palette « signalétique aéroport » en bleu ----------
+// ---------- Palette « signalétique aéroport » en bleu — mode clair ----------
 const SIGN_BLUE = '#2F3EA8'      // panneau principal (≈ jaune du design)
 const SIGN_BLUE_HI = '#3D4EC9'   // panneau actif / nouveau
-const SIGN_BLUE_LO = '#27349B'   // panneau secondaire
-const SIGN_NAVY = '#131C4E'      // fond de page
-const SIGN_NAVY_2 = '#0B1237'    // fond dégradé bas
-const SQUARE_INK = '#0A0F2E'     // carré d'icônes sombre (≈ noir du design)
+const PAGE_BG = '#EEF1F9'        // fond de page clair (mur « blanc » du design)
+const PAGE_BG_2 = '#E2E7F5'      // fond dégradé bas
 
 const COLOR_CORAIL = '#F87171'
 const COLOR_AMBER = '#F59E0B'
 const COLOR_GREEN = '#059669'
 const COLOR_TURQUOISE = '#06B6D4'
 const COLOR_RED = '#DC2626'
+
+/** Variantes de statut lisibles sur fond clair (badges). */
+const ON_LIGHT: Record<string, string> = {
+  [COLOR_CORAIL]: '#DC2626',
+  [COLOR_AMBER]: '#B45309',
+  [COLOR_GREEN]: '#047857',
+  [COLOR_TURQUOISE]: '#0E7490',
+  '#999': '#64748B',
+}
 
 const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: 'En attente', color: COLOR_CORAIL },
@@ -207,7 +216,7 @@ function SignPanel({
 }) {
   return (
     <div className={cn(
-      'flex items-center gap-3 rounded-lg px-3 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.4)] ring-1 ring-white/15',
+      'flex items-center gap-3 rounded-lg px-3 py-2.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20',
       alert ? 'bg-[#3D4EC9]' : 'bg-[#2F3EA8]',
     )}>
       <Arrow className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />
@@ -238,7 +247,7 @@ function SignKPI({
   sub: string
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg bg-[#2F3EA8] px-2.5 py-2 shadow-[0_3px_0_rgba(0,0,0,0.4)] ring-1 ring-white/15">
+    <div className="flex items-center gap-2 rounded-lg bg-[#2F3EA8] px-2.5 py-2 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
       <Arrow className="size-5 shrink-0 text-white lg:hidden" strokeWidth={3} aria-hidden />
       <div className="min-w-0 flex-1 text-center">
         <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] text-white sm:text-[11px]">{label}</p>
@@ -261,8 +270,8 @@ function SignRow({
 }) {
   return (
     <div className={cn(
-      'flex items-center gap-3 rounded-md px-3 py-2 shadow-[0_2px_0_rgba(0,0,0,0.3)] ring-1',
-      highlight ? 'bg-[#3D4EC9] ring-2 ring-[#F59E0B]/80' : 'bg-[#27349B] ring-white/10',
+      'flex items-center gap-3 rounded-md px-3 py-2 shadow-[0_2px_0_rgba(19,28,78,0.08)] ring-1',
+      highlight ? 'bg-[#FFFBEB] ring-2 ring-[#F59E0B]' : 'bg-white ring-[#2F3EA8]/15',
     )}>
       {children}
     </div>
@@ -272,10 +281,10 @@ function SignRow({
 /** État vide — flèche + message discret, façon « volet sans trafic ». */
 function SignEmpty({ text }: { text: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-white/15 px-3 py-4">
-      <ChevronRight className="size-4 text-white/30" aria-hidden />
-      <p className="text-[11px] font-bold uppercase tracking-widest text-white/35">{text}</p>
-      <ChevronRight className="size-4 text-white/30" aria-hidden />
+    <div className="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#2F3EA8]/25 px-3 py-4">
+      <ChevronRight className="size-4 text-[#2F3EA8]/35" aria-hidden />
+      <p className="text-[11px] font-bold uppercase tracking-widest text-[#2F3EA8]/55">{text}</p>
+      <ChevronRight className="size-4 text-[#2F3EA8]/35" aria-hidden />
     </div>
   )
 }
@@ -437,8 +446,8 @@ export default function HotelWallboardAdmin() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#131C4E]">
-        <div className="flex items-center gap-3 rounded-lg bg-[#2F3EA8] px-6 py-3 shadow-[0_3px_0_rgba(0,0,0,0.4)] ring-1 ring-white/15">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#EEF1F9]">
+        <div className="flex items-center gap-3 rounded-lg bg-[#2F3EA8] px-6 py-3 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
           <ArrowRight className="size-6 text-white" strokeWidth={3} />
           <span className="text-sm font-extrabold uppercase tracking-[0.2em] text-white">Chargement du wallboard</span>
           <span className="flex size-9 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15">
@@ -452,13 +461,13 @@ export default function HotelWallboardAdmin() {
   return (
     // dash-rounded : globals.css force --radius-* à 0px (thème dashboards) ;
     // ce wrapper restaure les arrondis des panneaux signalétiques.
-    <div className="dash-rounded flex min-h-screen flex-col bg-[#131C4E] text-white"
-      style={{ background: `linear-gradient(180deg, ${SIGN_NAVY} 0%, ${SIGN_NAVY_2} 100%)` }}>
+    <div className="dash-rounded flex min-h-screen flex-col text-[#1D2B64]"
+      style={{ background: `linear-gradient(180deg, ${PAGE_BG} 0%, ${PAGE_BG_2} 100%)` }}>
 
       {/* Bannière de notification flottante — panneau directionnel « NEW » */}
       {notification && (
         <div className="fixed left-1/2 top-16 z-50 w-[min(92vw,560px)] -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-lg bg-[#3D4EC9] px-4 py-3 shadow-[0_6px_24px_rgba(0,0,0,0.55)] ring-2 ring-[#F59E0B]">
+          <div className="flex items-center gap-3 rounded-lg bg-[#3D4EC9] px-4 py-3 shadow-[0_10px_30px_rgba(19,28,78,0.35)] ring-2 ring-[#F59E0B]">
             <ArrowUpRight className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />
             <p className="min-w-0 flex-1 truncate text-center text-sm font-extrabold uppercase tracking-wider text-white">
               {notification}
@@ -471,11 +480,11 @@ export default function HotelWallboardAdmin() {
       )}
 
       {/* ================= Header ================= */}
-      <header className="border-b border-white/10 bg-[#0B1237]/80 px-4 py-3 backdrop-blur sm:px-6">
+      <header className="border-b border-[#131C4E]/10 bg-white/85 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {/* Panneau-titre façon « DEPARTURES » */}
-            <div className="flex min-w-0 items-center gap-3 rounded-lg bg-[#2F3EA8] px-3 py-2 shadow-[0_3px_0_rgba(0,0,0,0.4)] ring-1 ring-white/15">
+            <div className="flex min-w-0 items-center gap-3 rounded-lg bg-[#2F3EA8] px-3 py-2 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
               <ArrowUpRight className="size-6 shrink-0 text-white sm:size-7" strokeWidth={3} aria-hidden />
               <div className="min-w-0 text-center">
                 <h1 className="truncate text-sm font-extrabold uppercase tracking-[0.18em] text-white sm:text-lg">
@@ -491,15 +500,15 @@ export default function HotelWallboardAdmin() {
 
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <p className="text-2xl font-black tabular-nums tracking-wider text-white sm:text-3xl">{clock.toLocaleTimeString('fr-FR')}</p>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">
+              <p className="text-2xl font-black tabular-nums tracking-wider text-[#1D2B64] sm:text-3xl">{clock.toLocaleTimeString('fr-FR')}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1D2B64]/55">
                 {clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}
               </p>
             </div>
             {/* Boutons = carrés d'icônes sombres, cohérents avec la signalétique */}
             <button
               onClick={toggleFullscreen}
-              className="flex size-10 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15 transition-colors hover:bg-[#2F3EA8]"
+              className="flex size-10 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-[#131C4E]/15 transition-colors hover:bg-[#2F3EA8]"
               title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
               aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
             >
@@ -509,7 +518,7 @@ export default function HotelWallboardAdmin() {
               onClick={toggleSound}
               className={cn(
                 'flex size-10 items-center justify-center rounded-md ring-1 transition-colors',
-                soundOn ? 'bg-[#2F3EA8] ring-white/25' : 'bg-[#0A0F2E] ring-white/15 hover:bg-[#2F3EA8]',
+                soundOn ? 'bg-[#2F3EA8] ring-[#131C4E]/20' : 'bg-[#0A0F2E] ring-[#131C4E]/15 hover:bg-[#2F3EA8]',
               )}
               title={soundOn ? 'Désactiver le son' : 'Activer le son'}
               aria-label={soundOn ? 'Désactiver le son' : 'Activer le son'}
@@ -521,7 +530,7 @@ export default function HotelWallboardAdmin() {
       </header>
 
       {/* ================= Bandeau KPI — panneaux directionnels ================= */}
-      <div className="border-b border-white/10 bg-[#0B1237]/60 px-4 py-3 sm:px-6">
+      <div className="border-b border-[#131C4E]/10 bg-white/55 px-4 py-3 sm:px-6">
         <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
           <SignKPI arrow={ArrowUp} icon={UtensilsCrossed} label="Commandes" value={data?.pendingOrders ?? 0} sub="en attente" />
           <SignKPI arrow={ArrowDownRight} icon={UtensilsCrossed} label="Préparation" value={data?.preparingOrders ?? 0} sub="en cuisine" />
@@ -541,7 +550,7 @@ export default function HotelWallboardAdmin() {
           {/* Notifications client (appels serveur / barman / réception / urgence) */}
           <section className={cn(
             'space-y-2.5 rounded-xl p-3 ring-1',
-            data && (data.newAlerts ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white/[0.03] ring-white/10',
+            data && (data.newAlerts ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white ring-[#131C4E]/10',
           )}>
             <SignPanel
               arrow={ArrowUpRight}
@@ -556,9 +565,9 @@ export default function HotelWallboardAdmin() {
                 const isNew = a.status === 'new'
                 return (
                   <SignRow key={a.id} highlight={isNew}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: info.color }} aria-hidden />
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: info.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2 truncate text-xs font-extrabold uppercase tracking-wide">
+                      <p className="flex flex-wrap items-center gap-2 truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
                         {isNew && (
                           <span className="animate-pulse rounded-sm bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-black tracking-widest text-white">
@@ -566,18 +575,18 @@ export default function HotelWallboardAdmin() {
                           </span>
                         )}
                       </p>
-                      <p className="text-[10px] font-semibold text-white/55">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
+                      <p className="text-[10px] font-semibold text-[#1D2B64]/60">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
                     </div>
                     {isNew ? (
                       <button
                         onClick={() => ackAlert(a.id)}
-                        className="flex shrink-0 items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-[#1D2B64] shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-transform hover:scale-[1.04]"
+                        className="flex shrink-0 items-center gap-1 rounded-md bg-[#131C4E] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-[0_2px_0_rgba(19,28,78,0.35)] transition-transform hover:scale-[1.04]"
                         title="Marquer comme pris en charge"
                       >
                         <Check className="size-3.5" strokeWidth={3} /> Vu
                       </button>
                     ) : (
-                      <Check className="size-4 shrink-0 text-emerald-400" strokeWidth={3} aria-hidden />
+                      <Check className="size-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
                     )}
                   </SignRow>
                 )
@@ -587,24 +596,24 @@ export default function HotelWallboardAdmin() {
           </section>
 
           {/* Commandes */}
-          <section className="space-y-2.5 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
             <SignPanel arrow={ArrowRight} icon={UtensilsCrossed} label="Commandes récentes" />
             <div className="space-y-2">
               {(data?.recentOrders ?? []).slice(0, 8).map((o) => {
                 const st = ORDER_STATUS[o.status] ?? { label: o.status, color: '#999' }
                 return (
                   <SignRow key={o.id} highlight={o.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: st.color }} aria-hidden />
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide">
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {o.orderRef} · {LOC_LABELS[o.loc] ?? o.loc} {o.locRef}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-white/55">{o.guestName ?? '—'} · {timeAgo(o.createdAt)}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{o.guestName ?? '—'} · {timeAgo(o.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: st.color, backgroundColor: `${st.color}22` }}>
+                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
-                    <span className="w-24 shrink-0 text-right text-xs font-black tabular-nums text-white">{formatFCFA(o.total)}</span>
+                    <span className="w-24 shrink-0 text-right text-xs font-black tabular-nums text-[#1D2B64]">{formatFCFA(o.total)}</span>
                   </SignRow>
                 )
               })}
@@ -613,19 +622,19 @@ export default function HotelWallboardAdmin() {
           </section>
 
           {/* Demandes de service */}
-          <section className="space-y-2.5 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
             <SignPanel arrow={ArrowDownRight} icon={Bell} label="Demandes de service" />
             <div className="space-y-2">
               {(data?.recentRequests ?? []).slice(0, 6).map((r) => {
                 const st = REQUEST_STATUS[r.status] ?? { label: r.status, color: '#999' }
                 return (
                   <SignRow key={r.id} highlight={r.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: st.color }} aria-hidden />
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide">{r.requestRef} · {r.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-white/55">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{r.requestRef} · {r.type}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: st.color, backgroundColor: `${st.color}22` }}>
+                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
                   </SignRow>
@@ -639,19 +648,19 @@ export default function HotelWallboardAdmin() {
         {/* ---------- Colonne droite ---------- */}
         <div className="space-y-5">
           {/* Signalements */}
-          <section className="space-y-2.5 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
             <SignPanel arrow={ArrowDownLeft} icon={AlertTriangle} label="Signalements" count={data?.unresolvedIncidents ?? 0} alert={!!data && (data.unresolvedIncidents ?? 0) > 0} />
             <div className="space-y-2">
               {(data?.recentIncidents ?? []).slice(0, 6).map((i) => {
                 const st = REQUEST_STATUS[i.status] ?? { label: i.status, color: '#999' }
                 return (
                   <SignRow key={i.id} highlight={i.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: st.color }} aria-hidden />
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide">{i.incidentRef} · {i.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-white/55">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{i.incidentRef} · {i.type}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: st.color, backgroundColor: `${st.color}22` }}>
+                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
                   </SignRow>
@@ -662,18 +671,18 @@ export default function HotelWallboardAdmin() {
           </section>
 
           {/* Conciergerie */}
-          <section className="space-y-2.5 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
             <SignPanel arrow={ArrowLeft} icon={MessageCircle} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} alert={!!data && (data.unreadConciergeMessages ?? 0) > 0} />
             <div className="space-y-2">
               {(data?.recentMessages ?? []).slice(0, 6).map((m) => (
                 <SignRow key={m.id} highlight={!m.read}>
-                  <span className={cn('size-2.5 shrink-0 rounded-full ring-2 ring-white/20', m.read ? 'bg-white/30' : 'bg-[#06B6D4]')} aria-hidden />
+                  <span className={cn('size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10', m.read ? 'bg-[#131C4E]/25' : 'bg-[#06B6D4]')} aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-white/90">{m.message}</p>
-                    <p className="text-[10px] font-semibold text-white/55">{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
+                    <p className="text-xs font-bold text-[#1D2B64]">{m.message}</p>
+                    <p className="text-[10px] font-semibold text-[#1D2B64]/60">{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
                   </div>
                   {!m.read && (
-                    <span className="shrink-0 rounded-sm bg-[#06B6D4]/20 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#06B6D4]">
+                    <span className="shrink-0 rounded-sm bg-[#06B6D4]/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#0E7490]">
                       Non lu
                     </span>
                   )}
@@ -686,7 +695,7 @@ export default function HotelWallboardAdmin() {
           {/* Réservations restaurant — passent par le wallboard (réception / maître d'hôtel) */}
           <section className={cn(
             'space-y-2.5 rounded-xl p-3 ring-1',
-            (data?.pendingBookings ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white/[0.03] ring-white/10',
+            (data?.pendingBookings ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white ring-[#131C4E]/10',
           )}>
             <SignPanel
               arrow={ArrowDown}
@@ -700,17 +709,17 @@ export default function HotelWallboardAdmin() {
                 const st = BOOKING_STATUS[b.status] ?? { label: b.status, color: '#999' }
                 return (
                   <SignRow key={b.id} highlight={b.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-white/20" style={{ backgroundColor: st.color }} aria-hidden />
+                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide">
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {b.bookingRef} · {b.guestName} · {b.partySize} couv.
                         {b.roomNumber ? ` · Ch. ${b.roomNumber}` : ''}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-white/55">
+                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">
                         {b.preferredDate} · {b.preferredTime}{b.specialRequest ? ` · ${b.specialRequest}` : ''} · {timeAgo(b.createdAt)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: st.color, backgroundColor: `${st.color}22` }}>
+                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
                   </SignRow>
@@ -721,7 +730,7 @@ export default function HotelWallboardAdmin() {
           </section>
 
           {/* Statistiques du jour — panneau récapitulatif */}
-          <section className="space-y-2.5 rounded-xl bg-white/[0.03] p-3 ring-1 ring-white/10">
+          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
             <SignPanel arrow={ArrowDown} icon={Star} label="Aujourd'hui" />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
@@ -730,10 +739,10 @@ export default function HotelWallboardAdmin() {
                 { label: 'Incidents', value: data?.todayStats?.incidentsToday ?? 0, arrow: ArrowDownLeft },
                 { label: 'Avis', value: data?.todayStats?.feedbacksToday ?? 0, arrow: ArrowUpRight },
               ].map(({ label, value, arrow: Arrow }) => (
-                <div key={label} className="flex flex-col items-center gap-1 rounded-md bg-[#27349B] px-2 py-3 ring-1 ring-white/10">
-                  <Arrow className="size-4 text-white/60" strokeWidth={3} aria-hidden />
-                  <span className="text-xl font-black tabular-nums text-white">{value}</span>
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-white/55">{label}</span>
+                <div key={label} className="flex flex-col items-center gap-1 rounded-md bg-[#EEF1FA] px-2 py-3 ring-1 ring-[#2F3EA8]/15">
+                  <Arrow className="size-4 text-[#2F3EA8]" strokeWidth={3} aria-hidden />
+                  <span className="text-xl font-black tabular-nums text-[#1D2B64]">{value}</span>
+                  <span className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#1D2B64]/55">{label}</span>
                 </div>
               ))}
             </div>
@@ -742,9 +751,9 @@ export default function HotelWallboardAdmin() {
       </main>
 
       {/* ================= Footer — panneau « revenus » ================= */}
-      <footer className="border-t border-white/10 bg-[#0B1237]/80 px-4 py-3 sm:px-6">
+      <footer className="border-t border-[#131C4E]/10 bg-white/85 px-4 py-3 sm:px-6">
         <div className="mx-auto max-w-[1600px]">
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-[#2F3EA8] px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.4)] ring-1 ring-white/15">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-[#2F3EA8] px-4 py-2.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
             <ArrowRight className="size-5 shrink-0 text-white" strokeWidth={3} aria-hidden />
             <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white sm:text-sm">
               Revenus du jour :
