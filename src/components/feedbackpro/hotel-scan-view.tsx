@@ -2416,13 +2416,34 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
     try { return JSON.parse(raw) } catch { return [] }
   }
 
+  // --- Sous-onglets Commandes / Demandes ---
+  const [stayTab, setStayTab] = useState<'orders' | 'requests'>('orders')
+
+  // Grouper les commandes par jour
+  const ordersByDay = useMemo(() => {
+    const groups: Record<string, typeof orders> = {}
+    for (const o of orders) {
+      const day = new Date(o.createdAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+      if (!groups[day]) groups[day] = []
+      groups[day].push(o)
+    }
+    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]))
+  }, [orders])
+
+  // Emoji + label par lieu
+  const LOC_INFO: Record<string, { emoji: string; label: string }> = {
+    room: { emoji: '🛏️', label: 'Chambre' },
+    restaurant: { emoji: '🍽️', label: 'Restaurant' },
+    pool: { emoji: '🏊', label: 'Piscine' },
+    bar: { emoji: '🍹', label: 'Bar' },
+  }
+
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Mon séjour</h2>
-      <p className={cn('text-[11px]', p.textSoft)}>Historique et dépenses · mise à jour toutes les 10 s</p>
 
       {/* Récapitulatif des dépenses */}
       {orders.length > 0 && (() => {
@@ -2447,89 +2468,144 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
         )
       })()}
 
+      {/* Sous-onglets */}
+      <div className="flex gap-2">
+        <button
+          onClick={() => setStayTab('orders')}
+          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'orders' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}
+        >
+          📋 Commandes ({orders.length})
+        </button>
+        <button
+          onClick={() => setStayTab('requests')}
+          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'requests' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}
+        >
+          🛎️ Demandes ({requests.length})
+        </button>
+      </div>
+
       {loading ? (
         <div className={cn('flex flex-col items-center justify-center gap-2 py-10', p.cardSoft)}>
           <Loader2 className="size-6 animate-spin text-[#06B6D4]" />
           <p className={cn('text-xs', p.textSoft)}>Chargement…</p>
         </div>
-      ) : orders.length === 0 && requests.length === 0 ? (
-        <div className={cn('flex flex-col items-center justify-center rounded-3xl py-12 text-center', p.card)}>
-          <ShoppingBag className={cn('size-12 mb-3', p.textFaint)} />
-          <p className={cn('text-sm font-bold', p.textMain)}>Aucune commande pour le moment</p>
-          <p className={cn('mt-1 text-[11px]', p.textSoft)}>Vos commandes et demandes apparaîtront ici.</p>
-        </div>
+      ) : stayTab === 'orders' ? (
+        /* === ONGLET COMMANDES — groupées par jour + lieu === */
+        orders.length === 0 ? (
+          <div className={cn('flex flex-col items-center justify-center rounded-3xl py-12 text-center', p.card)}>
+            <ShoppingBag className={cn('size-12 mb-3', p.textFaint)} />
+            <p className={cn('text-sm font-bold', p.textMain)}>Aucune commande pour le moment</p>
+            <p className={cn('mt-1 text-[11px]', p.textSoft)}>Vos commandes apparaîtront ici, groupées par jour.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {ordersByDay.map(([day, dayOrders]) => {
+              // Sous-grouper par lieu dans la journée
+              const byLoc: Record<string, typeof orders> = {}
+              for (const o of dayOrders) {
+                const lk = o.loc ?? 'room'
+                if (!byLoc[lk]) byLoc[lk] = []
+                byLoc[lk].push(o)
+              }
+              return (
+                <div key={day}>
+                  {/* En-tête du jour */}
+                  <div className={cn('mb-2 flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
+                    <CalendarCheck className="size-4 text-[#06B6D4]" />
+                    <p className={cn('text-xs font-bold capitalize', p.textMain)}>{day}</p>
+                    <span className={cn('ml-auto text-[10px]', p.textSoft)}>
+                      {dayOrders.length} commande{dayOrders.length > 1 ? 's' : ''} · {dayOrders.reduce((s, o) => s + (o.total || 0), 0).toLocaleString('fr-FR')} FCFA
+                    </span>
+                  </div>
+                  {/* Commandes par lieu */}
+                  {Object.entries(byLoc).map(([lk, locOrders]) => {
+                    const li = LOC_INFO[lk] ?? { emoji: '📦', label: lk }
+                    return (
+                      <div key={lk} className="mb-2 ml-2 space-y-2">
+                        <p className={cn('text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>
+                          {li.emoji} {li.label} · {locOrders.length}
+                        </p>
+                        {locOrders.map((o) => {
+                          const items = parseItems(o.items)
+                          const info = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#8A94B8' }
+                          return (
+                            <div key={o.id} className={cn('overflow-hidden rounded-2xl', p.card)}>
+                              <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+                                <div className="min-w-0">
+                                  <p className={cn('text-sm font-bold', p.textMain)}>{o.orderRef}</p>
+                                  <p className={cn('text-[10px] font-semibold', p.textSoft)}>
+                                    {new Date(o.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                                    {o.locRef && ` · ${li.emoji} ${o.locRef}`}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
+                                  {info.label}
+                                </span>
+                              </div>
+                              <div className={cn('space-y-1 px-4 pb-3', p.divider)}>
+                                {items.map((it, i) => (
+                                  <div key={i} className="flex items-center gap-2">
+                                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#06B6D4]/20 text-[10px] font-bold text-[#06B6D4]">
+                                      {it.qty}
+                                    </span>
+                                    <span className={cn('flex-1 text-xs font-medium', p.textMain)}>{it.name}</span>
+                                  </div>
+                                ))}
+                                {o.notes && (
+                                  <p className="rounded-md bg-[#F87171]/10 px-2 py-1 text-[10px] font-bold text-[#F87171]">
+                                    {o.notes}
+                                  </p>
+                                )}
+                                <div className="flex items-center justify-between pt-1">
+                                  <span className={cn('text-[10px]', p.textSoft)}>{o.paymentMode === 'room' ? 'Sur la chambre' : 'Sur place'}</span>
+                                  <span className={cn('text-sm font-bold', p.textMain)}>{(o.total || 0).toLocaleString('fr-FR')} FCFA</span>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
+        )
       ) : (
-        <>
-          {/* Commandes */}
-          {orders.length > 0 && (
-            <div className="space-y-2">
-              <p className={cn('text-xs font-bold uppercase tracking-wide', p.textSoft)}>Commandes</p>
-              {orders.map((o) => {
-                const items = parseItems(o.items)
-                const info = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#8A94B8' }
-                return (
-                  <div key={o.id} className={cn('overflow-hidden rounded-2xl', p.card)}>
-                    <div className="flex items-center justify-between gap-2 px-4 py-2.5">
-                      <div className="min-w-0">
-                        <p className={cn('text-sm font-bold', p.textMain)}>{o.orderRef}</p>
-                        <p className={cn('text-[10px] font-semibold', p.textSoft)}>
-                          {new Date(o.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
-                        {info.label}
-                      </span>
+        /* === ONGLET DEMANDES === */
+        requests.length === 0 ? (
+          <div className={cn('flex flex-col items-center justify-center rounded-3xl py-12 text-center', p.card)}>
+            <BellRing className={cn('size-12 mb-3', p.textFaint)} />
+            <p className={cn('text-sm font-bold', p.textMain)}>Aucune demande pour le moment</p>
+            <p className={cn('mt-1 text-[11px]', p.textSoft)}>Vos demandes (ménage, spa, départ...) apparaîtront ici.</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {requests.map((r) => {
+              const info = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#8A94B8' }
+              return (
+                <div key={r.id} className={cn('rounded-2xl px-4 py-3', p.card)}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className={cn('text-sm font-bold', p.textMain)}>
+                        {REQUEST_TYPE_LABELS[r.type] ?? r.type}
+                        {r.preferredTime && <span className={cn(' ml-2 text-[10px] font-semibold', p.textSoft)}>· {r.preferredTime}</span>}
+                      </p>
+                      <p className={cn('text-[10px] font-semibold', p.textSoft)}>
+                        {r.requestRef} · {new Date(r.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </p>
                     </div>
-                    <div className={cn('space-y-1 px-4 pb-3', p.divider)}>
-                      {items.map((it, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#06B6D4]/20 text-[10px] font-bold text-[#06B6D4]">
-                            {it.qty}
-                          </span>
-                          <span className={cn('flex-1 text-xs font-medium', p.textMain)}>{it.name}</span>
-                        </div>
-                      ))}
-                      {o.notes && (
-                        <p className="rounded-md bg-[#F87171]/10 px-2 py-1 text-[10px] font-bold text-[#F87171]">
-                          {o.notes}
-                        </p>
-                      )}
-                    </div>
+                    <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
+                      {info.label}
+                    </span>
                   </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Demandes */}
-          {requests.length > 0 && (
-            <div className="space-y-2">
-              <p className={cn('text-xs font-bold uppercase tracking-wide', p.textSoft)}>Demandes</p>
-              {requests.map((r) => {
-                const info = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#8A94B8' }
-                return (
-                  <div key={r.id} className={cn('rounded-2xl px-4 py-3', p.card)}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className={cn('text-sm font-bold', p.textMain)}>
-                          {REQUEST_TYPE_LABELS[r.type] ?? r.type}
-                          {r.preferredTime && <span className={cn(' ml-2 text-[10px] font-semibold', p.textSoft)}>· {r.preferredTime}</span>}
-                        </p>
-                        <p className={cn('text-[10px] font-semibold', p.textSoft)}>
-                          {r.requestRef} · {new Date(r.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
-                        {info.label}
-                      </span>
-                    </div>
-                    {r.details && <p className={cn('mt-2 text-[11px]', p.textSoft)}>{r.details}</p>}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </>
+                  {r.details && <p className={cn('mt-2 text-[11px]', p.textSoft)}>{r.details}</p>}
+                </div>
+              )
+            })}
+          </div>
+        )
       )}
     </div>
   )
