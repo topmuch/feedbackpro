@@ -337,7 +337,9 @@ const MENU_DIET_LABELS: Record<string, string> = Object.fromEntries(MENU_DIET_TA
 
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
-  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie', other: 'Autre',
+  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
+  late_checkout: 'Départ tardif', luggage: 'Bagages', taxi_transfer: 'Transfert / Taxi',
+  dnd: 'Ne pas déranger', dnd_off: 'Fin DND', other: 'Autre',
 }
 
 const INCIDENT_TYPE_LABELS: Record<string, string> = {
@@ -1110,7 +1112,7 @@ export default function HotelDashboard() {
               {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
               {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
-              {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} />}
+              {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} onRefresh={loadData} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
@@ -2362,7 +2364,7 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
 // Voice Reviews Tab — Avis vocaux déposés par les clients (capsules)
 // ============================================================
 
-function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
+function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]; onRefresh: () => void }) {
   const { toast } = useToast()
   const [items, setItems] = useState<HotelVoiceReview[]>(capsules)
   const [modFilter, setModFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all')
@@ -2370,6 +2372,11 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
 
   // Resynchronise quand le parent recharge les données (toutes les 30 s)
   useEffect(() => { setItems(capsules) }, [capsules])
+
+  const refreshAfter = () => {
+    // Recharge la liste complète depuis l'API (stats + nouveaux avis éventuels)
+    try { onRefresh() } catch { /* ignore — refresh best-effort */ }
+  }
 
   const pendingCount = items.filter((c) => (c.moderation ?? 'pending') === 'pending').length
   const unread = items.filter((c) => !c.isRead).length
@@ -2387,8 +2394,11 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
       })
       const json = await res.json()
       if (json?.ok) {
+        // 1. Mise à jour locale immédiate (UI réactive)
         setItems((prev) => prev.map((it) => (it.id === c.id ? { ...it, moderation } : it)))
-        toast({ title: moderation === 'approved' ? 'Avis publié' : 'Avis rejeté' })
+        toast({ title: moderation === 'approved' ? 'Avis validé' : 'Avis rejeté' })
+        // 2. Rafraîchit la liste complète depuis l'API (stats + sync parent)
+        refreshAfter()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Modération impossible', variant: 'destructive' })
       }
@@ -2489,26 +2499,25 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
                     <audio controls preload="none" src={c.audioUrl} className="h-9 w-full max-w-sm" />
                   </div>
                 )}
-                {/* Boutons de modération */}
+                {/* Boutons de modération — Valider (vert) / Rejeter (rouge) */}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {mod !== 'approved' && (
                     <Button
                       size="sm"
                       disabled={isBusy}
                       onClick={() => handleModerate(c, 'approved')}
-                      className="h-7 bg-[#059669] px-2 text-[10px] hover:bg-[#047857]"
+                      className="h-7 bg-[#059669] px-2 text-[10px] text-white hover:bg-[#047857]"
                     >
                       {isBusy && busy?.action === 'approved' ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
-                      Approuver
+                      Valider
                     </Button>
                   )}
                   {mod !== 'rejected' && (
                     <Button
                       size="sm"
-                      variant="outline"
                       disabled={isBusy}
                       onClick={() => handleModerate(c, 'rejected')}
-                      className="h-7 border-[#DC2626]/40 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/5 hover:text-[#DC2626]"
+                      className="h-7 bg-[#DC2626] px-2 text-[10px] text-white hover:bg-[#B91C1C]"
                     >
                       {isBusy && busy?.action === 'rejected' ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
                       Rejeter

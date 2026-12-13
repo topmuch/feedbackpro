@@ -1110,7 +1110,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
   const services = [
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
-    { id: 'orders', label: 'Mes commandes', desc: 'Suivi en temps réel' },
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
@@ -2421,8 +2421,31 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className={cn('text-lg font-bold', p.textMain)}>Mes commandes</h2>
-      <p className={cn('text-[11px]', p.textSoft)}>Suivi en temps réel · mise à jour toutes les 10 s</p>
+      <h2 className={cn('text-lg font-bold', p.textMain)}>Mon séjour</h2>
+      <p className={cn('text-[11px]', p.textSoft)}>Historique et dépenses · mise à jour toutes les 10 s</p>
+
+      {/* Récapitulatif des dépenses */}
+      {orders.length > 0 && (() => {
+        const totalSpent = orders.filter(o => o.status === 'served').reduce((sum, o) => sum + (o.total || 0), 0)
+        const pendingTotal = orders.filter(o => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready').reduce((sum, o) => sum + (o.total || 0), 0)
+        return (
+          <div className={cn('rounded-2xl p-4', p.card)}>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className={cn('text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Total dépensé</p>
+                <p className="text-2xl font-extrabold text-[#06B6D4]">{totalSpent.toLocaleString('fr-FR')} FCFA</p>
+              </div>
+              <div className="text-right">
+                <p className={cn('text-[10px]', p.textSoft)}>{orders.length} commande{orders.length > 1 ? 's' : ''}</p>
+                <p className={cn('text-[10px]', p.textSoft)}>{requests.length} demande{requests.length > 1 ? 's' : ''}</p>
+              </div>
+            </div>
+            {pendingTotal > 0 && (
+              <p className={cn('mt-2 text-[10px]', p.textSoft)}>En attente : {pendingTotal.toLocaleString('fr-FR')} FCFA</p>
+            )}
+          </div>
+        )
+      })()}
 
       {loading ? (
         <div className={cn('flex flex-col items-center justify-center gap-2 py-10', p.cardSoft)}>
@@ -2969,12 +2992,64 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
     }
   }
 
+  const sendDepartureRequest = async (type: string, label: string, details: string, askTime?: boolean) => {
+    let preferredTime: string | undefined
+    if (askTime) {
+      preferredTime = window.prompt(`${label} — Quelle heure ?`, '12h00') ?? undefined
+      if (!preferredTime) return
+    }
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrToken, type, details: askTime ? `${details} — ${preferredTime}` : details, preferredTime }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Demande envoyée', description: label })
+        try { parler(`${label} envoyé à la réception.`) } catch { /* ignore */ }
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
   return (
     <div className="flex h-[70vh] flex-col space-y-3">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Conciergerie</h2>
+
+      {/* Bloc "Préparer mon départ" — 3 actions rapides */}
+      <div className={cn('rounded-2xl p-3', p.card)}>
+        <p className={cn('mb-2 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Préparer mon départ</p>
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            onClick={() => sendDepartureRequest('late_checkout', 'Départ tardif', 'Demande de départ tardif', true)}
+            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
+          >
+            <span className="text-xl">🕐</span>
+            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Départ tardif</span>
+          </button>
+          <button
+            onClick={() => sendDepartureRequest('luggage', 'Bagages', 'Faire monter / garder mes bagages')}
+            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
+          >
+            <span className="text-xl">🧳</span>
+            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Bagages</span>
+          </button>
+          <button
+            onClick={() => sendDepartureRequest('taxi_transfer', 'Transfert / Taxi', 'Réservation transfert / taxi', true)}
+            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
+          >
+            <span className="text-xl">🚕</span>
+            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Taxi / Transfert</span>
+          </button>
+        </div>
+      </div>
       <div className={cn('flex-1 space-y-2 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.length === 0 ? (
           <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun message. Écrivez à la réception !</p>

@@ -32,6 +32,10 @@ const VALID_TYPES = new Set([
   'laundry',
   'dnd',          // Ne pas déranger (bloque les visites + notifie la gouvernante)
   'dnd_off',      // Fin du mode Ne pas déranger
+  // --- Préparer mon départ (conciergerie PWA) ---
+  'late_checkout', // Départ tardif (check-out prolongé)
+  'luggage',       // Faire monter / garder les bagages
+  'taxi_transfer', // Réservation taxi / transfert
   'other',
 ])
 
@@ -170,7 +174,7 @@ export async function POST(req: NextRequest) {
 
   if (typeof b.type !== 'string' || !VALID_TYPES.has(b.type)) {
     return fail(
-      'type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | other)',
+      'type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | late_checkout | luggage | taxi_transfer | other)',
       400,
     )
   }
