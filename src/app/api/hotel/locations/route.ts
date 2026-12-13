@@ -47,6 +47,8 @@ function serializeLocation(l: {
   status: string
   roomPin: string | null
   roomPinActivatedAt: Date | null
+  lat: number | null
+  lng: number | null
   createdAt: Date
   updatedAt: Date
 }) {
@@ -68,6 +70,8 @@ function serializeLocation(l: {
     // Le dashboard affiche « PIN actif » + bouton « Libérer » si roomPin est set.
     roomPin: l.roomPin,
     roomPinActivatedAt: l.roomPinActivatedAt ? l.roomPinActivatedAt.toISOString() : null,
+    lat: l.lat,
+    lng: l.lng,
     createdAt: l.createdAt.toISOString(),
     updatedAt: l.updatedAt.toISOString(),
   }
@@ -166,6 +170,10 @@ export async function POST(req: NextRequest) {
     qrToken = genQrToken()
   }
 
+  // lat/lng optionnels (GPS exact de la chambre pour navigation précise)
+  const lat = typeof b.lat === 'number' ? b.lat : typeof b.lat === 'string' ? parseFloat(b.lat) || null : null
+  const lng = typeof b.lng === 'number' ? b.lng : typeof b.lng === 'string' ? parseFloat(b.lng) || null : null
+
   const location = await db.hotelLocation.create({
     data: {
       hotelId,
@@ -177,6 +185,8 @@ export async function POST(req: NextRequest) {
       capacity,
       guestName,
       guestPhone,
+      lat,
+      lng,
       status: 'active',
     },
   })

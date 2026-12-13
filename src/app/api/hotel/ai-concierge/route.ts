@@ -193,8 +193,6 @@ Réponds en français. Sois bref mais complet. Si tu ne sais pas, propose de con
     const zai = await ZAI.create()
     const completion = await zai.chat.completions.create({
       messages,
-      model: 'glm-4-flash',
-      thinking: { type: 'disabled' },
     })
     const response =
       (completion as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message
@@ -210,6 +208,11 @@ Réponds en français. Sois bref mais complet. Si tu ne sais pas, propose de con
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[hotel/ai-concierge] LLM error:', message)
-    return fail(`Assistant indisponible: ${message}`, 500)
+
+    // Fallback: répondre quand même avec un message utile au lieu d'une erreur
+    return ok({
+      response:
+        "Je suis désolée, je rencontre un problème technique pour le moment. Pour toute question urgente, vous pouvez contacter la réception ou utiliser les autres services disponibles sur cette page.",
+    })
   }
 }

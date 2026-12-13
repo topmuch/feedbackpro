@@ -2743,6 +2743,8 @@ model HotelLocation {
   status      String   @default("active")    // active | occupied | cleaning | vacant
   roomPin     String?                         // PIN 4 chiffres généré au check-in (sécurité commandes)
   roomPinActivatedAt DateTime?                // quand le PIN a été activé
+  lat          Float?                          // GPS exact de la chambre/table/transat (pour navigation précise)
+  lng          Float?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
