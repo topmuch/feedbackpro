@@ -339,11 +339,13 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
   late_checkout: 'Départ tardif', luggage: 'Bagages', taxi_transfer: 'Transfert / Taxi',
-  dnd: 'Ne pas déranger', dnd_off: 'Fin DND', other: 'Autre',
+  dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
+  call_server: 'Appel serveur', call_barman: 'Appel barman',
+  other: 'Autre',
 }
 
 const INCIDENT_TYPE_LABELS: Record<string, string> = {
-  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Bruit',
+  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Nuisance sonore',
   safety: 'Sécurité', other: 'Autre',
 }
 
@@ -413,7 +415,7 @@ const NAV_SECTIONS = [
       { id: 'requests' as NavId, label: 'Demandes', short: 'Demandes', icon: Bell },
       { id: 'incidents' as NavId, label: 'Signalements', short: 'Incidents', icon: AlertTriangle },
       { id: 'feedback' as NavId, label: 'Feedback', short: 'Avis', icon: Star },
-      { id: 'voicereviews' as NavId, label: 'Avis vocale', short: 'Vocale', icon: AudioLines },
+      { id: 'voicereviews' as NavId, label: 'Avis vocal', short: 'Vocal', icon: AudioLines },
     ],
   },
   {
