@@ -24,7 +24,12 @@ try {
   const jsonStr = JSON.stringify(parsed)
   
   // Écrire dans tous les emplacements que le SDK vérifie
-  const paths = ['/etc/.z-ai-config', '/app/.z-ai-config', '/root/.z-ai-config']
+  const paths = [
+    '/etc/.z-ai-config',
+    '/app/.z-ai-config',
+    '/app/.next/standalone/.z-ai-config',  // process.cwd() du serveur standalone
+    '/root/.z-ai-config',
+  ]
   for (const p of paths) {
     try {
       fs.writeFileSync(p, jsonStr)
