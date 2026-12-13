@@ -21,7 +21,7 @@ import {
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
-  Sun, Moon, KeyRound, Copy, CheckCircle2, Zap, Wifi,
+  Sun, Moon, KeyRound, Copy, CheckCircle2, Zap, Wifi, TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -395,7 +395,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
   | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
-  | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts'
+  | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts' | 'veille'
 
 // Special nav items that open in a new tab (external wallboard pages)
 // `short` = libellé compact utilisé par le rail latéral vertical
@@ -439,6 +439,7 @@ const NAV_SECTIONS = [
   {
     title: 'Administration',
     items: [
+      { id: 'veille' as NavId, label: 'Veille', short: 'Veille', icon: TrendingUp },
       { id: 'settings' as NavId, label: 'Paramètres', short: 'Réglages', icon: Settings },
     ],
   },
@@ -1119,6 +1120,7 @@ export default function HotelDashboard() {
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
               {activeNav === 'flashalerts' && <FlashAlertsTab />}
+              {activeNav === 'veille' && <CompetitorWatchTab menuItems={menuItems} />}
               {activeNav === 'settings' && <SettingsTab />}
             </>
           )}
@@ -4521,6 +4523,305 @@ function FlashAlertsTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// Veille Concurrentielle (CompetitorWatchTab)
+// ------------------------------------------------------------
+// Veille manuelle des prix des hôtels concurrents.
+//  • Liste des concurrents (nom + URL) stockée en localStorage —
+//    pas de backend dédié (simple, léger, par hôtelier).
+//  • Pour chaque concurrent : bouton « Rechercher le prix » qui
+//    interroge /api/hotel/competitor-search (web search via
+//    z-ai-web-dev-sdk).
+//  • Résultats affichés dans une table : Hôtel | Prix estimé |
+//    Dernière recherche.
+//  • Comparaison avec le prix moyen des plats du menu de l'hôtel
+//    (proxy rapide du positionnement tarifaire — pas idéal mais
+//    évite une saisie manuelle supplémentaire).
+// ============================================================
+
+interface Competitor {
+  id: string
+  name: string
+  url: string
+  // Prix extrait du snippet de recherche (string brute) — null si non trouvé
+  priceEstimate: string | null
+  lastSearchedAt: string | null
+  // Snippet source le plus pertinent (premier résultat avec « FCFA » / « € » / « XOF »)
+  snippet: string | null
+}
+
+const COMPETITOR_LS_KEY = 'hotel_competitors_v1'
+
+function loadCompetitors(): Competitor[] {
+  try {
+    const raw = localStorage.getItem(COMPETITOR_LS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((c): c is Competitor =>
+      c && typeof c === 'object' &&
+      typeof c.id === 'string' && typeof c.name === 'string' && typeof c.url === 'string'
+    )
+  } catch { return [] }
+}
+
+function saveCompetitors(items: Competitor[]) {
+  try { localStorage.setItem(COMPETITOR_LS_KEY, JSON.stringify(items)) } catch { /* ignore */ }
+}
+
+/**
+ * Extrait une estimation de prix depuis un texte libre (snippet web search).
+ * Cherche des motifs : « 35 000 FCFA », « 35000 F », « 120 € », « XOF 40000 ».
+ * Retourne une string lisible (ex: "35 000 FCFA") ou null si rien trouvé.
+ */
+function extractPrice(text: string): string | null {
+  if (!text) return null
+  // Motif « NNN NNN FCFA » (ou NNNN FCFA, ou N NNN F CFA)
+  const fcfa = text.match(/(\d[\d\s.,]*)\s*(?:FCFA|F\s*CFA|CFA|XOF)/i)
+  if (fcfa) {
+    const num = fcfa[1].replace(/[^\d]/g, '')
+    if (num && num.length >= 3) return `${parseInt(num, 10).toLocaleString('fr-FR')} FCFA`
+  }
+  // Motif euros
+  const eur = text.match(/(\d[\d\s.,]*)\s*€/i)
+  if (eur) {
+    const num = eur[1].replace(/[^\d]/g, '')
+    if (num) return `${parseInt(num, 10).toLocaleString('fr-FR')} €`
+  }
+  // Motif « à partir de NNNN » ou « dès NNNN »
+  const from = text.match(/(?:à partir de|dès|dès un|à partir d')\s*(\d[\d\s.,]*)/i)
+  if (from) {
+    const num = from[1].replace(/[^\d]/g, '')
+    if (num && num.length >= 3) return `${parseInt(num, 10).toLocaleString('fr-FR')} FCFA`
+  }
+  return null
+}
+
+function CompetitorWatchTab({ menuItems }: { menuItems: HotelMenuItem[] }) {
+  const { toast } = useToast()
+  const [competitors, setCompetitors] = useState<Competitor[]>([])
+  const [newName, setNewName] = useState('')
+  const [newUrl, setNewUrl] = useState('')
+  const [searchingId, setSearchingId] = useState<string | null>(null)
+  const [hotelName, setHotelName] = useState<string>('')
+
+  // Chargement initial : localStorage + nom de l'hôtel (pour comparaison)
+  useEffect(() => {
+    setCompetitors(loadCompetitors())
+    fetch('/api/hotel/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && j.data?.hotel?.name) setHotelName(j.data.hotel.name) })
+      .catch(() => { /* ignore */ })
+  }, [])
+
+  const persist = (next: Competitor[]) => {
+    setCompetitors(next)
+    saveCompetitors(next)
+  }
+
+  const addCompetitor = () => {
+    const name = newName.trim()
+    const url = newUrl.trim()
+    if (!name) {
+      toast({ title: 'Nom requis', description: 'Indiquez le nom du concurrent.' })
+      return
+    }
+    if (competitors.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      toast({ title: 'Concurrent déjà ajouté', description: `${name} est déjà dans votre veille.` })
+      return
+    }
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    persist([{ id, name, url, priceEstimate: null, lastSearchedAt: null, snippet: null }, ...competitors])
+    setNewName('')
+    setNewUrl('')
+  }
+
+  const removeCompetitor = (id: string) => {
+    persist(competitors.filter((c) => c.id !== id))
+  }
+
+  const searchPrice = async (c: Competitor) => {
+    setSearchingId(c.id)
+    try {
+      const query = `${c.name} Dakar prix chambre`
+      const res = await fetch('/api/hotel/competitor-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      })
+      const json = await res.json()
+      if (!json?.ok) {
+        toast({ title: 'Recherche impossible', description: json?.error ?? 'Réessayez plus tard.', variant: 'destructive' })
+        return
+      }
+      const results: Array<{ title?: string; url?: string; snippet?: string }> = json.data?.results ?? []
+      if (results.length === 0) {
+        toast({ title: 'Aucun résultat', description: `Aucun prix trouvé pour « ${c.name} ».` })
+      }
+      // Parcourt les snippets jusqu'à en trouver un avec un prix exploitable
+      let price: string | null = null
+      let snippet: string | null = null
+      for (const r of results) {
+        const text = `${r.title ?? ''} ${r.snippet ?? ''}`
+        const p = extractPrice(text)
+        if (p) { price = p; snippet = (r.snippet ?? r.title ?? '').slice(0, 240); break }
+      }
+      // Si aucun prix exploitable : on garde le 1er snippet comme info
+      if (!snippet) snippet = (results[0]?.snippet ?? results[0]?.title ?? '').slice(0, 240)
+
+      persist(competitors.map((it) =>
+        it.id === c.id
+          ? { ...it, priceEstimate: price, lastSearchedAt: new Date().toISOString(), snippet }
+          : it,
+      ))
+      if (price) {
+        toast({ title: 'Prix estimé', description: `${c.name} : ${price}` })
+      } else {
+        toast({ title: 'Aucun prix exploitable', description: 'Voir les snippets pour analyse manuelle.' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSearchingId(null)
+    }
+  }
+
+  // Prix moyen des plats du menu (proxy de positionnement tarifaire)
+  const avgMenuPrice = useMemo(() => {
+    const prices = menuItems.map((m) => m.price).filter((p) => p > 0)
+    if (prices.length === 0) return null
+    return Math.round(prices.reduce((s, p) => s + p, 0) / prices.length)
+  }, [menuItems])
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+          <TrendingUp className="size-4 text-[#2F3EA8]" /> Veille concurrentielle
+        </h2>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">
+          Ajoutez les hôtels concurrents et lancez une recherche de prix public (web search IA).
+          Les données restent dans ce navigateur (localStorage) — veille manuelle, sans back-office.
+        </p>
+      </div>
+
+      {/* Référence : prix moyen du menu (proxy tarifaire de l'hôtel) */}
+      <div className="rounded-xl bg-[#E3E8FA] p-4">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-[#1D2B64]/60">Votre positionnement</p>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className="text-2xl font-extrabold text-[#2F3EA8]">
+            {avgMenuPrice ? formatFCFA(avgMenuPrice) : '—'}
+          </span>
+          <span className="text-[10px] text-[#1A1A1A]/60">
+            prix moyen d&apos;un plat de votre menu ({menuItems.length} référencés){hotelName ? ` · ${hotelName}` : ''}
+          </span>
+        </div>
+      </div>
+
+      {/* Ajout d'un concurrent */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Ajouter un concurrent</p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+          <Input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Hôtel Le Baobab"
+            onKeyDown={(e) => { if (e.key === 'Enter') addCompetitor() }}
+          />
+          <Input
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            placeholder="https://www.booking.com/… (optionnel)"
+            onKeyDown={(e) => { if (e.key === 'Enter') addCompetitor() }}
+          />
+          <Button onClick={addCompetitor} className="bg-[#2F3EA8] hover:bg-[#24349A]">
+            <Plus className="size-4" /> Ajouter
+          </Button>
+        </div>
+      </div>
+
+      {/* Table des concurrents */}
+      {competitors.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#E3E8F4] bg-white p-10 text-center">
+          <TrendingUp className="mx-auto size-8 text-[#8A94B8]" />
+          <p className="mt-2 text-sm font-bold text-[#1D2B64]">Aucun concurrent suivi</p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/50">Ajoutez votre premier concurrent ci-dessus pour démarrer la veille.</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F5F7FC] text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              <tr>
+                <th className="px-4 py-2.5">Hôtel</th>
+                <th className="px-4 py-2.5">Prix estimé</th>
+                <th className="px-4 py-2.5">Dernière recherche</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E3E8F4]">
+              {competitors.map((c) => (
+                <tr key={c.id} className="align-top">
+                  <td className="px-4 py-3">
+                    <p className="font-bold text-[#1D2B64]">{c.name}</p>
+                    {c.url && (
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] text-[#2F3EA8] hover:underline"
+                      >
+                        <ExternalLink className="size-3" /> {c.url.replace(/^https?:\/\//, '').slice(0, 40)}
+                      </a>
+                    )}
+                    {c.snippet && (
+                      <p className="mt-1 max-w-md text-[10px] text-[#1A1A1A]/50 line-clamp-2">{c.snippet}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {c.priceEstimate ? (
+                      <span className="font-extrabold text-[#059669]">{c.priceEstimate}</span>
+                    ) : (
+                      <span className="text-[#8A94B8]">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-[#1A1A1A]/60">
+                    {c.lastSearchedAt ? timeAgo(c.lastSearchedAt) : 'Jamais'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => searchPrice(c)}
+                        disabled={searchingId === c.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F3EA8] px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#24349A] disabled:opacity-60"
+                      >
+                        {searchingId === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
+                        Rechercher
+                      </button>
+                      <button
+                        onClick={() => removeCompetitor(c.id)}
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#DC2626] transition hover:bg-[#DC2626]/10"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="text-[10px] text-[#1A1A1A]/40">
+        Les prix extraits proviennent de snippets publics (Booking, Jumago, TripAdvisor…).
+        Ils sont indicatifs et peuvent ne pas refléter le tarif exact du jour.
+      </p>
     </div>
   )
 }

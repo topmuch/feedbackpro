@@ -26,7 +26,7 @@ import {
   Sun, Moon, BellRing, Mic, Square, X,
   Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
-  Copy, KeyRound, MapPin,
+  Copy, KeyRound, MapPin, Compass,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -62,6 +62,7 @@ type HotelConfig = {
   lat: number | null
   lng: number | null
   city?: string | null
+  address?: string | null
   flashMessage?: string | null
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
@@ -343,7 +344,7 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'orders'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'orders' | 'ai_concierge' | 'navigate'
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
   const { toast } = useToast()
@@ -1106,6 +1107,8 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
 
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
   const services = [
@@ -1113,6 +1116,8 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
     { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'ai_concierge', label: 'Assistant IA', desc: 'Posez vos questions à Aminata' },
+    { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
@@ -2385,6 +2390,96 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   dnd: 'Ne pas déranger', dnd_off: 'Fin DND', other: 'Autre',
 }
 
+// ============================================================
+// OrderTracker — Timeline style « Uber Eats »
+// ------------------------------------------------------------
+// 4 étapes : pending → preparing → ready → served
+//  • Étape complétée  : pastille verte avec ✓
+//  • Étape courante   : pastille turquoise pulsante
+//  • Étape à venir    : pastille grise
+//  • Temps estimé     : ~15 min par défaut (restaurant cuisine)
+//
+// Affiché uniquement pour les commandes « actives » (pas servie
+// ni annulée) dans la vue « Mon séjour » du PWA client.
+// ============================================================
+
+const TRACKER_STEPS: Array<{ id: string; label: string }> = [
+  { id: 'pending', label: 'Reçue' },
+  { id: 'preparing', label: 'En cuisine' },
+  { id: 'ready', label: 'Prête' },
+  { id: 'served', label: 'Servie' },
+]
+
+function OrderTracker({ status, createdAt, p }: {
+  status: string
+  createdAt: string
+  p: Palette
+}) {
+  const currentIdx = TRACKER_STEPS.findIndex((s) => s.id === status)
+  // Statut inconnu (ex: cancelled) → on n'affiche pas le tracker.
+  if (currentIdx < 0) return null
+
+  // Temps estimé : 15 min par défaut, calculé depuis createdAt.
+  const elapsedMin = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000)
+  const estimatedMin = 15
+  const remainingMin = Math.max(0, estimatedMin - elapsedMin)
+
+  return (
+    <div className={cn('px-4 py-3', p.divider)}>
+      <p className={cn('mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>
+        <Clock className="size-3 text-[#06B6D4]" />
+        {remainingMin > 0 ? `Temps estimé: ~${remainingMin} min` : 'Préparation en cours…'}
+      </p>
+      {/* Timeline horizontale */}
+      <div className="flex items-center justify-between">
+        {TRACKER_STEPS.map((step, idx) => {
+          const isCompleted = idx < currentIdx
+          const isCurrent = idx === currentIdx
+          const isFuture = idx > currentIdx
+          const isLast = idx === TRACKER_STEPS.length - 1
+
+          return (
+            <div key={step.id} className="flex flex-1 items-center">
+              {/* Pastille */}
+              <div className="flex flex-col items-center gap-1">
+                <div
+                  className={cn(
+                    'flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold',
+                    isCompleted && 'bg-[#059669] text-white',
+                    isCurrent && 'bg-[#06B6D4] text-white animate-pulse ring-4 ring-[#06B6D4]/30',
+                    isFuture && cn('bg-white/10 text-white/40', p.textFaint),
+                  )}
+                >
+                  {isCompleted ? <Check className="size-3.5" /> : isCurrent ? '●' : '○'}
+                </div>
+                <span
+                  className={cn(
+                    'text-[9px] font-bold leading-tight text-center',
+                    isCurrent ? 'text-[#06B6D4]' : isCompleted ? 'text-[#059669]' : p.textFaint,
+                  )}
+                >
+                  {step.label}
+                </span>
+              </div>
+              {/* Lien entre pastilles */}
+              {!isLast && (
+                <div className="relative h-0.5 flex-1 mx-1 mb-3.5 rounded-full bg-white/10">
+                  <div
+                    className={cn(
+                      'absolute inset-y-0 left-0 rounded-full transition-all duration-500',
+                      idx < currentIdx ? 'w-full bg-[#059669]' : 'w-0',
+                    )}
+                  />
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void }) {
   const { p } = useContext(HotelThemeCtx)
   const [orders, setOrders] = useState<MyOrder[]>([])
@@ -2403,13 +2498,20 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
     setLoading(false)
   }, [qrToken])
 
+  // Polling 5 s pour les commandes actives (pending/preparing/ready),
+  // sinon 10 s — économie de batterie/data quand tout est terminé.
+  const hasActive = useMemo(
+    () => orders.some((o) => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready'),
+    [orders],
+  )
+
   useEffect(() => {
     // fetchData() is async (fetch.then) — setState happens asynchronously
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData()
-    const interval = setInterval(fetchData, 10000)
+    const interval = setInterval(fetchData, hasActive ? 5000 : 10000)
     return () => clearInterval(interval)
-  }, [fetchData])
+  }, [fetchData, hasActive])
 
   function parseItems(raw: string | Array<{ name: string; qty: number }>): Array<{ name: string; qty: number }> {
     if (Array.isArray(raw)) return raw
@@ -2528,6 +2630,7 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
                         {locOrders.map((o) => {
                           const items = parseItems(o.items)
                           const info = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#8A94B8' }
+                          const isTrackerVisible = o.status !== 'served' && o.status !== 'cancelled'
                           return (
                             <div key={o.id} className={cn('overflow-hidden rounded-2xl', p.card)}>
                               <div className="flex items-center justify-between gap-2 px-4 py-2.5">
@@ -2542,6 +2645,9 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
                                   {info.label}
                                 </span>
                               </div>
+                              {isTrackerVisible && (
+                                <OrderTracker status={o.status} createdAt={o.createdAt} p={p} />
+                              )}
                               <div className={cn('space-y-1 px-4 pb-3', p.divider)}>
                                 {items.map((it, i) => (
                                   <div key={i} className="flex items-center gap-2">
@@ -3666,6 +3772,313 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       <button onClick={() => { setShowForm(true); try { parler('Laissez un message vocal ou écrit pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#A855F7] to-[#7C3AED] py-4 text-sm font-bold text-white shadow-md transition hover:shadow-lg">
         <Mic className="size-4" /> Laisser un avis vocal pour le prochain client
+      </button>
+    </div>
+  )
+}
+
+// ============================================================
+// IA Concierge — Assistant IA « Aminata » (LLM chatbot)
+// ------------------------------------------------------------
+// Chat client léger qui interroge /api/hotel/ai-concierge.
+// L'historique est éphémère (state React, PAS de localStorage).
+// La voix Aminata lit la réponse à voix haute (parler()).
+// Design : bulles utilisateur (turquoise droite) / IA (dark gauche),
+// chips de suggestions rapides, état de chargement pendant l'appel.
+// ============================================================
+
+interface AiMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+const AI_QUICK_SUGGESTIONS = [
+  'À quelle heure le petit-déjeuner ?',
+  'Où est la piscine ?',
+  'Numéro du room service',
+  'Le Wi-Fi ?',
+]
+
+function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => void }) {
+  const { p } = useContext(HotelThemeCtx)
+  const [messages, setMessages] = useState<AiMessage[]>([
+    {
+      role: 'assistant',
+      content: 'Bonjour 👋 Je suis Aminata, votre assistante virtuelle. Comment puis-je vous aider aujourd\'hui ?',
+    },
+  ])
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  // Auto-scroll en bas à chaque nouveau message.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [messages, loading])
+
+  const send = async (text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed || loading) return
+    // Historique envoyé à l'API (sans le message d'accueil ni ce tour-ci).
+    const history = messages
+      .filter((m) => !(m.role === 'assistant' && m === messages[0]))
+      .map((m) => ({ role: m.role, content: m.content }))
+
+    const newMessages: AiMessage[] = [...messages, { role: 'user', content: trimmed }]
+    setMessages(newMessages)
+    setInput('')
+    setLoading(true)
+    try {
+      const res = await fetch('/api/hotel/ai-concierge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrToken, message: trimmed, history }),
+      })
+      const json = await res.json()
+      const reply: string = json?.ok
+        ? (json.data?.response ?? 'Désolée, je n\'ai pas pu répondre.')
+        : (json?.error ?? 'Assistant indisponible pour le moment.')
+      setMessages([...newMessages, { role: 'assistant', content: reply }])
+      try { parler(reply) } catch { /* ignore */ }
+    } catch {
+      const errMsg = 'Connexion impossible. Vérifiez votre réseau et réessayez.'
+      setMessages([...newMessages, { role: 'assistant', content: errMsg }])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="flex h-[72vh] flex-col space-y-3">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+      <div className="flex items-center gap-2">
+        <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-[#06B6D4] to-[#0E8FB0] text-lg shadow">
+          🤖
+        </span>
+        <div>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Assistant IA</h2>
+          <p className={cn('text-[10px]', p.textSoft)}>Aminata — réponds à vos questions en français</p>
+        </div>
+      </div>
+
+      {/* Bulles de conversation */}
+      <div ref={scrollRef} className={cn('flex-1 space-y-2.5 overflow-y-auto rounded-3xl p-3', p.card)}>
+        {messages.map((m, i) => (
+          <div key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+            <div
+              className={cn(
+                'max-w-[82%] rounded-2xl px-3.5 py-2 text-xs whitespace-pre-wrap break-words',
+                m.role === 'user'
+                  ? 'bg-[#06B6D4] text-white rounded-br-md'
+                  : cn(p.cardSoft, p.textMain, 'rounded-bl-md'),
+              )}
+            >
+              {m.content}
+            </div>
+          </div>
+        ))}
+        {loading && (
+          <div className="flex justify-start">
+            <div className={cn('flex items-center gap-1.5 rounded-2xl rounded-bl-md px-3.5 py-3', p.cardSoft)}>
+              <span className="size-2 animate-bounce rounded-full bg-[#06B6D4]" style={{ animationDelay: '0ms' }} />
+              <span className="size-2 animate-bounce rounded-full bg-[#06B6D4]" style={{ animationDelay: '120ms' }} />
+              <span className="size-2 animate-bounce rounded-full bg-[#06B6D4]" style={{ animationDelay: '240ms' }} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Suggestions rapides (chips) — masquées pendant le chargement */}
+      {!loading && messages.length <= 2 && (
+        <div className="flex flex-wrap gap-1.5">
+          {AI_QUICK_SUGGESTIONS.map((q) => (
+            <button
+              key={q}
+              onClick={() => send(q)}
+              className={cn('rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:opacity-80', p.chip)}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Saisie */}
+      <div className="flex gap-2">
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input) } }}
+          className={cn('flex-1 rounded-xl border px-3 py-2.5 text-sm', p.input)}
+          placeholder="Posez votre question…"
+          disabled={loading}
+        />
+        <Button
+          onClick={() => send(input)}
+          disabled={loading || !input.trim()}
+          className={cn('shrink-0', p.btnTurquoise)}
+        >
+          {loading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// NavigationView — Répertoire de destinations + Google Maps
+// ------------------------------------------------------------
+// Version simplifiée de la « réalité augmentée » : un répertoire
+// des lieux clés de l'hôtel avec lien Google Maps (itinéraire
+// vers les coordonnées GPS de l'hôtel) + une boussole statique
+// (ou pilotée par l'orientation appareil si available).
+//
+// L'overlay caméra AR.js/WebXR pourra être ajouté plus tard —
+// pour l'instant on garde une UX simple et fiable.
+// ============================================================
+
+interface NavDestination {
+  id: string
+  label: string
+  emoji: string
+  walkMin: number
+  hint: string
+}
+
+const NAV_DESTINATIONS: NavDestination[] = [
+  { id: 'room', label: 'Ma chambre', emoji: '🛏️', walkMin: 1, hint: 'Rejoignez votre chambre' },
+  { id: 'restaurant', label: 'Restaurant', emoji: '🍽️', walkMin: 2, hint: 'Salle de restaurant' },
+  { id: 'pool', label: 'Piscine', emoji: '🏊', walkMin: 3, hint: 'Piscine & transats' },
+  { id: 'bar', label: 'Bar', emoji: '🍹', walkMin: 2, hint: 'Bar de l\'hôtel' },
+  { id: 'reception', label: 'Réception', emoji: '🛎️', walkMin: 1, hint: 'Accueil 24h/24' },
+  { id: 'exit', label: 'Sortie', emoji: '🚪', walkMin: 2, hint: 'Sortie principale' },
+]
+
+function NavigationView({ config, location, onBack, onGoTourism }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  onBack: () => void
+  onGoTourism: () => void
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  const [heading, setHeading] = useState<number | null>(null)
+  const hasGps = typeof config.lat === 'number' && typeof config.lng === 'number' &&
+    config.lat !== null && config.lng !== null
+
+  // Boussole : écoute l'orientation appareil si disponible
+  // (DeviceOrientationEvent). Sinon flèche statique vers le Nord.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handler = (e: DeviceOrientationEvent) => {
+      // alpha = rotation autour de l'axe Z (0..360), le « heading ».
+      if (typeof e.alpha === 'number' && !Number.isNaN(e.alpha)) {
+        setHeading(360 - e.alpha)
+      }
+    }
+    try {
+      window.addEventListener('deviceorientation', handler as EventListener)
+    } catch { /* ignore */ }
+    return () => {
+      try { window.removeEventListener('deviceorientation', handler as EventListener) } catch { /* ignore */ }
+    }
+  }, [])
+
+  // URL Google Maps directions : destination = GPS hôtel
+  const mapsUrl = hasGps
+    ? `https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}`
+    : null
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+      <div className="flex items-center gap-2">
+        <MapPin className="size-6 text-[#06B6D4]" />
+        <div>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Navigation</h2>
+          <p className={cn('text-[10px]', p.textSoft)}>Trouvez votre chemin dans l'hôtel</p>
+        </div>
+      </div>
+
+      {/* Boussole + position hôtel */}
+      <div className={cn('flex items-center gap-4 rounded-3xl p-4', p.card)}>
+        <div className="relative flex size-20 shrink-0 items-center justify-center rounded-full border-2 border-[#06B6D4]/40">
+          <span className={cn('absolute top-1 text-[9px] font-bold', p.textSoft)}>N</span>
+          <span className={cn('absolute bottom-1 text-[9px] font-bold', p.textSoft)}>S</span>
+          <span className={cn('absolute left-1 text-[9px] font-bold', p.textSoft)}>O</span>
+          <span className={cn('absolute right-1 text-[9px] font-bold', p.textSoft)}>E</span>
+          <Compass
+            className="size-10 text-[#06B6D4] transition-transform duration-200"
+            style={{ transform: heading !== null ? `rotate(${heading}deg)` : 'rotate(0deg)' }}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className={cn('text-xs font-bold', p.textMain)}>{config.name}</p>
+          {config.address ? (
+            <p className={cn('text-[10px] leading-snug', p.textSoft)}>{config.address}</p>
+          ) : (
+            <p className={cn('text-[10px]', p.textFaint)}>Adresse non renseignée</p>
+          )}
+          <p className={cn('mt-1 text-[10px]', p.textFaint)}>
+            {heading !== null ? `Cap: ${Math.round(heading)}°` : 'Boussole — orientez votre téléphone'}
+          </p>
+        </div>
+      </div>
+
+      {/* Liste des destinations — clic → Google Maps directions */}
+      <div className="space-y-2">
+        {NAV_DESTINATIONS.map((d) => {
+          const target = mapsUrl ?? '#'
+          return (
+            <a
+              key={d.id}
+              href={target}
+              target={mapsUrl ? '_blank' : undefined}
+              rel={mapsUrl ? 'noopener noreferrer' : undefined}
+              className={cn(
+                'flex items-center gap-3 rounded-2xl p-3 transition hover:brightness-110 active:scale-[0.99]',
+                p.card,
+              )}
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/15 text-xl">
+                {d.emoji}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn('text-sm font-bold leading-tight', p.textMain)}>{d.label}</p>
+                <p className={cn('text-[10px] leading-snug', p.textSoft)}>{d.hint}</p>
+              </div>
+              <div className="flex flex-col items-end gap-0.5">
+                <span className="flex items-center gap-0.5 text-[10px] font-bold text-[#06B6D4]">
+                  <Clock className="size-3" /> {d.walkMin} min
+                </span>
+                <Navigation className="size-4 text-[#06B6D4]" />
+              </div>
+            </a>
+          )
+        })}
+      </div>
+
+      {/* Ma chambre — info sur la chambre scannée (ref + étage via label) */}
+      {location.loc === 'room' && (
+        <div className={cn('rounded-2xl p-4', p.cardSoft)}>
+          <p className={cn('mb-1 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Votre chambre</p>
+          <p className={cn('text-sm font-bold', p.textMain)}>
+            Chambre {location.ref}
+            {location.label ? ` · ${location.label}` : ''}
+          </p>
+        </div>
+      )}
+
+      {/* Lien vers la vue tourisme (où « Retour à l'hôtel » existe déjà) */}
+      <button
+        onClick={onGoTourism}
+        className={cn('flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold transition', p.btnOutline)}
+      >
+        <Navigation className="size-4" /> Retour à l&apos;hôtel (itinéraire GPS)
       </button>
     </div>
   )
