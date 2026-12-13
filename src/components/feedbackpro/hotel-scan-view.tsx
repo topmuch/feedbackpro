@@ -1597,6 +1597,9 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
     { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
     { id: 'stay', label: 'Mon séjour', desc: 'Suivi & récap dépenses' },
+    { id: 'orders', label: 'Mes commandes & demandes', desc: 'Historique et dépenses' },
+    { id: 'ai_concierge', label: 'Assistant IA', desc: 'Posez vos questions à Aminata' },
+    { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
     { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
   ]
