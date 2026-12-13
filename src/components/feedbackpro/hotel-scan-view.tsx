@@ -19,12 +19,12 @@
 //   • Grandes images héro + grilles de photos (plats circulaires)
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
-  Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
+  Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
   Zap, Luggage, Plane, Wine, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer,
@@ -355,18 +355,247 @@ function SmartImg({ sources, alt, className, imgClassName }: {
 }
 
 // ============================================================
-// HotelSplash — écran d'introduction affiché à l'ouverture du QR
-// ------------------------------------------------------------
-// Bannière floue de l'hôtel + logo + nom bicolore + points de
-// chargement. Deux habillages : classic (navy + or, style DTHotel)
-// et mint (dégradé menthe clair + émeraude). Se fond automatiquement
-// une fois la configuration chargée.
+// PremiumImageCard — grande carte image pleine largeur (style
+// maquette OTA premium « Discover Stays ») : chaque élément (lieu,
+// plat, boisson) s'affiche UNE GRANDE IMAGE À LA FOIS, défilées
+// une à une verticalement.
+//   - Badges posés SUR l'image (doré = remise / vedette, vert =
+//     vérifié / végétarien, navy = partenaire)
+//   - Bouton cœur blanc (favori) en haut à droite
+//   - Badge rouge d'urgence en bas de l'image (« Only 2 rooms left »)
+//   - Titre + pastille verte de note (★ 4.7)
+//   - Ligne de localisation (pin) + ligne de score d'excellence
+//   - Pilules d'atouts grises + description
+//   - Prix barré + prix fort + bouton sombre « Réserver / Ajouter »
 // ============================================================
 
-function HotelSplash({ config, mint, phase }: {
+type PremiumBadgeTone = 'gold' | 'green' | 'navy' | 'emerald'
+
+const PREMIUM_BADGE_STYLES: Record<PremiumBadgeTone, string> = {
+  gold: 'bg-[#F59E0B] text-white shadow-lg',
+  green: 'bg-white/95 text-[#0C1F17] shadow-lg',
+  navy: 'bg-[#2F3EA8] text-white shadow-lg',
+  emerald: 'bg-[#10B981] text-white shadow-lg',
+}
+
+/** Note déterministe 4.5–4.9 (démo) — stable par identifiant. */
+function demoRating(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  return 4.5 + (h % 5) * 0.1 // 4.5 → 4.9
+}
+
+const DIET_BADGE_LABELS: Record<string, string> = {
+  vegetarian: 'Végétarien',
+  'gluten-free': 'Sans gluten',
+  halal: 'Halal',
+}
+
+/** dietTags "vegetarian, halal" → badges verts posés sur l'image. */
+function dietBadges(tags: string | null | undefined): Array<{ label: string; tone: PremiumBadgeTone }> {
+  return (tags ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => !!DIET_BADGE_LABELS[s])
+    .map((s) => ({ label: DIET_BADGE_LABELS[s], tone: 'green' as PremiumBadgeTone }))
+}
+
+function PremiumImageCard({
+  sources,
+  alt,
+  badges,
+  urgency,
+  favorite,
+  onToggleFavorite,
+  title,
+  rating,
+  locationLine,
+  scoreStrong,
+  scoreRest,
+  perks,
+  description,
+  oldPrice,
+  price,
+  priceSuffix,
+  ctaLabel,
+  ctaIcon: CtaIcon,
+  onCta,
+  ctaDisabled,
+  secondary,
+  footer,
+}: {
+  sources: string[]
+  alt: string
+  badges?: Array<{ icon?: ComponentType<{ className?: string }>; label: string; tone: PremiumBadgeTone }>
+  urgency?: string | null
+  favorite?: boolean
+  onToggleFavorite?: () => void
+  title: string
+  rating?: number | null
+  locationLine?: string | null
+  scoreStrong?: string | null
+  scoreRest?: string | null
+  perks?: string[]
+  description?: string | null
+  oldPrice?: number | null
+  price?: number | null
+  priceSuffix?: string | null
+  ctaLabel?: string | null
+  ctaIcon?: ComponentType<{ className?: string }>
+  onCta?: () => void
+  ctaDisabled?: boolean
+  secondary?: Array<{ icon?: ComponentType<{ className?: string }>; label: string; onClick: () => void }>
+  footer?: ReactNode
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  return (
+    <article className={cn('group overflow-hidden rounded-[28px] shadow-md ring-1 ring-black/5 transition hover:shadow-xl', p.card)}>
+      {/* IMAGE — grande, pleine largeur, une à la fois */}
+      <div className="relative">
+        <SmartImg
+          sources={sources}
+          alt={alt}
+          className="aspect-[4/3] w-full"
+          imgClassName="transition duration-500 group-hover:scale-[1.04]"
+        />
+        {/* Badges haut-gauche — remise dorée / vérifié vert / partenaire navy */}
+        {badges && badges.length > 0 && (
+          <div className="absolute left-3 top-3 flex max-w-[75%] flex-wrap gap-1.5">
+            {badges.map((b, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold',
+                  PREMIUM_BADGE_STYLES[b.tone],
+                )}
+              >
+                {b.icon && <b.icon className="size-3" />}
+                {b.label}
+              </span>
+            ))}
+          </div>
+        )}
+        {/* Bouton cœur — favori (blanc, cœur rouge si actif) */}
+        {onToggleFavorite && (
+          <button
+            onClick={onToggleFavorite}
+            className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full bg-white shadow-lg transition active:scale-90"
+            aria-label={favorite ? `Retirer ${alt} des favoris` : `Ajouter ${alt} aux favoris`}
+            aria-pressed={!!favorite}
+          >
+            <Heart className={cn('size-4', favorite ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#0C1F17]/60')} />
+          </button>
+        )}
+        {/* Badge urgence — bas de l'image (« Only 2 rooms left ») */}
+        {urgency && (
+          <span className="absolute bottom-3 left-3 rounded-full bg-[#DC2626] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+            {urgency}
+          </span>
+        )}
+      </div>
+
+      {/* CONTENU — titre, note, localisation, score, atouts, prix + CTA */}
+      <div className="space-y-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className={cn('text-[15px] font-extrabold leading-tight', p.textMain)}>{title}</h3>
+          {rating != null && (
+            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#059669]/10 px-2 py-0.5 text-[11px] font-extrabold text-[#059669]">
+              <Star className="size-3 fill-[#059669] text-[#059669]" /> {rating.toFixed(1)}
+            </span>
+          )}
+        </div>
+        {locationLine && (
+          <p className={cn('flex items-center gap-1 text-[11px] font-medium', p.textSoft)}>
+            <MapPin className="size-3 shrink-0" /> {locationLine}
+          </p>
+        )}
+        {(scoreStrong || scoreRest) && (
+          <p className="text-[11px]">
+            {scoreStrong && <span className={cn('font-extrabold', p.textMain)}>{scoreStrong}</span>}
+            {scoreRest && <span className={cn('font-medium', p.textSoft)}> {scoreRest}</span>}
+          </p>
+        )}
+        {perks && perks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {perks.map((perk, i) => (
+              <span key={i} className={cn('inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold', p.chip)}>
+                {perk}
+              </span>
+            ))}
+          </div>
+        )}
+        {description && (
+          <p className={cn('text-[11px] leading-snug line-clamp-2', p.textSoft)}>{description}</p>
+        )}
+
+        {/* Prix barré + prix fort + CTA sombre (format maquette « Book Now ») */}
+        {(price != null || (ctaLabel && onCta)) && (
+          <div className="flex items-end justify-between gap-2 pt-1">
+            <div className="min-w-0">
+              {oldPrice != null && (
+                <p className={cn('text-[10px] line-through', p.textFaint)}>{formatFCFA(oldPrice)}</p>
+              )}
+              {price != null && (
+                <p className={cn('text-[17px] font-black leading-tight', p.textMain)}>
+                  {formatFCFA(price)}
+                  {priceSuffix && <span className={cn('text-[10px] font-semibold', p.textSoft)}> {priceSuffix}</span>}
+                </p>
+              )}
+            </div>
+            {ctaLabel && onCta && (
+              <button
+                onClick={onCta}
+                disabled={ctaDisabled}
+                className={cn(
+                  'flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-50',
+                  p.btnDark,
+                )}
+              >
+                {CtaIcon && <CtaIcon className="size-4" />}
+                {ctaLabel}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Boutons secondaires (itinéraire, site partenaire…) */}
+        {secondary && secondary.length > 0 && (
+          <div className="flex gap-2 pt-0.5">
+            {secondary.map((s, i) => (
+              <button
+                key={i}
+                onClick={s.onClick}
+                className={cn('flex flex-1 items-center justify-center gap-1 rounded-full py-2 text-[10px] font-bold transition active:scale-[0.98]', p.chip)}
+              >
+                {s.icon && <s.icon className="size-3" />}
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Footer custom (compteur minibar, etc.) */}
+        {footer}
+      </div>
+    </article>
+  )
+}
+
+// ============================================================
+// HotelSplash — écran d'introduction affiché à l'ouverture du QR
+// ------------------------------------------------------------
+// Bannière floue de l'hôtel + logo + nom bicolore. Deux habillages :
+// classic (navy + or, style DTHotel) et mint (dégradé menthe clair +
+// émeraude). Pendant le chargement : points animés. Une fois la
+// configuration chargée : le splash RESTE à l'écran avec un bouton
+// « Entrer » — l'app ne s'ouvre qu'après le clic du client.
+// ============================================================
+
+function HotelSplash({ config, mint, phase, onEnter }: {
   config: HotelConfig | null
   mint: boolean
-  phase: 'hold' | 'out' | 'gone'
+  phase: 'hold' | 'ready' | 'out' | 'gone'
+  onEnter?: () => void
 }) {
   const words = (config?.name ?? 'Hôtel').trim().split(/\s+/)
   const lastWord = words.length > 1 ? words.pop()! : ''
@@ -436,22 +665,35 @@ function HotelSplash({ config, mint, phase }: {
           </p>
         )}
 
-        {/* Points de chargement */}
-        <div className="mt-8 flex items-center gap-2" role="status" aria-label="Chargement">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="size-2.5 animate-bounce rounded-full"
-              style={{ backgroundColor: accent, animationDelay: `${i * 0.16}s` }}
-            />
-          ))}
-        </div>
+        {/* Chargement : points animés — prêt : bouton ENTRER (l'app s'ouvre au clic) */}
+        {phase === 'hold' ? (
+          <div className="mt-8 flex items-center gap-2" role="status" aria-label="Chargement">
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                className="size-2.5 animate-bounce rounded-full"
+                style={{ backgroundColor: accent, animationDelay: `${i * 0.16}s` }}
+              />
+            ))}
+          </div>
+        ) : (
+          <button
+            onClick={onEnter}
+            autoFocus={phase === 'ready'}
+            className="group mt-8 flex items-center gap-2.5 rounded-full px-10 py-4 text-sm font-extrabold uppercase tracking-[0.22em] text-white shadow-2xl transition hover:brightness-110 active:scale-95"
+            style={{ backgroundColor: accent }}
+            aria-label="Entrer dans les services de l'hôtel"
+          >
+            Entrer
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </button>
+        )}
       </div>
 
       {/* Pied — connexion en cours */}
       <div className="absolute bottom-10 flex flex-col items-center gap-1">
         <p className={cn('text-xs font-medium', mint ? 'text-[#0C1F17]/55' : 'text-white/55')}>
-          Connexion à votre hôtel...
+          {phase === 'hold' ? 'Connexion à votre hôtel...' : 'Votre hôtel vous attend'}
         </p>
         <p className={cn('text-[9px] font-semibold uppercase tracking-widest', mint ? 'text-[#0C1F17]/30' : 'text-white/30')}>
           FeedVoice · PWA séjour
@@ -562,15 +804,26 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [theme, setTheme] = useState<HotelTheme>('dark')
   const mint = config?.qrTheme === 'mint'
   const p = useMemo(() => paletteFor(theme, mint), [theme, mint])
-  // Splash d'introduction — hold (plein) → out (fondu 500 ms) → gone (démonté)
-  const [splashPhase, setSplashPhase] = useState<'hold' | 'out' | 'gone'>('hold')
+  // Splash d'introduction — hold (chargement) → ready (bouton ENTRER
+  // affiché, le splash attend le clic du client) → out (fondu 500 ms)
+  // → gone (démonté). L'app ne s'ouvre jamais automatiquement.
+  const [splashPhase, setSplashPhase] = useState<'hold' | 'ready' | 'out' | 'gone'>('hold')
+  // Voix de bienvenue d'Aminata — préparée après le chargement, parlée au clic « Entrer »
+  const pendingWelcomeRef = useRef<string | null>(null)
   useEffect(() => {
     if (error && splashPhase !== 'gone') { setSplashPhase('gone'); return }
     if (loading || splashPhase !== 'hold') return
-    const t1 = setTimeout(() => setSplashPhase('out'), 1300)
-    const t2 = setTimeout(() => setSplashPhase('gone'), 1900)
-    return () => { clearTimeout(t1); clearTimeout(t2) }
+    // Config chargée → le splash reste à l'écran avec le bouton « Entrer »
+    setSplashPhase('ready')
   }, [loading, splashPhase, error])
+  const enterApp = useCallback(() => {
+    setSplashPhase((prev) => (prev === 'ready' ? 'out' : prev))
+    window.setTimeout(() => setSplashPhase('gone'), 600)
+    // Bienvenue vocale — après l'entrée dans l'app (pas derrière le splash)
+    const welcome = pendingWelcomeRef.current
+    pendingWelcomeRef.current = null
+    if (welcome) { try { parler(welcome) } catch { /* ignore */ } }
+  }, [])
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark'
@@ -613,16 +866,12 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         setConfig(json.data.hotel ?? null)
         setLocation(json.data.location ?? null)
         setFlashAlerts(json.data.activeFlashAlerts ?? [])
-        // Voix Aminata — message d'accueil contextuel multilingue (après le splash)
+        // Voix Aminata — message d'accueil contextuel multilingue,
+        // préparé maintenant et parlé au clic « Entrer » du splash
         const loc = json.data.location
         const hotel = json.data.hotel
         if (loc && hotel) {
-          setTimeout(() => {
-            try {
-              const welcome = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
-              parler(welcome)
-            } catch { /* ignore */ }
-          }, 1900)
+          pendingWelcomeRef.current = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
         }
       } else {
         setError(json?.error ?? 'QR code introuvable')
@@ -839,9 +1088,9 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           />
         )}
 
-        {/* Splash d'introduction — fondu automatique après le chargement */}
+        {/* Splash d'introduction — bouton ENTRER : l'app s'ouvre uniquement au clic */}
         {splashPhase !== 'gone' && (
-          <HotelSplash config={config} mint={mint} phase={splashPhase} />
+          <HotelSplash config={config} mint={mint} phase={splashPhase} onEnter={enterApp} />
         )}
       </div>
     </HotelThemeCtx.Provider>
@@ -1714,28 +1963,21 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
           </div>
           <div className="mt-2 flex gap-3 overflow-x-auto no-scrollbar pb-2">
             {offers.map((o) => (
-              <button
-                key={o.id}
-                onClick={() => { setView('menu'); try { parler(`Découvrez ${o.name} sur la carte du room service.`) } catch { /* ignore */ } }}
-                className="w-44 shrink-0 text-left transition active:scale-[0.97]"
-                aria-label={`${o.name} — ${formatFCFA(o.price)}`}
-              >
-                <div className="relative overflow-hidden rounded-[24px] shadow-md">
-                  <SmartImg
-                    sources={dishImageSources({ name: o.name, category: o.category, photoUrl: o.photoUrl })}
-                    alt={o.name}
-                    className="aspect-[4/3] w-full"
-                    imgClassName="transition duration-300 hover:scale-105"
-                  />
-                  <span className="absolute right-2 top-2 rounded-full bg-[#10B981] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-md">
-                    {formatFCFA(o.price)}
-                  </span>
-                </div>
-                <p className={cn('mt-2 truncate text-sm font-bold', p.textMain)}>{o.name}</p>
-                <p className={cn('truncate text-[10px]', p.textSoft)}>
-                  {o.description ?? MENU_CAT_LABELS[o.category] ?? 'Suggestion du chef'}
-                </p>
-              </button>
+              <div key={o.id} className="w-72 shrink-0">
+                <PremiumImageCard
+                  sources={dishImageSources({ name: o.name, category: o.category, photoUrl: o.photoUrl })}
+                  alt={o.name}
+                  badges={[{ icon: Star, label: 'Vedette', tone: 'gold' }]}
+                  title={o.name}
+                  rating={demoRating(o.id)}
+                  perks={[MENU_CAT_LABELS[o.category] ?? 'Suggestion du chef']}
+                  description={o.description}
+                  price={o.price}
+                  ctaLabel="Commander"
+                  ctaIcon={Zap}
+                  onCta={() => { setView('menu'); try { parler(`Découvrez ${o.name} sur la carte du room service.`) } catch { /* ignore */ } }}
+                />
+              </div>
             ))}
           </div>
         </section>
@@ -2255,6 +2497,15 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   // Déclaration de consommation : itemId → qty
   const [consumed, setConsumed] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [minibarFavs, setMinibarFavs] = useState<Set<string>>(new Set())
+  const toggleMinibarFav = (id: string) => {
+    setMinibarFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
 
   // Récapitulatif minibar du séjour (commandes channel=minibar)
   const minibarOrders = (stay?.orders ?? []).filter((o) => o.channel === 'minibar' && o.status !== 'cancelled')
@@ -2361,26 +2612,48 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         </div>
       ) : (
         <>
-          {/* Catalogue produits */}
-          <div className={cn('space-y-2 rounded-3xl p-4', p.card)}>
+          {/* Catalogue produits — GRANDES CARTES IMAGE une à une (style premium) */}
+          <div className="space-y-5">
             {items.map((i) => (
-              <div key={i.id} className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className={cn('truncate text-sm font-semibold', p.textMain)}>{i.name}</p>
-                  <p className={cn('text-[10px]', p.textSoft)}>
-                    {MINIBAR_CAT_LABELS[i.category] ?? i.category} · {formatFCFA(i.price)}
-                  </p>
-                </div>
-                <button onClick={() => bump(i.id, -1)} disabled={(consumed[i.id] ?? 0) === 0}
-                  className={cn('flex size-7 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] disabled:opacity-30', p.textMain)} aria-label={`Retirer ${i.name}`}>
-                  <Minus className="size-3" />
-                </button>
-                <span className={cn('w-6 text-center text-sm font-bold', p.textMain)}>{consumed[i.id] ?? 0}</span>
-                <button onClick={() => bump(i.id, 1)}
-                  className="flex size-7 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]" aria-label={`Ajouter ${i.name}`}>
-                  <Plus className="size-3" />
-                </button>
-              </div>
+              <PremiumImageCard
+                key={i.id}
+                sources={dishImageSources({ name: i.name, category: i.category })}
+                alt={i.name}
+                badges={[{ label: MINIBAR_CAT_LABELS[i.category] ?? i.category, tone: 'navy' }]}
+                favorite={minibarFavs.has(i.id)}
+                onToggleFavorite={() => toggleMinibarFav(i.id)}
+                title={i.name}
+                rating={demoRating(i.id)}
+                price={i.price}
+                priceSuffix="par consommation"
+                footer={
+                  <div className={cn('mt-2 flex items-center justify-between rounded-2xl px-3 py-2', p.cardSoft)}>
+                    <span className={cn('text-[11px] font-bold', p.textMain)}>
+                      {(consumed[i.id] ?? 0) > 0
+                        ? `${consumed[i.id]} consommé${(consumed[i.id] ?? 0) > 1 ? 's' : ''} · ${formatFCFA((consumed[i.id] ?? 0) * i.price)}`
+                        : 'Rien consommé'}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <button
+                        onClick={() => bump(i.id, -1)}
+                        disabled={(consumed[i.id] ?? 0) === 0}
+                        className="flex size-8 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] disabled:opacity-30"
+                        aria-label={`Retirer ${i.name}`}
+                      >
+                        <Minus className="size-3.5" />
+                      </button>
+                      <span className={cn('w-5 text-center text-sm font-black', p.textMain)}>{consumed[i.id] ?? 0}</span>
+                      <button
+                        onClick={() => bump(i.id, 1)}
+                        className="flex size-8 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]"
+                        aria-label={`Ajouter ${i.name}`}
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    </span>
+                  </div>
+                }
+              />
             ))}
           </div>
 
@@ -2660,6 +2933,15 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
   // Confirmation visuelle : le bouton + se transforme en ✓ vert pendant 1,2 s
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const justAddedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [menuFavs, setMenuFavs] = useState<Set<string>>(new Set())
+  const toggleMenuFav = (id: string) => {
+    setMenuFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
 
   // ---------------------------------------------------------------
   // Sécurité #4 — deviceToken (rate limiting max 2 commandes pending)
@@ -3296,35 +3578,30 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         </button>
       )}
 
-      {/* Menu items — grille de GRANDES PHOTOS 16:9 (harmonisée) */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+      {/* Menu items — GRANDES CARTES IMAGE une à une (style premium « Discover Stays ») */}
+      <div className="space-y-5">
         {filtered.length === 0 ? (
-          <p className={cn('col-span-2 py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
+          <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
         ) : (
           rest.map((item) => (
-            <div key={item.id} className={cn('group flex flex-col overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
-              <SmartImg sources={dishImageSources(item)} alt={item.name} className="aspect-[16/9] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-              <div className="flex flex-1 flex-col p-3">
-                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{item.name}</p>
-                {item.description && <p className={cn('mt-0.5 text-[10px] leading-snug line-clamp-2', p.textSoft)}>{item.description}</p>}
-                <div className="mt-auto flex w-full items-center justify-between gap-1 pt-2">
-                  <div className="text-left">
-                    <p className="text-xs font-extrabold text-[#F87171]">{formatFCFA(item.price)}</p>
-                    <p className={cn('text-[9px]', p.textFaint)}>{item.prepTime}min</p>
-                  </div>
-                  <button
-                    onClick={() => addToCart(item)}
-                    aria-label={`Ajouter ${item.name}`}
-                    className={cn(
-                      'flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition active:scale-90',
-                      justAddedId === item.id ? 'bg-[#059669]' : 'bg-[#06B6D4] hover:bg-[#0FA8C6]',
-                    )}
-                  >
-                    {justAddedId === item.id ? <Check className="size-4" /> : <Plus className="size-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <PremiumImageCard
+              key={item.id}
+              sources={dishImageSources(item)}
+              alt={item.name}
+              badges={dietBadges(item.dietTags)}
+              urgency={item.prepTime > 0 && item.prepTime <= 10 ? `Prêt en ${item.prepTime} min` : null}
+              favorite={menuFavs.has(item.id)}
+              onToggleFavorite={() => toggleMenuFav(item.id)}
+              title={item.name}
+              rating={demoRating(item.id)}
+              perks={[MENU_CAT_LABELS[item.category] ?? item.category]}
+              description={item.description}
+              price={item.price}
+              priceSuffix={`${item.prepTime} min`}
+              ctaLabel={justAddedId === item.id ? 'Ajouté' : 'Ajouter'}
+              ctaIcon={justAddedId === item.id ? Check : Plus}
+              onCta={() => addToCart(item)}
+            />
           ))
         )}
       </div>
@@ -4461,6 +4738,15 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
   const [maxKm, setMaxKm] = useState<0 | 2 | 5>(0)
   const [timeAvail, setTimeAvail] = useState<'any' | '1h' | 'half' | 'day'>('any')
   const [partnerOnly, setPartnerOnly] = useState(false)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [favs, setFavs] = useState<Set<string>>(new Set())
+  const toggleFav = (id: string) => {
+    setFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
   // Demande réservation / devis partenaire
   const [quoteFor, setQuoteFor] = useState<{ id: string; name: string; perk: string | null } | null>(null)
   const [quoteNote, setQuoteNote] = useState('')
@@ -4576,7 +4862,17 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className={cn('text-lg font-bold', p.textMain)}>Visiter la ville</h2>
+      {/* Titre premium — centré, filets dorés (format maquette « Discover Stays ») */}
+      <div className="flex items-center justify-center gap-3 pt-1">
+        <span className="h-px w-10 bg-[#F59E0B]/70" aria-hidden />
+        <h2 className="text-[11px] font-black uppercase tracking-[0.35em] text-[#B45309]">Visiter la ville</h2>
+        <span className="h-px w-10 bg-[#F59E0B]/70" aria-hidden />
+      </div>
+      {sortedPlaces.length > 0 && (
+        <p className={cn('text-center text-xs font-medium', p.textSoft)}>
+          {sortedPlaces.length} lieu{sortedPlaces.length > 1 ? 'x' : ''} à découvrir autour de {config.name}
+        </p>
+      )}
 
       {/* Retour à l'hôtel — GPS + adresse + appel réception + taxi (sécurité batterie/data) */}
       <div className={cn('overflow-hidden rounded-3xl shadow-lg')}>
@@ -4679,77 +4975,44 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       ) : sortedPlaces.length === 0 ? (
         <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun lieu ne correspond à ces filtres</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        /* GRANDES CARTES IMAGE une à une (style premium « Discover Stays ») */
+        <div className="space-y-5">
           {sortedPlaces.map((pl) => (
-            <div key={pl.id} className={cn(
-              'overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md',
-              pl.isPartner ? 'ring-2 ring-[#2F3EA8]/60' : '',
-              p.card,
-            )}>
-              <SmartImg sources={tourismImageSources(pl)} alt={pl.name} className="aspect-[4/3] w-full" />
-              <div className="space-y-1 p-3">
-                {/* Badge partenaire — Recommandé par l'hôtel */}
-                {pl.isPartner && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#2F3EA8] px-2 py-0.5 text-[9px] font-extrabold text-white">
-                    <Handshake className="size-3" /> Recommandé par l&apos;hôtel
-                  </span>
-                )}
-                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{pl.name}</p>
-                <Badge className="text-[10px]" style={{ backgroundColor: `${catColors[pl.category] ?? '#666'}22`, color: catColors[pl.category] ?? '#666' }}>
-                  {pl.category}
-                </Badge>
-                {/* Avantage client */}
-                {pl.isPartner && pl.partnerPerk && (
-                  <span className="flex w-fit items-center gap-1 rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[9px] font-extrabold text-[#B45309]">
-                    <BadgePercent className="size-3" /> {pl.partnerPerk}
-                  </span>
-                )}
-                {/* Avis des clients de l'hôtel : "4.7 - 23 clients y sont allés" */}
-                <div className="flex flex-wrap items-center gap-1">
-                  <Star className="size-3 fill-[#F59E0B] text-[#F59E0B]" />
-                  <span className="text-[10px] font-extrabold">{pl.rating?.toFixed(1) ?? '4.5'}</span>
-                  {pl.reviewsCount > 0 && (
-                    <span className={cn('inline-flex items-center gap-0.5 text-[9px]', p.textSoft)}>
-                      <Users className="size-3" /> {pl.reviewsCount} client{pl.reviewsCount > 1 ? 's' : ''} de l&apos;hôtel y {pl.reviewsCount > 1 ? 'sont' : 'est'} allé{pl.reviewsCount > 1 ? 's' : ''}
-                    </span>
-                  )}
-                </div>
-                {pl.description && <p className={cn('text-[10px] leading-snug line-clamp-2', p.textSoft)}>{pl.description}</p>}
-                <div className="flex items-center gap-2">
-                  {pl.distance && <p className={cn('text-[9px]', p.textFaint)}>{pl.distance}</p>}
-                  {pl.walkingTime && <p className={cn('text-[9px]', p.textFaint)}>{pl.walkingTime} à pied</p>}
-                </div>
-                {pl.lat && pl.lng && (
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn('mt-1 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-bold', p.chip)}
-                  >
-                    <Navigation className="size-3" /> Itinéraire
-                  </a>
-                )}
-                {/* Demande réservation / devis → conciergerie (partenaires) */}
-                {pl.isPartner && (
-                  <button
-                    onClick={() => { setQuoteFor({ id: pl.id, name: pl.name, perk: pl.partnerPerk ?? null }); setQuoteDone(null) }}
-                    className="mt-1 flex w-full items-center justify-center gap-1 rounded-lg bg-[#2F3EA8] py-1.5 text-[10px] font-bold text-white transition hover:bg-[#3D4EC9] active:scale-[0.98]"
-                  >
-                    <Send className="size-3" /> Demander une réservation / un devis
-                  </button>
-                )}
-                {pl.isPartner && pl.partnerUrl && (
-                  <a
-                    href={pl.partnerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn('flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-bold', p.chip)}
-                  >
-                    <ExternalLink className="size-3" /> Site du partenaire
-                  </a>
-                )}
-              </div>
-            </div>
+            <PremiumImageCard
+              key={pl.id}
+              sources={tourismImageSources(pl)}
+              alt={pl.name}
+              badges={[
+                ...(pl.isPartner ? [{ icon: Handshake, label: 'Recommandé par l\'hôtel', tone: 'navy' as PremiumBadgeTone }] : []),
+                ...(pl.isPartner && pl.partnerPerk ? [{ icon: BadgePercent, label: pl.partnerPerk, tone: 'gold' as PremiumBadgeTone }] : []),
+                ...(!pl.isPartner && pl.isFeatured ? [{ icon: Sparkles, label: 'Populaire', tone: 'gold' as PremiumBadgeTone }] : []),
+              ]}
+              urgency={pl.isFeatured ? 'Très demandé cette semaine' : null}
+              favorite={favs.has(pl.id)}
+              onToggleFavorite={() => toggleFav(pl.id)}
+              title={pl.name}
+              rating={pl.rating ?? null}
+              locationLine={[pl.distance, pl.walkingTime ? `${pl.walkingTime} à pied` : null].filter(Boolean).join(' · ') || null}
+              scoreStrong={pl.reviewsCount > 0 ? `${pl.reviewsCount}` : null}
+              scoreRest={pl.reviewsCount > 0 ? `client${pl.reviewsCount > 1 ? 's' : ''} de l\'hôtel y ${pl.reviewsCount > 1 ? 'sont' : 'est'} allé${pl.reviewsCount > 1 ? 's' : ''}` : null}
+              perks={[
+                pl.category.charAt(0).toUpperCase() + pl.category.slice(1),
+                ...(pl.isPartner && pl.partnerPerk ? [`Avantage : ${pl.partnerPerk}`] : []),
+              ]}
+              description={pl.description}
+              ctaLabel={pl.isPartner ? 'Réserver' : (pl.lat && pl.lng ? 'Itinéraire' : null)}
+              ctaIcon={pl.isPartner ? Send : Navigation}
+              onCta={pl.isPartner
+                ? () => { setQuoteFor({ id: pl.id, name: pl.name, perk: pl.partnerPerk ?? null }); setQuoteDone(null) }
+                : () => { if (pl.lat && pl.lng) window.open(`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`, '_blank', 'noopener,noreferrer') }}
+              secondary={pl.isPartner && pl.partnerUrl
+                ? [{
+                    icon: ExternalLink,
+                    label: 'Site du partenaire',
+                    onClick: () => { if (pl.partnerUrl) window.open(pl.partnerUrl, '_blank', 'noopener,noreferrer') },
+                  }]
+                : undefined}
+            />
           ))}
         </div>
       )}
