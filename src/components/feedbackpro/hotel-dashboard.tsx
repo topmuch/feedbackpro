@@ -22,6 +22,7 @@ import {
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
   Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
+  Zap, Wifi, TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,14 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
@@ -156,6 +165,10 @@ type HotelLocation = {
   capacity: number | null
   guestName: string | null
   status: string
+  // Sécurité #1 — Code PIN dynamique de chambre (null = non activé).
+  // Affiché dans l'onglet QR Codes avec boutons Activer / Libérer.
+  roomPin: string | null
+  roomPinActivatedAt: string | null
 }
 
 type HotelMenuItem = {
@@ -255,6 +268,21 @@ type HotelSettings = {
   bannerPoolUrl: string | null
   flashMessage: string | null // "Flash du jour" affiché sur l'app client
   qrTheme: string // design des pages QR : classic | mint
+  wifiNetwork: string | null
+  wifiPassword: string | null
+}
+
+type HotelFlashAlert = {
+  id: string
+  type: string // event | maintenance | offer
+  title: string
+  message: string | null
+  emoji: string | null
+  targetLoc: string // all | room | restaurant | pool | bar | spa
+  startAt: string
+  endAt: string | null
+  isActive: boolean
+  createdAt: string
 }
 
 // --- Constants ---
@@ -328,14 +356,17 @@ const MENU_DIET_LABELS: Record<string, string> = Object.fromEntries(MENU_DIET_TA
 
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
-  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie', other: 'Autre',
-  dnd: 'Ne pas déranger', dnd_off: 'DND désactivé',
-  late_checkout: 'Départ tardif', luggage: 'Bagages', transfer: 'Transfert taxi',
-  minibar_restock: 'Réassort minibar', partner_booking: 'Partenaire local',
+  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
+  late_checkout: 'Départ tardif', luggage: 'Bagages',
+  taxi_transfer: 'Transfert / Taxi', transfer: 'Transfert / Taxi',
+  dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
+  call_server: 'Appel serveur', call_barman: 'Appel barman',
+  minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
+  other: 'Autre',
 }
 
 const INCIDENT_TYPE_LABELS: Record<string, string> = {
-  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Bruit',
+  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Nuisance sonore',
   safety: 'Sécurité', other: 'Autre',
 }
 
@@ -387,7 +418,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
   | 'menu' | 'minibar' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
-  | 'wallboard-kitchen' | 'wallboard-admin'
+  | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts' | 'veille'
 
 // Special nav items that open in a new tab (external wallboard pages)
 // `short` = libellé compact utilisé par le rail latéral vertical
@@ -405,7 +436,7 @@ const NAV_SECTIONS = [
       { id: 'requests' as NavId, label: 'Demandes', short: 'Demandes', icon: Bell },
       { id: 'incidents' as NavId, label: 'Signalements', short: 'Incidents', icon: AlertTriangle },
       { id: 'feedback' as NavId, label: 'Feedback', short: 'Avis', icon: Star },
-      { id: 'voicereviews' as NavId, label: 'Avis vocale', short: 'Vocale', icon: AudioLines },
+      { id: 'voicereviews' as NavId, label: 'Avis vocal', short: 'Vocal', icon: AudioLines },
     ],
   },
   {
@@ -424,8 +455,15 @@ const NAV_SECTIONS = [
     ],
   },
   {
+    title: 'Communication',
+    items: [
+      { id: 'flashalerts' as NavId, label: 'Alertes Flash', short: 'Flash', icon: Zap },
+    ],
+  },
+  {
     title: 'Administration',
     items: [
+      { id: 'veille' as NavId, label: 'Veille', short: 'Veille', icon: TrendingUp },
       { id: 'settings' as NavId, label: 'Paramètres', short: 'Réglages', icon: Settings },
     ],
   },
@@ -578,7 +616,17 @@ export default function HotelDashboard() {
       const newRequests = nextRequests.filter((r) => !seenRequestIds.current.has(r.id))
       const newIncidents = nextIncidents.filter((i) => !seenIncidentIds.current.has(i.id))
       const newAlerts = nextAlerts.filter((a) => !seenAlertIds.current.has(a.id) && a.status === 'new')
-      if (newOrders.length > 0) { playDing(); speak(`Nouvelle commande. ${newOrders[0].locRef}.`) }
+      if (newOrders.length > 0) {
+        playDing()
+        // Sécurité #3 — Annonce vocale prioritaire pour les commandes élevées
+        // (> 25 000 FCFA) : la réception est invitée à valider humainement.
+        const hv = newOrders.find((o) => o.total > 25000)
+        if (hv) {
+          speak(`Attention, commande élevée. ${hv.locRef}. Montant ${hv.total} francs CFA.`)
+        } else {
+          speak(`Nouvelle commande. ${newOrders[0].locRef}.`)
+        }
+      }
       if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }
       if (newIncidents.length > 0) { playDing(); speak(`Nouveau signalement. ${newIncidents[0].type}.`) }
       if (newAlerts.length > 0) {
@@ -1092,13 +1140,15 @@ export default function HotelDashboard() {
               {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
               {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
-              {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} />}
+              {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} onRefresh={loadData} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'minibar' && <MinibarTab items={minibarItems} onRefresh={loadData} />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
+              {activeNav === 'flashalerts' && <FlashAlertsTab />}
+              {activeNav === 'veille' && <CompetitorWatchTab menuItems={menuItems} />}
               {activeNav === 'settings' && <SettingsTab />}
             </>
           )}
@@ -1781,9 +1831,22 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
   const [filter, setFilter] = useState<string>('all')
   const [detailOrder, setDetailOrder] = useState<HotelOrder | null>(null)
   const filtered = filter === 'all' ? orders : orders.filter((o) => o.status === filter)
+  // Sécurité #3 — Validation humaine express : commande > 25 000 FCFA.
+  // Le total est souligné visuellement (ligne orange) + badge « Commande élevée »
+  // pour alerter la réception. L'API ajoute aussi `highValue` au POST response.
+  const HIGH_VALUE_THRESHOLD = 25000
+  const highValueCount = filtered.filter((o) => o.total > HIGH_VALUE_THRESHOLD).length
 
   return (
     <div className="space-y-3">
+      {/* Sécurité #3 — Bandeau d'alerte commandes élevées */}
+      {highValueCount > 0 && (
+        <div className="flex items-center gap-2 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-3 py-2 text-xs font-bold text-[#B45309]">
+          <AlertTriangle className="size-4" />
+          {highValueCount} commande{highValueCount > 1 ? 's' : ''} élevée{highValueCount > 1 ? 's' : ''} (&gt; 25 000 FCFA) à surveiller en priorité
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {['all', 'pending', 'preparing', 'ready', 'served'].map((f) => (
           <button
@@ -1821,10 +1884,18 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                 filtered.map((o) => {
                   const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
                   const items = parseItems(o.items)
+                  const highValue = o.total > 25000
                   return (
-                    <tr key={o.id} className="border-t border-[#EAE5DC]/50 hover:bg-[#E9EEFB]/50">
+                    <tr key={o.id} className={cn('border-t border-[#EAE5DC]/50 hover:bg-[#E9EEFB]/50', highValue && 'bg-[#F59E0B]/[0.08] hover:bg-[#F59E0B]/[0.13]')}>
                       <td className="px-3 py-2.5">
-                        <p className="text-xs font-bold text-[#1D2B64]">{o.orderRef}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-[#1D2B64]">{o.orderRef}</p>
+                          {highValue && (
+                            <Badge className="bg-[#F59E0B]/20 text-[10px] text-[#B45309]" title="Commande > 25 000 FCFA">
+                              <AlertTriangle className="mr-0.5 size-2.5" /> Élevée
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(o.createdAt)}</p>
                       </td>
                       <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">
@@ -1836,7 +1907,7 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                           <span key={i} className="block">{it.qty}x {it.name}</span>
                         ))}
                       </td>
-                      <td className="px-3 py-2.5 text-right text-xs font-bold text-[#1D2B64]">{formatFCFA(o.total)}</td>
+                      <td className={cn('px-3 py-2.5 text-right text-xs font-bold', highValue ? 'text-[#B45309]' : 'text-[#1D2B64]')}>{formatFCFA(o.total)}</td>
                       <td className="px-3 py-2.5 text-center">
                         <Badge className="text-[10px]" style={{ backgroundColor: `${st.color}20`, color: st.color }}>{st.label}</Badge>
                       </td>
@@ -2340,6 +2411,7 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
                       </span>
                     ))}
                   </div>
+
                 )}
                 {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
                 <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
@@ -2356,7 +2428,7 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
 // Voice Reviews Tab — Avis vocaux déposés par les clients (capsules)
 // ============================================================
 
-function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
+function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]; onRefresh: () => void }) {
   const { toast } = useToast()
   const [items, setItems] = useState<HotelVoiceReview[]>(capsules)
   const [modFilter, setModFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all')
@@ -2364,6 +2436,11 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
 
   // Resynchronise quand le parent recharge les données (toutes les 30 s)
   useEffect(() => { setItems(capsules) }, [capsules])
+
+  const refreshAfter = () => {
+    // Recharge la liste complète depuis l'API (stats + nouveaux avis éventuels)
+    try { onRefresh() } catch { /* ignore — refresh best-effort */ }
+  }
 
   const pendingCount = items.filter((c) => (c.moderation ?? 'pending') === 'pending').length
   const unread = items.filter((c) => !c.isRead).length
@@ -2381,8 +2458,11 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
       })
       const json = await res.json()
       if (json?.ok) {
+        // 1. Mise à jour locale immédiate (UI réactive)
         setItems((prev) => prev.map((it) => (it.id === c.id ? { ...it, moderation } : it)))
-        toast({ title: moderation === 'approved' ? 'Avis publié' : 'Avis rejeté' })
+        toast({ title: moderation === 'approved' ? 'Avis validé' : 'Avis rejeté' })
+        // 2. Rafraîchit la liste complète depuis l'API (stats + sync parent)
+        refreshAfter()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Modération impossible', variant: 'destructive' })
       }
@@ -2483,26 +2563,25 @@ function VoiceReviewsTab({ capsules }: { capsules: HotelVoiceReview[] }) {
                     <audio controls preload="none" src={c.audioUrl} className="h-9 w-full max-w-sm" />
                   </div>
                 )}
-                {/* Boutons de modération */}
+                {/* Boutons de modération — Valider (vert) / Rejeter (rouge) */}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {mod !== 'approved' && (
                     <Button
                       size="sm"
                       disabled={isBusy}
                       onClick={() => handleModerate(c, 'approved')}
-                      className="h-7 bg-[#059669] px-2 text-[10px] hover:bg-[#047857]"
+                      className="h-7 bg-[#059669] px-2 text-[10px] text-white hover:bg-[#047857]"
                     >
                       {isBusy && busy?.action === 'approved' ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
-                      Approuver
+                      Valider
                     </Button>
                   )}
                   {mod !== 'rejected' && (
                     <Button
                       size="sm"
-                      variant="outline"
                       disabled={isBusy}
                       onClick={() => handleModerate(c, 'rejected')}
-                      className="h-7 border-[#DC2626]/40 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/5 hover:text-[#DC2626]"
+                      className="h-7 bg-[#DC2626] px-2 text-[10px] text-white hover:bg-[#B91C1C]"
                     >
                       {isBusy && busy?.action === 'rejected' ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
                       Rejeter
@@ -2935,6 +3014,12 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+  // Sécurité #1 — PIN chambre : pour désactiver les boutons pendant
+  // l'appel API (POST/DELETE /api/hotel/locations/[id]/pin).
+  const [pinBusyId, setPinBusyId] = useState<string | null>(null)
+  // PIN fraîchement activé — affiché en toast + dialog de confirmation
+  // avec le code à communiquer au client au check-in.
+  const [activatedPin, setActivatedPin] = useState<{ ref: string; pin: string } | null>(null)
 
   // Couleurs par type de lieu pour le bandeau dégradé des cartes QR
   const locColors: Record<string, { bg: string; text: string; img: string }> = {
@@ -3010,6 +3095,53 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
     }
   }
 
+  // ---------------------------------------------------------------
+  // Sécurité #1 — Activer / Libérer le PIN chambre
+  // ---------------------------------------------------------------
+  // POST /api/hotel/locations/[id]/pin → génère un PIN 4 chiffres,
+  // passe la chambre en status='occupied'. Le PIN est affiché en
+  // dialog pour que la réception le communique au client au check-in.
+  // DELETE /api/hotel/locations/[id]/pin → libère le PIN (check-out),
+  // passe la chambre en status='vacant'.
+  // ---------------------------------------------------------------
+  const handleActivatePin = async (id: string, ref: string) => {
+    setPinBusyId(id)
+    try {
+      const res = await fetch(`/api/hotel/locations/${id}/pin`, { method: 'POST' })
+      const json = await res.json()
+      if (json?.ok) {
+        setActivatedPin({ ref, pin: json.data.pin ?? '' })
+        toast({ title: `PIN activé — Chambre ${ref}`, description: `Code : ${json.data.pin}` })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Activation impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setPinBusyId(null)
+    }
+  }
+
+  const handleReleasePin = async (id: string, ref: string) => {
+    if (!confirm(`Libérer le PIN de la chambre ${ref} ? (check-out)`)) return
+    setPinBusyId(id)
+    try {
+      const res = await fetch(`/api/hotel/locations/${id}/pin`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: `PIN libéré — Chambre ${ref}`, description: 'La chambre est maintenant disponible (vacant).' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Libération impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setPinBusyId(null)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -3073,6 +3205,43 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                 {loc.guestName && (
                   <p className="px-4 pt-2 text-xs text-white/60">👤 {loc.guestName}</p>
                 )}
+
+                {/* Sécurité #1 — Code PIN chambre (uniquement pour les chambres) */}
+                {loc.loc === 'room' && (
+                  <div className="mx-4 mt-3 rounded-xl bg-white/[0.06] p-2.5">
+                    {loc.roomPin ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <KeyRound className="size-3.5 text-[#22C55E]" />
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-white/70">PIN actif</span>
+                          </div>
+                          <span className="rounded-md bg-[#22C55E]/20 px-2 py-0.5 font-mono text-sm font-extrabold tracking-[0.3em] text-[#22C55E]">
+                            {loc.roomPin}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => handleReleasePin(loc.id, loc.ref)}
+                          disabled={pinBusyId === loc.id}
+                          className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#DC2626]/90 px-2 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#DC2626] disabled:opacity-60"
+                        >
+                          {pinBusyId === loc.id ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
+                          Libérer (check-out)
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleActivatePin(loc.id, loc.ref)}
+                        disabled={pinBusyId === loc.id}
+                        className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#22C55E] px-2 py-1.5 text-[10px] font-bold text-white transition hover:brightness-105 disabled:opacity-60"
+                      >
+                        {pinBusyId === loc.id ? <Loader2 className="size-3 animate-spin" /> : <KeyRound className="size-3" />}
+                        Activer le PIN
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* QR code 200x200 sur fond sombre — cliquable */}
                 <div className="flex justify-center py-3">
                   <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
@@ -3180,6 +3349,44 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
             <Button onClick={handleCreate} disabled={saving} className="bg-[#2F3EA8] hover:bg-[#24349A]">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
               Créer + générer QR
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sécurité #1 — Dialog confirmation PIN activé (à communiquer au client) */}
+      <Dialog open={!!activatedPin} onOpenChange={(v) => !v && setActivatedPin(null)}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1D2B64]">
+              <KeyRound className="size-5 text-[#22C55E]" />
+              PIN activé — Chambre {activatedPin?.ref}
+            </DialogTitle>
+            <DialogDescription>
+              Communiquez ce code à 4 chiffres au client au check-in. Il sera exigé
+              pour toute commande portée sur la chambre (room service).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3 py-3">
+            <div className="rounded-2xl bg-[#22C55E]/10 px-6 py-4">
+              <span className="font-mono text-4xl font-extrabold tracking-[0.4em] text-[#22C55E]">
+                {activatedPin?.pin}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (activatedPin) navigator.clipboard?.writeText(activatedPin.pin)
+                toast({ title: 'PIN copié' })
+              }}
+            >
+              <Copy className="size-3.5" /> Copier le code
+            </Button>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => setActivatedPin(null)} className="bg-[#2F3EA8] hover:bg-[#24349A]">
+              <CheckCircle2 className="size-4" /> J'ai communiqué le code
             </Button>
           </div>
         </DialogContent>
@@ -4416,6 +4623,678 @@ function BannerTab() {
 }
 
 // ============================================================
+// Flash Alerts Tab — événements, coupures, offres (bannières PWA)
+// ============================================================
+
+const FLASH_ALERT_TYPES: Array<{ id: string; label: string; emoji: string; color: string }> = [
+  { id: 'event', label: 'Événement', emoji: '🎉', color: '#A855F7' },
+  { id: 'maintenance', label: 'Maintenance', emoji: '🔧', color: '#F59E0B' },
+  { id: 'offer', label: 'Offre', emoji: '🎁', color: '#059669' },
+]
+
+const FLASH_TARGET_LOCS: Array<{ id: string; label: string }> = [
+  { id: 'all', label: 'Tous les emplacements' },
+  { id: 'room', label: 'Chambres' },
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'pool', label: 'Piscine' },
+  { id: 'bar', label: 'Bar' },
+  { id: 'spa', label: 'Spa' },
+]
+
+function FlashAlertsTab() {
+  const { toast } = useToast()
+  const [alerts, setAlerts] = useState<HotelFlashAlert[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    type: 'event',
+    title: '',
+    message: '',
+    emoji: '',
+    targetLoc: 'all',
+    endAt: '',
+  })
+
+  const loadAlerts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/alerts?kind=flash', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setAlerts(json.data.alerts ?? [])
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { loadAlerts() }, [loadAlerts])
+
+  const resetForm = () => {
+    setForm({
+      type: 'event',
+      title: '',
+      message: '',
+      emoji: '',
+      targetLoc: 'all',
+      endAt: '',
+    })
+    setEditingId(null)
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setDialogOpen(true)
+  }
+
+  const openEdit = (a: HotelFlashAlert) => {
+    setForm({
+      type: a.type,
+      title: a.title,
+      message: a.message ?? '',
+      emoji: a.emoji ?? '',
+      targetLoc: a.targetLoc,
+      endAt: a.endAt ? a.endAt.slice(0, 16) : '',
+    })
+    setEditingId(a.id)
+    setDialogOpen(true)
+  }
+
+  const handleSubmit = async () => {
+    if (form.title.trim().length < 2) {
+      toast({ title: 'Titre requis', description: 'Min. 2 caractères' })
+      return
+    }
+    setSaving(true)
+    try {
+      const payload: Record<string, unknown> = {
+        kind: 'flash',
+        type: form.type,
+        title: form.title.trim(),
+        message: form.message.trim() || null,
+        emoji: form.emoji.trim() || null,
+        targetLoc: form.targetLoc,
+        endAt: form.endAt ? new Date(form.endAt).toISOString() : null,
+      }
+      if (editingId) {
+        // PATCH (update fields) — on envoie le payload sans `kind` (kind reste en query)
+        const res = await fetch(`/api/hotel/alerts/${editingId}?kind=flash`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Alerte mise à jour' })
+          setDialogOpen(false)
+          resetForm()
+          loadAlerts()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
+      } else {
+        const res = await fetch('/api/hotel/alerts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Alerte créée', description: 'Elle est active immédiatement sur la PWA.' })
+          setDialogOpen(false)
+          resetForm()
+          loadAlerts()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleActive = async (a: HotelFlashAlert) => {
+    try {
+      const res = await fetch(`/api/hotel/alerts/${a.id}?kind=flash`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !a.isActive }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: a.isActive ? 'Alerte désactivée' : 'Alerte activée' })
+        loadAlerts()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const handleDelete = async (a: HotelFlashAlert) => {
+    if (!window.confirm(`Supprimer l'alerte « ${a.title} » ?`)) return
+    try {
+      const res = await fetch(`/api/hotel/alerts/${a.id}?kind=flash`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Alerte supprimée' })
+        loadAlerts()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="size-7 animate-spin text-[#2F3EA8]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête + action créer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+            <Zap className="size-4 text-[#A855F7]" /> Alertes Flash
+          </h2>
+          <p className="mt-0.5 text-[11px] text-[#8A94B8]">
+            Messages éphémères (événements, coupures, offres) affichés en bannière sur la PWA client.
+          </p>
+        </div>
+        <Button onClick={openCreate} className="bg-[#7C3AED] hover:bg-[#6D28D9]">
+          <Plus className="size-4" /> Nouvelle alerte
+        </Button>
+      </div>
+
+      {/* Tableau des alertes */}
+      {alerts.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-white py-16 text-[#8A94B8] shadow-sm">
+          <span className="flex size-16 items-center justify-center rounded-full bg-[#F3E8FF]">
+            <Zap className="size-8 text-[#A855F7]" />
+          </span>
+          <p className="mt-3 text-base font-extrabold text-[#1D2B64]">Aucune alerte flash</p>
+          <p className="text-xs">Créez votre première alerte pour qu&apos;elle apparaisse sur la PWA client.</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wide text-[#8A94B8]">
+                <tr>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Titre</th>
+                  <th className="px-4 py-3">Cible</th>
+                  <th className="px-4 py-3">Fin</th>
+                  <th className="px-4 py-3 text-center">Active</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E3E8F4]">
+                {alerts.map((a) => {
+                  const tInfo = FLASH_ALERT_TYPES.find((t) => t.id === a.type)
+                  const tLoc = FLASH_TARGET_LOCS.find((t) => t.id === a.targetLoc)
+                  return (
+                    <tr key={a.id} className="transition hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
+                          style={{ backgroundColor: tInfo?.color ?? '#8A94B8' }}
+                        >
+                          {tInfo?.emoji} {tInfo?.label ?? a.type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#1D2B64]">{a.emoji ? `${a.emoji} ` : ''}{a.title}</p>
+                        {a.message && <p className="text-[11px] text-[#8A94B8] line-clamp-1">{a.message}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold text-[#1D2B64]">{tLoc?.label ?? a.targetLoc}</td>
+                      <td className="px-4 py-3 text-xs text-[#8A94B8]">
+                        {a.endAt ? new Date(a.endAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <Switch checked={a.isActive} onCheckedChange={() => toggleActive(a)} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(a)} className="size-8 p-0 text-[#2F3EA8]">
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => handleDelete(a)} className="size-8 p-0 text-[#DC2626]">
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {/* Mobile cards */}
+          <div className="divide-y divide-[#E3E8F4] md:hidden">
+            {alerts.map((a) => {
+              const tInfo = FLASH_ALERT_TYPES.find((t) => t.id === a.type)
+              const tLoc = FLASH_TARGET_LOCS.find((t) => t.id === a.targetLoc)
+              return (
+                <div key={a.id} className="p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white"
+                        style={{ backgroundColor: tInfo?.color ?? '#8A94B8' }}
+                      >
+                        {tInfo?.emoji} {tInfo?.label ?? a.type}
+                      </span>
+                      <p className="mt-2 font-bold text-[#1D2B64]">{a.emoji ? `${a.emoji} ` : ''}{a.title}</p>
+                      {a.message && <p className="text-[11px] text-[#8A94B8]">{a.message}</p>}
+                      <p className="mt-1 text-[10px] text-[#8A94B8]">
+                        Cible : {tLoc?.label ?? a.targetLoc}
+                        {a.endAt && ` · Fin : ${new Date(a.endAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+                      </p>
+                    </div>
+                    <Switch checked={a.isActive} onCheckedChange={() => toggleActive(a)} />
+                  </div>
+                  <div className="mt-3 flex items-center justify-end gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(a)} className="text-[#2F3EA8]">
+                      <Pencil className="size-3.5" /> Modifier
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => handleDelete(a)} className="text-[#DC2626]">
+                      <Trash2 className="size-3.5" /> Supprimer
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Dialog créer / modifier */}
+      <Dialog open={dialogOpen} onOpenChange={(v) => { setDialogOpen(v); if (!v) resetForm() }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1D2B64]">
+              <Zap className="size-4 text-[#A855F7]" />
+              {editingId ? 'Modifier l\'alerte' : 'Nouvelle alerte flash'}
+            </DialogTitle>
+            <DialogDescription>
+              Les alertes actives s&apos;affichent en bannière sur la PWA client (en-tête violet, sous le header).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Type</Label>
+              <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FLASH_ALERT_TYPES.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.emoji} {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Titre</Label>
+              <Input className="mt-1" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="Ex: Happy Hour -20% sur les cocktails" maxLength={200} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Message (optionnel)</Label>
+              <Textarea className="mt-1" rows={2} value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))} placeholder="Détails de l'alerte…" maxLength={1000} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Emoji (optionnel)</Label>
+                <Input className="mt-1" value={form.emoji} onChange={(e) => setForm((f) => ({ ...f, emoji: e.target.value }))} placeholder="⚡ 🎉 🎁 🔧" maxLength={16} />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Cible</Label>
+                <Select value={form.targetLoc} onValueChange={(v) => setForm((f) => ({ ...f, targetLoc: v }))}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FLASH_TARGET_LOCS.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Date/heure de fin (optionnel)</Label>
+              <Input className="mt-1" type="datetime-local" value={form.endAt} onChange={(e) => setForm((f) => ({ ...f, endAt: e.target.value }))} />
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/40">Laissez vide pour une alerte perpetuelle (jusqu&apos;à désactivation).</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setDialogOpen(false); resetForm() }}>
+              Annuler
+            </Button>
+            <Button onClick={handleSubmit} disabled={saving} className="bg-[#7C3AED] hover:bg-[#6D28D9]">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editingId ? 'Enregistrer' : 'Créer l\'alerte'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ============================================================
+// Veille Concurrentielle (CompetitorWatchTab)
+// ------------------------------------------------------------
+// Veille manuelle des prix des hôtels concurrents.
+//  • Liste des concurrents (nom + URL) stockée en localStorage —
+//    pas de backend dédié (simple, léger, par hôtelier).
+//  • Pour chaque concurrent : bouton « Rechercher le prix » qui
+//    interroge /api/hotel/competitor-search (web search via
+//    z-ai-web-dev-sdk).
+//  • Résultats affichés dans une table : Hôtel | Prix estimé |
+//    Dernière recherche.
+//  • Comparaison avec le prix moyen des plats du menu de l'hôtel
+//    (proxy rapide du positionnement tarifaire — pas idéal mais
+//    évite une saisie manuelle supplémentaire).
+// ============================================================
+
+interface Competitor {
+  id: string
+  name: string
+  url: string
+  // Prix extrait du snippet de recherche (string brute) — null si non trouvé
+  priceEstimate: string | null
+  lastSearchedAt: string | null
+  // Snippet source le plus pertinent (premier résultat avec « FCFA » / « € » / « XOF »)
+  snippet: string | null
+}
+
+const COMPETITOR_LS_KEY = 'hotel_competitors_v1'
+
+function loadCompetitors(): Competitor[] {
+  try {
+    const raw = localStorage.getItem(COMPETITOR_LS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((c): c is Competitor =>
+      c && typeof c === 'object' &&
+      typeof c.id === 'string' && typeof c.name === 'string' && typeof c.url === 'string'
+    )
+  } catch { return [] }
+}
+
+function saveCompetitors(items: Competitor[]) {
+  try { localStorage.setItem(COMPETITOR_LS_KEY, JSON.stringify(items)) } catch { /* ignore */ }
+}
+
+/**
+ * Extrait une estimation de prix depuis un texte libre (snippet web search).
+ * Cherche des motifs : « 35 000 FCFA », « 35000 F », « 120 € », « XOF 40000 ».
+ * Retourne une string lisible (ex: "35 000 FCFA") ou null si rien trouvé.
+ */
+function extractPrice(text: string): string | null {
+  if (!text) return null
+  // Motif « NNN NNN FCFA » (ou NNNN FCFA, ou N NNN F CFA)
+  const fcfa = text.match(/(\d[\d\s.,]*)\s*(?:FCFA|F\s*CFA|CFA|XOF)/i)
+  if (fcfa) {
+    const num = fcfa[1].replace(/[^\d]/g, '')
+    if (num && num.length >= 3) return `${parseInt(num, 10).toLocaleString('fr-FR')} FCFA`
+  }
+  // Motif euros
+  const eur = text.match(/(\d[\d\s.,]*)\s*€/i)
+  if (eur) {
+    const num = eur[1].replace(/[^\d]/g, '')
+    if (num) return `${parseInt(num, 10).toLocaleString('fr-FR')} €`
+  }
+  // Motif « à partir de NNNN » ou « dès NNNN »
+  const from = text.match(/(?:à partir de|dès|dès un|à partir d')\s*(\d[\d\s.,]*)/i)
+  if (from) {
+    const num = from[1].replace(/[^\d]/g, '')
+    if (num && num.length >= 3) return `${parseInt(num, 10).toLocaleString('fr-FR')} FCFA`
+  }
+  return null
+}
+
+function CompetitorWatchTab({ menuItems }: { menuItems: HotelMenuItem[] }) {
+  const { toast } = useToast()
+  const [competitors, setCompetitors] = useState<Competitor[]>([])
+  const [newName, setNewName] = useState('')
+  const [newUrl, setNewUrl] = useState('')
+  const [searchingId, setSearchingId] = useState<string | null>(null)
+  const [hotelName, setHotelName] = useState<string>('')
+
+  // Chargement initial : localStorage + nom de l'hôtel (pour comparaison)
+  useEffect(() => {
+    setCompetitors(loadCompetitors())
+    fetch('/api/hotel/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && j.data?.hotel?.name) setHotelName(j.data.hotel.name) })
+      .catch(() => { /* ignore */ })
+  }, [])
+
+  const persist = (next: Competitor[]) => {
+    setCompetitors(next)
+    saveCompetitors(next)
+  }
+
+  const addCompetitor = () => {
+    const name = newName.trim()
+    const url = newUrl.trim()
+    if (!name) {
+      toast({ title: 'Nom requis', description: 'Indiquez le nom du concurrent.' })
+      return
+    }
+    if (competitors.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      toast({ title: 'Concurrent déjà ajouté', description: `${name} est déjà dans votre veille.` })
+      return
+    }
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    persist([{ id, name, url, priceEstimate: null, lastSearchedAt: null, snippet: null }, ...competitors])
+    setNewName('')
+    setNewUrl('')
+  }
+
+  const removeCompetitor = (id: string) => {
+    persist(competitors.filter((c) => c.id !== id))
+  }
+
+  const searchPrice = async (c: Competitor) => {
+    setSearchingId(c.id)
+    try {
+      const query = `${c.name} Dakar prix chambre`
+      const res = await fetch('/api/hotel/competitor-search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      })
+      const json = await res.json()
+      if (!json?.ok) {
+        toast({ title: 'Recherche impossible', description: json?.error ?? 'Réessayez plus tard.', variant: 'destructive' })
+        return
+      }
+      const results: Array<{ title?: string; url?: string; snippet?: string }> = json.data?.results ?? []
+      if (results.length === 0) {
+        toast({ title: 'Aucun résultat', description: `Aucun prix trouvé pour « ${c.name} ».` })
+      }
+      // Parcourt les snippets jusqu'à en trouver un avec un prix exploitable
+      let price: string | null = null
+      let snippet: string | null = null
+      for (const r of results) {
+        const text = `${r.title ?? ''} ${r.snippet ?? ''}`
+        const p = extractPrice(text)
+        if (p) { price = p; snippet = (r.snippet ?? r.title ?? '').slice(0, 240); break }
+      }
+      // Si aucun prix exploitable : on garde le 1er snippet comme info
+      if (!snippet) snippet = (results[0]?.snippet ?? results[0]?.title ?? '').slice(0, 240)
+
+      persist(competitors.map((it) =>
+        it.id === c.id
+          ? { ...it, priceEstimate: price, lastSearchedAt: new Date().toISOString(), snippet }
+          : it,
+      ))
+      if (price) {
+        toast({ title: 'Prix estimé', description: `${c.name} : ${price}` })
+      } else {
+        toast({ title: 'Aucun prix exploitable', description: 'Voir les snippets pour analyse manuelle.' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSearchingId(null)
+    }
+  }
+
+  // Prix moyen des plats du menu (proxy de positionnement tarifaire)
+  const avgMenuPrice = useMemo(() => {
+    const prices = menuItems.map((m) => m.price).filter((p) => p > 0)
+    if (prices.length === 0) return null
+    return Math.round(prices.reduce((s, p) => s + p, 0) / prices.length)
+  }, [menuItems])
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+          <TrendingUp className="size-4 text-[#2F3EA8]" /> Veille concurrentielle
+        </h2>
+        <p className="mt-1 text-xs text-[#1A1A1A]/60">
+          Ajoutez les hôtels concurrents et lancez une recherche de prix public (web search IA).
+          Les données restent dans ce navigateur (localStorage) — veille manuelle, sans back-office.
+        </p>
+      </div>
+
+      {/* Référence : prix moyen du menu (proxy tarifaire de l'hôtel) */}
+      <div className="rounded-xl bg-[#E3E8FA] p-4">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-[#1D2B64]/60">Votre positionnement</p>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className="text-2xl font-extrabold text-[#2F3EA8]">
+            {avgMenuPrice ? formatFCFA(avgMenuPrice) : '—'}
+          </span>
+          <span className="text-[10px] text-[#1A1A1A]/60">
+            prix moyen d&apos;un plat de votre menu ({menuItems.length} référencés){hotelName ? ` · ${hotelName}` : ''}
+          </span>
+        </div>
+      </div>
+
+      {/* Ajout d'un concurrent */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">Ajouter un concurrent</p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+          <Input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Hôtel Le Baobab"
+            onKeyDown={(e) => { if (e.key === 'Enter') addCompetitor() }}
+          />
+          <Input
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            placeholder="https://www.booking.com/… (optionnel)"
+            onKeyDown={(e) => { if (e.key === 'Enter') addCompetitor() }}
+          />
+          <Button onClick={addCompetitor} className="bg-[#2F3EA8] hover:bg-[#24349A]">
+            <Plus className="size-4" /> Ajouter
+          </Button>
+        </div>
+      </div>
+
+      {/* Table des concurrents */}
+      {competitors.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#E3E8F4] bg-white p-10 text-center">
+          <TrendingUp className="mx-auto size-8 text-[#8A94B8]" />
+          <p className="mt-2 text-sm font-bold text-[#1D2B64]">Aucun concurrent suivi</p>
+          <p className="mt-1 text-xs text-[#1A1A1A]/50">Ajoutez votre premier concurrent ci-dessus pour démarrer la veille.</p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F5F7FC] text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/60">
+              <tr>
+                <th className="px-4 py-2.5">Hôtel</th>
+                <th className="px-4 py-2.5">Prix estimé</th>
+                <th className="px-4 py-2.5">Dernière recherche</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E3E8F4]">
+              {competitors.map((c) => (
+                <tr key={c.id} className="align-top">
+                  <td className="px-4 py-3">
+                    <p className="font-bold text-[#1D2B64]">{c.name}</p>
+                    {c.url && (
+                      <a
+                        href={c.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] text-[#2F3EA8] hover:underline"
+                      >
+                        <ExternalLink className="size-3" /> {c.url.replace(/^https?:\/\//, '').slice(0, 40)}
+                      </a>
+                    )}
+                    {c.snippet && (
+                      <p className="mt-1 max-w-md text-[10px] text-[#1A1A1A]/50 line-clamp-2">{c.snippet}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {c.priceEstimate ? (
+                      <span className="font-extrabold text-[#059669]">{c.priceEstimate}</span>
+                    ) : (
+                      <span className="text-[#8A94B8]">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-[#1A1A1A]/60">
+                    {c.lastSearchedAt ? timeAgo(c.lastSearchedAt) : 'Jamais'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => searchPrice(c)}
+                        disabled={searchingId === c.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F3EA8] px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#24349A] disabled:opacity-60"
+                      >
+                        {searchingId === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
+                        Rechercher
+                      </button>
+                      <button
+                        onClick={() => removeCompetitor(c.id)}
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#DC2626] transition hover:bg-[#DC2626]/10"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="text-[10px] text-[#1A1A1A]/40">
+        Les prix extraits proviennent de snippets publics (Booking, Jumago, TripAdvisor…).
+        Ils sont indicatifs et peuvent ne pas refléter le tarif exact du jour.
+      </p>
+    </div>
+  )
+}
+
+// ============================================================
 // Settings Tab (Paramètres — fonctionnels)
 // ============================================================
 
@@ -4428,6 +5307,7 @@ function SettingsTab() {
   const [form, setForm] = useState({
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
+    wifiNetwork: '', wifiPassword: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -4449,6 +5329,8 @@ function SettingsTab() {
           seoTitle: h.seoTitle ?? '',
           seoDescription: h.seoDescription ?? '',
           seoKeywords: h.seoKeywords ?? '',
+          wifiNetwork: h.wifiNetwork ?? '',
+          wifiPassword: h.wifiPassword ?? '',
         })
       }
     } catch { /* ignore */ }
@@ -4507,6 +5389,8 @@ function SettingsTab() {
           seoTitle: form.seoTitle.trim() || null,
           seoDescription: form.seoDescription.trim() || null,
           seoKeywords: form.seoKeywords.trim() || null,
+          wifiNetwork: form.wifiNetwork.trim() || null,
+          wifiPassword: form.wifiPassword.trim() || null,
         }),
       })
       const json = await res.json()
@@ -4559,6 +5443,24 @@ function SettingsTab() {
           <div>
             <Label className="text-xs font-semibold text-[#1A1A1A]/70">Google Business URL (avis ≥ 4 étoiles)</Label>
             <Input className="mt-1" value={form.googleReviewUrl} onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))} placeholder="https://www.google.com/maps/place/..." />
+          </div>
+        </div>
+
+        {/* Wi-Fi de l'hôtel — affiché sur la PWA client avec bouton copier */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            <Wifi className="size-3.5" /> Wi-Fi de l&apos;hôtel
+          </p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Affiché en carte dédiée sur l&apos;application client (mode chambre) avec un bouton « Copier » pour le mot de passe.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du réseau (SSID)</Label>
+              <Input className="mt-1" value={form.wifiNetwork} onChange={(e) => setForm((f) => ({ ...f, wifiNetwork: e.target.value }))} placeholder="HôtelBaobab_Guest" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Mot de passe</Label>
+              <Input className="mt-1" value={form.wifiPassword} onChange={(e) => setForm((f) => ({ ...f, wifiPassword: e.target.value }))} placeholder="••••••••" />
+            </div>
           </div>
         </div>
 

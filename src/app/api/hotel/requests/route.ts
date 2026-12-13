@@ -32,9 +32,12 @@ const VALID_TYPES = new Set([
   'laundry',
   'dnd',              // Ne pas déranger (bloque les visites + notifie la gouvernante)
   'dnd_off',          // Fin du mode Ne pas déranger
-  'late_checkout',    // Départ tardif demandé
+  // --- Préparer mon départ (conciergerie PWA) ---
+  'late_checkout',    // Départ tardif (check-out prolongé)
   'luggage',          // Bagages — monter / garder / porter en bas
-  'transfer',         // Transfert taxi-aéroport à l'heure du vol
+  'taxi_transfer',    // Réservation taxi / transfert (formulaires détaillés départ)
+  'transfer',         // Transfert taxi-aéroport à l'heure du vol (compat ancienne version)
+  // --- Spécifiques (compat version locale) ---
   'minibar_restock',  // Réassort minibar en chambre
   'partner_booking',  // Réservation / devis chez un partenaire local
   'other',
@@ -101,9 +104,38 @@ function serializeRequest(r: {
 }
 
 // ---------------------------------------------------------------
-// GET — liste des demandes (guarded)
+// GET — liste des demandes
+// ---------------------------------------------------------------
+//  • Si ?qrToken=<token> présent → PUBLIC : on dérive hotelId depuis
+//    HotelLocation et on filtre les demandes de ce token uniquement
+//    (utilisée par la vue « Mes commandes » du PWA client).
+//  • Sinon → guarded requireHotelStaff : liste complète de l'hôtel.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
+  const url = new URL(req.url)
+  const qrToken = url.searchParams.get('qrToken')
+
+  // --- Mode PUBLIC : Mes demandes par qrToken ---
+  if (qrToken && qrToken.trim().length > 0) {
+    const location = await db.hotelLocation.findUnique({
+      where: { qrToken: qrToken.trim() },
+      select: { hotelId: true, qrToken: true },
+    })
+    if (!location) return fail('Emplacement introuvable pour ce qrToken', 404)
+
+    const requests = await db.hotelServiceRequest.findMany({
+      where: { qrToken: location.qrToken, hotelId: location.hotelId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    })
+
+    return ok({
+      requests: requests.map(serializeRequest),
+      count: requests.length,
+    })
+  }
+
+  // --- Mode guarded : dashboard ---
   const ctx = await requireHotelStaff(req)
   if (!ctx) return unauthorized()
   const { hotelId } = ctx
@@ -145,7 +177,10 @@ export async function POST(req: NextRequest) {
   }
 
   if (typeof b.type !== 'string' || !VALID_TYPES.has(b.type)) {
-    return fail('type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | dnd | late_checkout | luggage | transfer | minibar_restock | partner_booking | other)', 400)
+    return fail(
+      'type invalide (housekeeping | spa | restaurant_booking | concierge | wakeup | laundry | dnd | late_checkout | luggage | taxi_transfer | transfer | minibar_restock | partner_booking | other)',
+      400,
+    )
   }
 
   const details =

@@ -10,11 +10,15 @@
 //
 // POST  (PUBLIC — PWA client via QR scan)
 //   Body : { qrToken, items: [{itemId, name, price, qty}], total,
-//            paymentMode, notes?, guestName?, guestPhone? }
+//            paymentMode, notes?, guestName?, guestPhone?,
+//            pin? (chambre), deviceToken? (rate limiting) }
 //   - Résout HotelLocation par qrToken → dérive hotelId, loc, locRef.
+//   - Sécurité #1 : si loc='room' + paymentMode='room' + roomPin actif,
+//     valide le pin fourni (sinon retourne { ok:false, needPin:true }, 403).
+//   - Sécurité #4 : rate limiting — max 2 commandes 'pending' par deviceToken.
 //   - Génère orderRef = "CMD-" + 6 chars alphanum.
-//   - Persiste items en JSON.
-//   - Retourne { order } (201).
+//   - Persiste items en JSON + deviceToken.
+//   - Retourne { order, highValue } (201) avec highValue = total > 25000.
 // ============================================================
 
 import { NextRequest } from 'next/server'
@@ -113,15 +117,50 @@ function serializeOrder(o: {
 }
 
 // ---------------------------------------------------------------
-// GET — liste des commandes (guarded)
+// GET — liste des commandes
+// ---------------------------------------------------------------
+//  • Si ?qrToken=<token> présent → PUBLIC : on dérive hotelId depuis
+//    HotelLocation et on filtre les commandes de ce token uniquement
+//    (utilisée par la vue « Mes commandes » du PWA client).
+//  • Sinon → guarded requireHotelStaff : liste complète de l'hôtel.
 // ---------------------------------------------------------------
 export async function GET(req: NextRequest) {
+  const url = new URL(req.url)
+  const status = url.searchParams.get('status')
+  const qrToken = url.searchParams.get('qrToken')
+
+  // --- Mode PUBLIC : Mes commandes par qrToken ---
+  if (qrToken && qrToken.trim().length > 0) {
+    const location = await db.hotelLocation.findUnique({
+      where: { qrToken: qrToken.trim() },
+      select: { hotelId: true, qrToken: true },
+    })
+    if (!location) return fail('Emplacement introuvable pour ce qrToken', 404)
+
+    const where: { qrToken: string; hotelId: string; status?: string } = {
+      qrToken: location.qrToken,
+      hotelId: location.hotelId,
+    }
+    if (status && VALID_STATUSES.has(status)) {
+      where.status = status
+    }
+
+    const orders = await db.hotelOrder.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    })
+
+    return ok({
+      orders: orders.map(serializeOrder),
+      count: orders.length,
+    })
+  }
+
+  // --- Mode guarded : dashboard ---
   const ctx = await requireHotelStaff(req)
   if (!ctx) return unauthorized()
   const { hotelId } = ctx
-
-  const url = new URL(req.url)
-  const status = url.searchParams.get('status')
 
   const where: { hotelId: string; status?: string } = { hotelId }
   if (status && VALID_STATUSES.has(status)) {
@@ -156,9 +195,12 @@ export async function POST(req: NextRequest) {
     items?: Array<{ itemId?: unknown; name?: unknown; price?: unknown; qty?: unknown; photoUrl?: unknown }>
     total?: unknown
     paymentMode?: unknown
+    channel?: unknown
     notes?: unknown
     guestName?: unknown
     guestPhone?: unknown
+    pin?: unknown         // Sécurité #1 — code PIN chambre (4 chiffres)
+    deviceToken?: unknown // Sécurité #4 — identifiant appareil (rate limiting)
   }
 
   // --- qrToken (obligatoire) ---
@@ -274,6 +316,48 @@ export async function POST(req: NextRequest) {
     return fail('Emplacement introuvable pour ce qrToken', 404)
   }
 
+  // -----------------------------------------------------------
+  // Sécurité #1 — Code PIN dynamique de chambre
+  // -----------------------------------------------------------
+  // Si la commande est passée depuis une chambre (loc='room') ET
+  // portée sur la chambre (paymentMode='room'), on exige le PIN
+  // 4 chiffres que la réception a activé au check-in. Sans PIN
+  // correct → 403 { needPin: true } ; le PWA ouvre alors le dialog
+  // de saisie du PIN.
+  // -----------------------------------------------------------
+  if (location.loc === 'room' && paymentMode === 'room' && location.roomPin) {
+    const pin =
+      typeof b.pin === 'string' ? b.pin.trim().slice(0, 4) : ''
+    if (!pin || pin !== location.roomPin) {
+      return fail('PIN requis', 403, { needPin: true })
+    }
+  }
+
+  // -----------------------------------------------------------
+  // Sécurité #4 — Rate limiting par deviceToken
+  // -----------------------------------------------------------
+  // Un même appareil ne peut pas avoir plus de 2 commandes en
+  // attente (status='pending') dans le même hôtel. Cela empêche
+  // un client (ou un script) de spammer la cuisine. Le deviceToken
+  // est généré côté PWA et stocké en localStorage.
+  // -----------------------------------------------------------
+  const deviceToken =
+    typeof b.deviceToken === 'string' && b.deviceToken.trim().length > 0
+      ? b.deviceToken.trim().slice(0, 80)
+      : null
+
+  if (deviceToken) {
+    const pendingCount = await db.hotelOrder.count({
+      where: { deviceToken, status: 'pending', hotelId: location.hotelId },
+    })
+    if (pendingCount >= 2) {
+      return fail(
+        "Vous avez déjà 2 commandes en attente. Veuillez attendre qu'elles soient traitées.",
+        429,
+      )
+    }
+  }
+
   // --- Génération de la référence ---
   const orderRef = await genUniqueOrderRef()
   if (!orderRef) {
@@ -291,6 +375,7 @@ export async function POST(req: NextRequest) {
       locRef: location.ref,
       guestName,
       guestPhone,
+      deviceToken,
       items: JSON.stringify(items),
       total,
       paymentMode,
@@ -300,5 +385,10 @@ export async function POST(req: NextRequest) {
     },
   })
 
-  return ok({ order: serializeOrder(order) }, 201)
+  // --- Sécurité #3 — Flag « commande élevée » (> 25 000 FCFA) ---
+  // Le dashboard s'en sert pour mettre en avant la ligne + émettre
+  // une notification sonore dédiée (validation humaine express).
+  const highValue = total > 25000
+
+  return ok({ order: serializeOrder(order), highValue }, 201)
 }

@@ -101,6 +101,23 @@ type WallBooking = {
   createdAt: string
 }
 
+// Libellés humains en français pour les types techniques
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
+  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
+  late_checkout: 'Départ tardif', luggage: 'Bagages', taxi_transfer: 'Transfert / Taxi',
+  transfer: 'Transfert / Taxi',
+  dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
+  call_server: 'Appel serveur', call_barman: 'Appel barman',
+  minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
+  other: 'Autre',
+}
+
+const INCIDENT_TYPE_LABELS: Record<string, string> = {
+  maintenance: 'Maintenance', cleanliness: 'Propreté', noise: 'Nuisance sonore',
+  safety: 'Sécurité', other: 'Autre',
+}
+
 type WallboardData = {
   pendingOrders: number
   preparingOrders: number
@@ -537,7 +554,7 @@ export default function HotelWallboardAdmin() {
           <SignKPI arrow={ArrowRight} icon={Bell} label="Demandes" value={data?.activeRequests ?? 0} sub="actives" />
           <SignKPI arrow={ArrowUpRight} icon={BellRing} label="Notifications" value={data?.newAlerts ?? 0} sub="non traitées" />
           <SignKPI arrow={ArrowDownLeft} icon={AlertTriangle} label="Incidents" value={data?.unresolvedIncidents ?? 0} sub="non résolus" />
-          <SignKPI arrow={ArrowLeft} icon={MessageCircle} label="Conciergerie" value={data?.unreadConciergeMessages ?? 0} sub="non lus" />
+          <SignKPI arrow={null} icon={MessageCircle} label="Conciergerie" value={data?.unreadConciergeMessages ?? 0} sub="non lus" />
           <SignKPI arrow={ArrowUpLeft} icon={CalendarCheck} label="Réservations" value={data?.pendingBookings ?? 0} sub="à confirmer" />
           <SignKPI arrow={ArrowUpLeft} icon={Star} label="Satisfaction" value={data?.todayStats?.avgStars ?? '—'} sub={`${data?.todayStats?.feedbacksToday ?? 0} avis`} />
         </div>
@@ -631,7 +648,7 @@ export default function HotelWallboardAdmin() {
                   <SignRow key={r.id} highlight={r.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{r.requestRef} · {r.type}</p>
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{r.requestRef} · {REQUEST_TYPE_LABELS[r.type] ?? r.type}</p>
                       <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
                     </div>
                     <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
@@ -657,7 +674,7 @@ export default function HotelWallboardAdmin() {
                   <SignRow key={i.id} highlight={i.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{i.incidentRef} · {i.type}</p>
+                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{i.incidentRef} · {INCIDENT_TYPE_LABELS[i.type] ?? i.type}</p>
                       <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
                     </div>
                     <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
@@ -672,7 +689,7 @@ export default function HotelWallboardAdmin() {
 
           {/* Conciergerie */}
           <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={ArrowLeft} icon={MessageCircle} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} alert={!!data && (data.unreadConciergeMessages ?? 0) > 0} />
+            <SignPanel arrow={null} icon={MessageCircle} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} alert={!!data && (data.unreadConciergeMessages ?? 0) > 0} />
             <div className="space-y-2">
               {(data?.recentMessages ?? []).slice(0, 6).map((m) => (
                 <SignRow key={m.id} highlight={!m.read}>

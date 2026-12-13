@@ -176,11 +176,20 @@ export async function getSessionUser(req: NextRequest): Promise<SessionUser | nu
   }
 }
 
-/** Réponses JSON standardisées : { ok: true, data } | { ok: false, error } */
+/** Réponses JSON standardisées : { ok: true, data } | { ok: false, error, ...extra } */
 export function ok(data: unknown = null, status = 200) {
   return NextResponse.json({ ok: true, data }, { status })
 }
 
-export function fail(error: string, status = 400) {
-  return NextResponse.json({ ok: false, error }, { status })
+/**
+ * Réponse d'erreur standardisée.
+ *
+ * @param error   Message court affiché côté UI.
+ * @param status  Code HTTP (défaut 400).
+ * @param extra   Champs complémentaires fusionnés dans le payload
+ *                (ex: `{ needPin: true }` pour signaler au PWA qu'il
+ *                doit ouvrir le dialog de saisie du PIN chambre).
+ */
+export function fail(error: string, status = 400, extra?: Record<string, unknown>) {
+  return NextResponse.json({ ok: false, error, ...(extra ?? {}) }, { status })
 }
