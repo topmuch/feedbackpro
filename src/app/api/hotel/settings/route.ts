@@ -40,6 +40,7 @@ function serializeHotel(h: {
   conciergePhone: string | null
   primaryColor: string
   accentColor: string
+  qrTheme: string
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
@@ -64,6 +65,7 @@ function serializeHotel(h: {
     conciergePhone: h.conciergePhone,
     primaryColor: h.primaryColor,
     accentColor: h.accentColor,
+    qrTheme: h.qrTheme ?? 'classic',
     bannerRoomUrl: h.bannerRoomUrl,
     bannerRestaurantUrl: h.bannerRestaurantUrl,
     bannerPoolUrl: h.bannerPoolUrl,
@@ -114,6 +116,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.googleReviewUrl === 'string') data.googleReviewUrl = b.googleReviewUrl.trim().slice(0, 500) || null
   if (typeof b.primaryColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(b.primaryColor)) data.primaryColor = b.primaryColor
   if (typeof b.accentColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(b.accentColor)) data.accentColor = b.accentColor
+  if (typeof b.qrTheme === 'string' && ['classic', 'mint'].includes(b.qrTheme)) data.qrTheme = b.qrTheme
   if (typeof b.bannerRoomUrl === 'string') data.bannerRoomUrl = b.bannerRoomUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerRestaurantUrl === 'string') data.bannerRestaurantUrl = b.bannerRestaurantUrl.trim().slice(0, 1000) || null
   if (typeof b.bannerPoolUrl === 'string') data.bannerPoolUrl = b.bannerPoolUrl.trim().slice(0, 1000) || null

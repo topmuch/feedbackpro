@@ -28,6 +28,7 @@ import {
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
   Zap, Luggage, Plane, Wine, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer,
+  Home, Search, Wifi, Car, ConciergeBell, MapPin,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -64,6 +65,8 @@ type HotelConfig = {
   lng: number | null
   city?: string | null
   flashMessage?: string | null
+  // Design des pages QR — « classic » (Navy Signature) ou « mint » (Travel Mint)
+  qrTheme?: string
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
@@ -202,7 +205,49 @@ type Palette = {
   btnOutline: string
 }
 
-function paletteFor(theme: HotelTheme): Palette {
+function paletteFor(theme: HotelTheme, mint = false): Palette {
+  if (mint && theme === 'dark') {
+    // --- Travel Mint — variante sombre (vert profond + émeraude) ---
+    return {
+      page: 'bg-gradient-to-b from-[#0A1F16] via-[#0C271C] to-[#08130E] text-[#E7F5EE]',
+      header: 'bg-[#0A1F16]/95 backdrop-blur-md border-b border-white/10',
+      card: 'bg-[#0F2C21] border border-white/10',
+      cardSoft: 'bg-white/[0.06] border border-white/10',
+      textMain: 'text-[#E7F5EE]',
+      textSoft: 'text-[#E7F5EE]/60',
+      textFaint: 'text-[#E7F5EE]/40',
+      input: 'bg-white/[0.06] border-white/15 text-white placeholder:text-white/30',
+      chip: 'bg-white/10 text-white/70',
+      chipOn: 'bg-[#10B981] text-white',
+      footer: 'bg-[#0A1F16]/95 backdrop-blur-md border-t border-white/10',
+      overlayFrom: 'from-[#0A1F16] via-[#0A1F16]/45 to-transparent',
+      divider: 'border-white/10',
+      btnTurquoise: 'bg-[#10B981] text-white hover:bg-[#34D399]',
+      btnDark: 'bg-[#111318] text-white hover:bg-black',
+      btnOutline: 'border-white/20 bg-transparent text-white hover:bg-white/10',
+    }
+  }
+  if (mint && theme === 'light') {
+    // --- Travel Mint — variante claire (dégradé menthe → blanc, accent émeraude fixe) ---
+    return {
+      page: 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white text-[#0C1F17]',
+      header: 'bg-white/90 backdrop-blur-md border-b border-black/5',
+      card: 'bg-white border border-black/5 shadow-sm',
+      cardSoft: 'bg-[#0C1F17]/[0.04] border border-black/5',
+      textMain: 'text-[#0C1F17]',
+      textSoft: 'text-[#0C1F17]/60',
+      textFaint: 'text-[#0C1F17]/40',
+      input: 'bg-white border-black/10 text-[#0C1F17] placeholder:text-[#0C1F17]/35',
+      chip: 'bg-[#0C1F17]/[0.06] text-[#0C1F17]/70',
+      chipOn: 'bg-[#10B981] text-white',
+      footer: 'bg-white/95 backdrop-blur-md border-t border-black/5',
+      overlayFrom: 'from-black/70 via-black/25 to-transparent',
+      divider: 'border-black/10',
+      btnTurquoise: 'bg-[#10B981] text-white hover:bg-[#059669]',
+      btnDark: 'bg-[#111318] text-white hover:bg-black',
+      btnOutline: 'border-black/15 bg-white text-[#0C1F17] hover:bg-black/5',
+    }
+  }
   if (theme === 'dark') {
     return {
       page: 'bg-[#0B1424] text-white',
@@ -271,6 +316,113 @@ function SmartImg({ sources, alt, className, imgClassName }: {
         loading="lazy"
         onError={() => setIdx((i) => i + 1)}
       />
+    </div>
+  )
+}
+
+// ============================================================
+// HotelSplash — écran d'introduction affiché à l'ouverture du QR
+// ------------------------------------------------------------
+// Bannière floue de l'hôtel + logo + nom bicolore + points de
+// chargement. Deux habillages : classic (navy + or, style DTHotel)
+// et mint (dégradé menthe clair + émeraude). Se fond automatiquement
+// une fois la configuration chargée.
+// ============================================================
+
+function HotelSplash({ config, mint, phase }: {
+  config: HotelConfig | null
+  mint: boolean
+  phase: 'hold' | 'out' | 'gone'
+}) {
+  const words = (config?.name ?? 'Hôtel').trim().split(/\s+/)
+  const lastWord = words.length > 1 ? words.pop()! : ''
+  const firstPart = words.join(' ')
+  const banner = config?.bannerRoomUrl
+  const accent = mint ? '#10B981' : '#D9B36A' // or élégant sur navy / émeraude sur menthe
+
+  return (
+    <div
+      className={cn(
+        'dash-rounded fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden transition-opacity duration-500',
+        mint ? 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white' : 'bg-gradient-to-b from-[#0E1B33] via-[#12244A] to-[#0A1428]',
+        phase === 'out' ? 'pointer-events-none opacity-0' : 'opacity-100',
+      )}
+      aria-hidden={phase === 'out'}
+    >
+      {/* Bannière de l'hôtel en fond, floutée */}
+      {banner && (
+        <>
+          <img
+            src={banner}
+            alt=""
+            className={cn('absolute inset-0 size-full scale-110 object-cover blur-2xl', mint ? 'opacity-25' : 'opacity-35')}
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+          <div className={cn('absolute inset-0', mint ? 'bg-gradient-to-b from-white/40 to-white/70' : 'bg-[#0B1526]/55')} />
+        </>
+      )}
+
+      {/* Contenu central */}
+      <div className="relative flex flex-col items-center px-8 text-center">
+        {/* Logo — carré glassmorphism (logo de l'hôtel ou initiale) */}
+        <div
+          className={cn(
+            'flex size-24 items-center justify-center overflow-hidden rounded-[28px] shadow-xl ring-1 backdrop-blur-md transition',
+            mint ? 'bg-white/80 ring-black/10' : 'bg-white/10 ring-white/25',
+          )}
+        >
+          {config?.logoUrl ? (
+            <img src={config.logoUrl} alt={`Logo ${config.name}`} className="size-full object-contain p-2" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+          ) : null}
+          {!config?.logoUrl && (
+            <span className="text-4xl font-black" style={{ color: accent }}>
+              {(config?.name || 'H').charAt(0).toUpperCase()}
+            </span>
+          )}
+        </div>
+
+        {/* Nom de l'hôtel — bicolore comme la maquette (DT**Hotel**) */}
+        <p
+          className={cn('mt-6 text-3xl font-extrabold tracking-tight', mint ? 'text-[#0C1F17]' : 'text-white')}
+          style={{ textShadow: mint ? undefined : '0 2px 12px rgba(0,0,0,0.35)' }}
+        >
+          {firstPart}
+          {lastWord && (
+            <span style={{ color: accent }}> {lastWord}</span>
+          )}
+        </p>
+
+        {/* Sous-titre — ville · étoiles */}
+        {(config?.city || (config?.stars ?? 0) > 0) && (
+          <p className={cn('mt-1.5 text-[11px] font-bold uppercase tracking-[0.28em]', mint ? 'text-[#0C1F17]/55' : 'text-white/60')}>
+            {[
+              config?.city ?? '',
+              (config?.stars ?? 0) > 0 ? `${'★'.repeat(Math.min(config?.stars ?? 0, 5))}` : '',
+            ].filter(Boolean).join(' · ')}
+          </p>
+        )}
+
+        {/* Points de chargement */}
+        <div className="mt-8 flex items-center gap-2" role="status" aria-label="Chargement">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="size-2.5 animate-bounce rounded-full"
+              style={{ backgroundColor: accent, animationDelay: `${i * 0.16}s` }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Pied — connexion en cours */}
+      <div className="absolute bottom-10 flex flex-col items-center gap-1">
+        <p className={cn('text-xs font-medium', mint ? 'text-[#0C1F17]/55' : 'text-white/55')}>
+          Connexion à votre hôtel...
+        </p>
+        <p className={cn('text-[9px] font-semibold uppercase tracking-widest', mint ? 'text-[#0C1F17]/30' : 'text-white/30')}>
+          FeedVoice · PWA séjour
+        </p>
+      </div>
     </div>
   )
 }
@@ -372,7 +524,17 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const t = makeHotelT(lang)
   // Thème sombre / clair — persisté, sombre par défaut (design resort)
   const [theme, setTheme] = useState<HotelTheme>('dark')
-  const p = useMemo(() => paletteFor(theme), [theme])
+  const mint = config?.qrTheme === 'mint'
+  const p = useMemo(() => paletteFor(theme, mint), [theme, mint])
+  // Splash d'introduction — hold (plein) → out (fondu 500 ms) → gone (démonté)
+  const [splashPhase, setSplashPhase] = useState<'hold' | 'out' | 'gone'>('hold')
+  useEffect(() => {
+    if (error && splashPhase !== 'gone') { setSplashPhase('gone'); return }
+    if (loading || splashPhase !== 'hold') return
+    const t1 = setTimeout(() => setSplashPhase('out'), 1300)
+    const t2 = setTimeout(() => setSplashPhase('gone'), 1900)
+    return () => { clearTimeout(t1); clearTimeout(t2) }
+  }, [loading, splashPhase, error])
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark'
@@ -414,7 +576,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       if (json?.ok && json.data) {
         setConfig(json.data.hotel ?? null)
         setLocation(json.data.location ?? null)
-        // Voix Aminata — message d'accueil contextuel multilingue
+        // Voix Aminata — message d'accueil contextuel multilingue (après le splash)
         const loc = json.data.location
         const hotel = json.data.hotel
         if (loc && hotel) {
@@ -423,7 +585,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               const welcome = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
               parler(welcome)
             } catch { /* ignore */ }
-          }, 500)
+          }, 1900)
         }
       } else {
         setError(json?.error ?? 'QR code introuvable')
@@ -440,10 +602,17 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   }, [fetchConfig])
 
   if (loading) {
+    // Splash d'introduction — bannière floue + logo de l'hôtel pendant le chargement
     return (
-      <div className={cn('flex min-h-screen flex-col items-center justify-center gap-3', p.page)}>
-        <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
-        <p className={cn('text-sm', p.textSoft)}>Connexion à votre hôtel...</p>
+      <div
+        className={cn(
+          'dash-rounded min-h-screen',
+          config?.qrTheme === 'mint'
+            ? 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white'
+            : 'bg-[#0B1424]',
+        )}
+      >
+        <HotelSplash config={config} mint={config?.qrTheme === 'mint'} phase="hold" />
       </div>
     )
   }
@@ -534,29 +703,59 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
         </main>
 
-        {/* Sticky footer: Réception + Conciergerie + Urgence */}
-        <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
-          <div className="mx-auto flex max-w-md items-center gap-2">
-            <button
-              onClick={() => { setContactTarget('reception'); try { parler('Réception. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <Phone className="size-4" /> {t('reception')}
-            </button>
-            <button
-              onClick={() => { setContactTarget('concierge'); try { parler('Conciergerie. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <Phone className="size-4" /> {t('concierge')}
-            </button>
-            <button
-              onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <AlertTriangle className="size-4" /> {t('emergency')}
-            </button>
-          </div>
-        </footer>
+        {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence */}
+        {mint && loc === 'room' ? (
+          <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-1.5 shadow-lg', p.footer)}>
+            <div className="mx-auto flex max-w-md items-center justify-between">
+              {([
+                { id: 'home', icon: Home, label: 'Accueil' },
+                { id: 'services', icon: ConciergeBell, label: 'Services' },
+                { id: 'stay', icon: ReceiptText, label: 'Mon séjour' },
+                { id: 'concierge', icon: MessageCircle, label: 'Conciergerie' },
+              ] as const).map((tab) => {
+                const active = view === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => { setView(tab.id); try { parler(`Vous avez choisi ${tab.label}.`) } catch { /* ignore */ } }}
+                    className={cn(
+                      'flex min-w-[74px] flex-col items-center gap-0.5 rounded-2xl px-3 py-1.5 transition active:scale-95',
+                      active ? 'text-[#10B981]' : p.textSoft,
+                    )}
+                    aria-label={tab.label}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <tab.icon className="size-5" strokeWidth={active ? 2.4 : 2} />
+                    <span className="text-[9px] font-bold leading-none">{tab.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </footer>
+        ) : (
+          <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
+            <div className="mx-auto flex max-w-md items-center gap-2">
+              <button
+                onClick={() => { setContactTarget('reception'); try { parler('Réception. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <Phone className="size-4" /> {t('reception')}
+              </button>
+              <button
+                onClick={() => { setContactTarget('concierge'); try { parler('Conciergerie. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <Phone className="size-4" /> {t('concierge')}
+              </button>
+              <button
+                onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <AlertTriangle className="size-4" /> {t('emergency')}
+              </button>
+            </div>
+          </footer>
+        )}
 
         {/* Bouton SOS flottant — visible sur TOUS les écrans, pulsation légère */}
         <button
@@ -578,6 +777,11 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             lang={lang}
             onClose={() => setContactTarget(null)}
           />
+        )}
+
+        {/* Splash d'introduction — fondu automatique après le chargement */}
+        {splashPhase !== 'gone' && (
+          <HotelSplash config={config} mint={mint} phase={splashPhase} />
         )}
       </div>
     </HotelThemeCtx.Provider>
@@ -1024,9 +1228,10 @@ function useStay(qrToken: string) {
     } catch { /* silencieux — données séjour indisponibles */ }
   }, [qrToken])
   useEffect(() => {
-    refresh()
+    // Première charge en microtask (évite le setState synchrone dans l'effet)
+    const t0 = setTimeout(refresh, 0)
     const iv = setInterval(refresh, 15000)
-    return () => clearInterval(iv)
+    return () => { clearTimeout(t0); clearInterval(iv) }
   }, [refresh])
   return { stay, refresh }
 }
@@ -1094,6 +1299,23 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'stay') return <StayView qrToken={qrToken} location={location} config={config} stay={stay} refresh={refresh} onBack={() => setView('home')} />
+
+  // Design « Travel Mint » — accueil entièrement repensé (layout maquette OTA)
+  if (config.qrTheme === 'mint') {
+    return (
+      <MintHome
+        config={config}
+        location={location}
+        qrToken={qrToken}
+        lang={lang}
+        weather={weather}
+        greeting={greeting}
+        stay={stay}
+        refresh={refresh}
+        setView={setView}
+      />
+    )
+  }
 
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
   const services = [
@@ -1197,6 +1419,240 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// MintHome — accueil « Travel Mint » (design maquette OTA moderne)
+// ------------------------------------------------------------
+// Salutation XXL + cloche, barre d'actions rapide (recherche),
+// grande carte héro (bannière de l'hôtel + CTA pilule), chips
+// statut/météo, rail horizontal « Offres du moment » (plats
+// vedettes, badge de prix émeraude — même format que la maquette),
+// cartes séjour réutilisées (express / ménage en direct / départ),
+// grille de services arrondie 28px.
+// ============================================================
+
+function MintHome({ config, location, qrToken, lang, weather, greeting, stay, refresh, setView }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+  lang: HotelLang
+  weather: { temperature: number; label: string; advice: string } | null
+  greeting: string
+  stay: StayData | null
+  refresh: () => Promise<void>
+  setView: (v: RoomView) => void
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
+
+  // Offres du moment — plats vedettes du menu (rail horizontal)
+  const [offers, setOffers] = useState<Array<{ id: string; name: string; description: string | null; category: string; price: number; photoUrl: string | null }>>([])
+  useEffect(() => {
+    fetch(`/api/hotel/menu?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j?.ok || !Array.isArray(j.data?.items)) return
+        const items = j.data.items as Array<{ id: string; name: string; description: string | null; category: string; price: number; photoUrl: string | null; isFeatured: boolean }>
+        const featured = items.filter((i) => i.isFeatured)
+        const picked = (featured.length > 0 ? featured : items).slice(0, 8)
+        setOffers(picked.map(({ id, name, description, category, price, photoUrl }) => ({ id, name, description, category, price, photoUrl })))
+      })
+      .catch(() => { /* offres indisponibles — rail masqué */ })
+  }, [qrToken])
+
+  // Statut de chambre (chip — même logique que l'accueil classic)
+  const statusChip = location.status === 'cleaning'
+    ? t('cleaningNow')
+    : location.status === 'occupied'
+      ? t('roomReady')
+      : location.checkIn
+        ? `${t('arrivalOn')} ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+        : t('roomAvailable')
+
+  // Grille de services (traductions identiques à l'accueil classic)
+  const services = [
+    { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
+    { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
+    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
+    { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
+    { id: 'stay', label: 'Mon séjour', desc: 'Suivi & récap dépenses' },
+    { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
+    { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
+  ]
+
+  // Titre héro — message flash de l'hôtel sinon titre SEO sinon nom
+  const heroTitle = config.flashMessage || config.seoTitle || config.name
+  const heroSubtitle = config.city
+    ? `Le meilleur de ${config.city} pendant votre séjour`
+    : `${t('room')} ${location.ref} · ${config.name}`
+
+  return (
+    <div className="space-y-4">
+      {/* Salutation XXL + cloche conciergerie (style maquette « Hi, Budiarti 👋 ») */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className={cn('text-[24px] font-extrabold leading-snug', p.textMain)}>
+            {greeting}{location.guestName ? `, ${location.guestName}` : ''} 👋
+          </h1>
+          <p className={cn('mt-0.5 truncate text-xs font-medium', p.textSoft)}>
+            {t('room')} {location.ref} · {config.name}
+          </p>
+        </div>
+        <button
+          onClick={() => setView('concierge')}
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center rounded-full shadow-md ring-1 transition active:scale-95',
+            p.card,
+          )}
+          aria-label="Notifications conciergerie"
+        >
+          <BellRing className="size-5 text-[#10B981]" />
+        </button>
+      </div>
+
+      {/* Barre d'actions rapide — pill recherche + raccourcis ronds */}
+      <div
+        className="flex items-center gap-2 rounded-full bg-white px-2 py-2 shadow-lg ring-1 ring-black/5"
+        role="group"
+        aria-label="Actions rapides"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 pl-2">
+          <Search className="size-4 shrink-0 text-[#0C1F17]/40" />
+          <span className="truncate text-xs font-medium text-[#0C1F17]/45">
+            {t('room')} {location.ref} — Que puis-je faire pour vous ?
+          </span>
+        </div>
+        {([
+          { icon: Zap, target: 'menu' as RoomView, label: 'Commander' },
+          { icon: BedDouble, target: 'services' as RoomView, label: 'Ménage / services' },
+          { icon: Star, target: 'feedback' as RoomView, label: 'Noter le séjour' },
+        ]).map((a) => (
+          <button
+            key={a.target}
+            onClick={() => { setView(a.target); try { parler(`Vous avez choisi ${a.label}.`) } catch { /* ignore */ } }}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#10B981]/10 text-[#10B981] transition hover:bg-[#10B981]/20 active:scale-95"
+            aria-label={a.label}
+            title={a.label}
+          >
+            <a.icon className="size-4" />
+          </button>
+        ))}
+      </div>
+
+      {/* Grande carte héro — bannière de l'hôtel + titre overlay + CTA pilule */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-xl">
+        <SmartImg
+          sources={[config.bannerRoomUrl, ...HERO_IMAGES.room].filter(Boolean)}
+          alt={config.name}
+          className="h-56 w-full"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
+        <div className="absolute bottom-5 left-5 right-5">
+          <p className="text-[22px] font-extrabold leading-tight text-white drop-shadow-lg">{heroTitle}</p>
+          <p className="mt-1 text-xs font-medium text-white/80 drop-shadow">{heroSubtitle}</p>
+          <button
+            onClick={() => { setView('menu'); try { parler('Room Service. Parcourez la carte et commandez.') } catch { /* ignore */ } }}
+            className="mt-3 rounded-full bg-white/25 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-white/35 active:scale-95"
+          >
+            {t('roomService')} · {t('orderFood')}
+          </button>
+        </div>
+      </div>
+
+      {/* Chips — météo + statut de chambre */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5" role="group" aria-label="Informations séjour">
+        {weather && (
+          <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+            <CloudSun className="size-3.5 text-[#F59E0B]" />
+            {weather.temperature}°C {config.city ? `· ${config.city}` : ''}
+          </span>
+        )}
+        <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+          <Clock className="size-3.5 text-[#10B981]" />
+          {statusChip}
+        </span>
+        {location.checkOut && (
+          <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+            <ReceiptText className="size-3.5 text-[#10B981]" />
+            Départ : {new Date(location.checkOut).toLocaleDateString('fr-FR')}
+          </span>
+        )}
+      </div>
+
+      {/* Offres du moment — rail horizontal (plats vedettes, badge prix émeraude) */}
+      {offers.length > 0 && (
+        <section aria-label="Offres du moment">
+          <div className="flex items-center justify-between">
+            <h2 className={cn('text-lg font-extrabold', p.textMain)}>Offres du moment</h2>
+            <button onClick={() => setView('menu')} className="text-xs font-bold text-[#10B981] transition hover:underline">
+              Tout voir
+            </button>
+          </div>
+          <div className="mt-2 flex gap-3 overflow-x-auto no-scrollbar pb-2">
+            {offers.map((o) => (
+              <button
+                key={o.id}
+                onClick={() => { setView('menu'); try { parler(`Découvrez ${o.name} sur la carte du room service.`) } catch { /* ignore */ } }}
+                className="w-44 shrink-0 text-left transition active:scale-[0.97]"
+                aria-label={`${o.name} — ${formatFCFA(o.price)}`}
+              >
+                <div className="relative overflow-hidden rounded-[24px] shadow-md">
+                  <SmartImg
+                    sources={dishImageSources({ name: o.name, category: o.category, photoUrl: o.photoUrl })}
+                    alt={o.name}
+                    className="aspect-[4/3] w-full"
+                    imgClassName="transition duration-300 hover:scale-105"
+                  />
+                  <span className="absolute right-2 top-2 rounded-full bg-[#10B981] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-md">
+                    {formatFCFA(o.price)}
+                  </span>
+                </div>
+                <p className={cn('mt-2 truncate text-sm font-bold', p.textMain)}>{o.name}</p>
+                <p className={cn('truncate text-[10px]', p.textSoft)}>
+                  {o.description ?? MENU_CAT_LABELS[o.category] ?? 'Suggestion du chef'}
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Cartes séjour — réutilisées (palette mint appliquée automatiquement) */}
+      <ExpressOrderCard stay={stay} qrToken={qrToken} p={p} />
+      <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
+      <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
+
+      {/* Tous les services — grille photo arrondie 28px (format maquette) */}
+      <section aria-label="Tous les services">
+        <h2 className={cn('text-lg font-extrabold', p.textMain)}>Tous les services</h2>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          {services.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => { setView(s.id as RoomView); try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ } }}
+              className="group flex flex-col overflow-hidden rounded-[28px] text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-md active:scale-[0.98]"
+              aria-label={s.label}
+            >
+              <SmartImg
+                sources={roomCardImageSources(s.id)}
+                alt={s.label}
+                className="aspect-[4/3] w-full"
+                imgClassName="transition duration-300 group-hover:scale-105"
+              />
+              <div className="flex flex-1 flex-col justify-center gap-0.5 px-2 py-2.5">
+                <span className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{s.label}</span>
+                <span className={cn('text-[10px] leading-tight', p.textSoft)}>{s.desc}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

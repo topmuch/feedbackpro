@@ -21,7 +21,7 @@ import {
   Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
-  Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine,
+  Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -254,6 +254,7 @@ type HotelSettings = {
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
   flashMessage: string | null // "Flash du jour" affiché sur l'app client
+  qrTheme: string // design des pages QR : classic | mint
 }
 
 // --- Constants ---
@@ -4139,6 +4140,131 @@ const BANNER_TARGETS: Array<{ key: 'bannerRoomUrl' | 'bannerRestaurantUrl' | 'ba
   { key: 'bannerPoolUrl', label: 'Piscine / Bar', desc: 'Page QR scannée aux transats et au bar', fallbackImg: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=80&auto=format&fit=crop' },
 ]
 
+// ============================================================
+// QrThemePicker — choix du design des pages QR (Ancien / Nouveau)
+// ------------------------------------------------------------
+// Applique immédiatement via PATCH /api/hotel/settings { qrTheme }.
+// Mini-aperçus CSS des deux designs (Navy Signature / Travel Mint).
+// ============================================================
+
+function QrThemePicker({ settings, onSaved }: {
+  settings: HotelSettings | null
+  onSaved: (h: HotelSettings) => void
+}) {
+  const { toast } = useToast()
+  const [saving, setSaving] = useState<string | null>(null)
+  const current = settings?.qrTheme === 'mint' ? 'mint' : 'classic'
+
+  const pick = async (theme: 'classic' | 'mint') => {
+    if (theme === current || saving) return
+    setSaving(theme)
+    try {
+      const res = await fetch('/api/hotel/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrTheme: theme }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        onSaved(json.data.hotel)
+        toast({
+          title: theme === 'mint' ? 'Design Travel Mint activé' : 'Design Navy Signature activé',
+          description: 'Vos pages QR affichent le nouveau design immédiatement.',
+        })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  const themes = [
+    {
+      id: 'classic' as const,
+      title: 'Navy Signature',
+      desc: 'Design historique — sombre, turquoise & photos',
+      preview: (
+        <div className="relative h-24 w-full overflow-hidden rounded-lg bg-[#0B1424]" aria-hidden>
+          <div className="absolute left-2 top-2 h-10 w-[65%] rounded-md bg-[#16223A] ring-1 ring-white/10" />
+          <div className="absolute right-2 top-2 h-4 w-10 rounded-full bg-[#06B6D4]" />
+          <div className="absolute bottom-2 left-2 h-6 w-9 rounded-md bg-[#06B6D4]" />
+          <div className="absolute bottom-2 left-[52px] h-6 w-9 rounded-md bg-[#16223A] ring-1 ring-white/10" />
+          <div className="absolute bottom-2 left-[88px] h-6 w-9 rounded-md bg-[#16223A] ring-1 ring-white/10" />
+        </div>
+      ),
+    },
+    {
+      id: 'mint' as const,
+      title: 'Travel Mint (nouveau)',
+      desc: 'Design moderne — vert menthe, façon OTA',
+      preview: (
+        <div className="relative h-24 w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#C7E8D8] to-white" aria-hidden>
+          <div className="absolute left-2 top-2 h-11 w-[65%] rounded-lg bg-[#10B981]/85" />
+          <div className="absolute right-2 top-2 size-6 rounded-full bg-white shadow" />
+          <div className="absolute bottom-6 left-2 h-6 w-14 rounded-xl bg-white shadow-sm ring-1 ring-black/5" />
+          <div className="absolute bottom-6 left-[68px] h-6 w-14 rounded-xl bg-white shadow-sm ring-1 ring-black/5" />
+          <div className="absolute bottom-2 left-2 h-4 w-16 rounded-full bg-[#111318]" />
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <div className="rounded-xl bg-white p-4 shadow-sm">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+        <QrCode className="size-4 text-[#2F3EA8]" /> Design des pages QR
+      </h2>
+      <p className="mt-1 text-xs text-[#1A1A1A]/60">
+        Choisissez le design que vos clients voient en scannant le QR code. Le changement est appliqué immédiatement.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {themes.map((th) => {
+          const active = current === th.id
+          return (
+            <button
+              key={th.id}
+              onClick={() => pick(th.id)}
+              disabled={saving !== null}
+              className={cn(
+                'relative rounded-xl p-3 text-left ring-1 transition disabled:opacity-60',
+                active
+                  ? 'bg-[#2F3EA8]/[0.06] ring-2 ring-[#2F3EA8]'
+                  : 'bg-white ring-[#1D2B64]/15 hover:ring-[#2F3EA8]/40',
+              )}
+              aria-pressed={active}
+            >
+              {th.preview}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1D2B64]">{th.title}</p>
+                  <p className="truncate text-[11px] text-[#1A1A1A]/55">{th.desc}</p>
+                </div>
+                {active ? (
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#2F3EA8] text-white">
+                    <Check className="size-3.5" />
+                  </span>
+                ) : saving === th.id ? (
+                  <Loader2 className="size-5 shrink-0 animate-spin text-[#2F3EA8]" />
+                ) : (
+                  <span className="size-6 shrink-0 rounded-full ring-1 ring-[#1D2B64]/25" />
+                )}
+              </div>
+              {active && (
+                <span className="absolute right-3 top-3 rounded-full bg-[#2F3EA8] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+                  Actif
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function BannerTab() {
   const { toast } = useToast()
   const [settings, setSettings] = useState<HotelSettings | null>(null)
@@ -4221,6 +4347,9 @@ function BannerTab() {
 
   return (
     <div className="space-y-4">
+      {/* Design des pages QR — choix Ancien / Nouveau (immédiat, sans bouton) */}
+      <QrThemePicker settings={settings} onSaved={setSettings} />
+
       <div className="rounded-xl bg-white p-4 shadow-sm">
         <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
           <ImageIcon className="size-4 text-[#2F3EA8]" /> Bannières des pages QR

@@ -84,12 +84,14 @@ async function main() {
         phone: '+221338200000',
         whatsapp: '+221770000111',
         email: 'hotel@feedvoice.fr',
+        logoUrl: '/uploads/hotel/logo-baobab.png',
         stars: 4,
         googleReviewUrl: 'https://www.google.com/maps/place/Hotel+Le+Baobac',
         emergencyPhone: '+221338200001',
         conciergePhone: '+221338200000',
         primaryColor: '#06B6D4',
         accentColor: '#F87171',
+        qrTheme: 'mint',
       },
     })
     console.log('✓ Hôtel créé :', hotel.name)

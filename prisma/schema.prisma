@@ -2716,6 +2716,10 @@ model Hotel {
   seoTitle            String?                     // titre SEO (max ~60 caractères)
   seoDescription      String?                     // meta description SEO
   seoKeywords         String?                     // mots-clés séparés par des virgules
+  // --- Design des pages QR (choisi par l'hôtelier dans Paramètres) ---
+  //   classic : « Navy Signature » — design historique sombre/turquoise
+  //   mint    : « Travel Mint » — nouveau design vert menthe façon OTA moderne
+  qrTheme         String   @default("classic")
   status          String   @default("active")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
