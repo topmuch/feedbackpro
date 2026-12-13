@@ -2992,27 +2992,61 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
     }
   }
 
-  const sendDepartureRequest = async (type: string, label: string, details: string, askTime?: boolean) => {
+  // --- État formulaires de départ ---
+  const [departForm, setDepartForm] = useState<'none' | 'late_checkout' | 'luggage' | 'taxi_transfer'>('none')
+  const [lateTime, setLateTime] = useState('')
+  const [lateReason, setLateReason] = useState('')
+  const [luggageCount, setLuggageCount] = useState('1')
+  const [luggageAction, setLuggageAction] = useState<'keep' | 'bring_up'>('keep')
+  const [luggageUntil, setLuggageUntil] = useState('')
+  const [taxiTime, setTaxiTime] = useState('')
+  const [taxiDest, setTaxiDest] = useState('')
+  const [taxiType, setTaxiType] = useState<'taxi' | 'airport' | 'station'>('taxi')
+  const [departSending, setDepartSending] = useState(false)
+
+  const submitDepartRequest = async () => {
+    let type = departForm
+    let details = ''
     let preferredTime: string | undefined
-    if (askTime) {
-      preferredTime = window.prompt(`${label} — Quelle heure ?`, '12h00') ?? undefined
-      if (!preferredTime) return
+
+    if (type === 'late_checkout') {
+      if (!lateTime) { toast({ title: 'Heure requise' }); return }
+      details = `Départ tardif jusqu'à ${lateTime}${lateReason ? ` — Motif: ${lateReason}` : ''}`
+      preferredTime = lateTime
+    } else if (type === 'luggage') {
+      details = luggageAction === 'keep'
+        ? `Garder ${luggageCount} bagage(s)${luggageUntil ? ` jusqu'à ${luggageUntil}` : ''}`
+        : `Faire monter ${luggageCount} bagage(s) en chambre`
+    } else if (type === 'taxi_transfer') {
+      if (!taxiTime) { toast({ title: 'Heure requise' }); return }
+      const typeLabel = taxiType === 'airport' ? 'Aéroport' : taxiType === 'station' ? 'Gare' : 'Taxi'
+      details = `${typeLabel} pour ${taxiTime}${taxiDest ? ` → ${taxiDest}` : ''}`
+      preferredTime = taxiTime
     }
+
+    setDepartSending(true)
     try {
       const res = await fetch('/api/hotel/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrToken, type, details: askTime ? `${details} — ${preferredTime}` : details, preferredTime }),
+        body: JSON.stringify({ qrToken, type: type!, details, preferredTime }),
       })
       const json = await res.json()
       if (json?.ok) {
+        const label = type === 'late_checkout' ? 'Départ tardif' : type === 'luggage' ? 'Bagages' : 'Transfert'
         toast({ title: 'Demande envoyée', description: label })
         try { parler(`${label} envoyé à la réception.`) } catch { /* ignore */ }
+        setDepartForm('none')
+        setLateTime(''); setLateReason('')
+        setLuggageCount('1'); setLuggageUntil('')
+        setTaxiTime(''); setTaxiDest('')
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setDepartSending(false)
     }
   }
 
@@ -3023,33 +3057,143 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Conciergerie</h2>
 
-      {/* Bloc "Préparer mon départ" — 3 actions rapides */}
-      <div className={cn('rounded-2xl p-3', p.card)}>
-        <p className={cn('mb-2 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Préparer mon départ</p>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            onClick={() => sendDepartureRequest('late_checkout', 'Départ tardif', 'Demande de départ tardif', true)}
-            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
-          >
-            <span className="text-xl">🕐</span>
-            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Départ tardif</span>
-          </button>
-          <button
-            onClick={() => sendDepartureRequest('luggage', 'Bagages', 'Faire monter / garder mes bagages')}
-            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
-          >
-            <span className="text-xl">🧳</span>
-            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Bagages</span>
-          </button>
-          <button
-            onClick={() => sendDepartureRequest('taxi_transfer', 'Transfert / Taxi', 'Réservation transfert / taxi', true)}
-            className={cn('flex flex-col items-center gap-1 rounded-xl p-2.5 transition', p.cardSoft, 'hover:brightness-110')}
-          >
-            <span className="text-xl">🚕</span>
-            <span className={cn('text-[9px] font-bold text-center', p.textMain)}>Taxi / Transfert</span>
-          </button>
+      {/* Bloc "Préparer mon départ" — 3 actions avec formulaires détaillés */}
+      {departForm === 'none' ? (
+        <div className={cn('rounded-2xl p-4', p.card)}>
+          <p className={cn('mb-3 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Préparer mon départ</p>
+          <div className="space-y-2">
+            <button
+              onClick={() => setDepartForm('late_checkout')}
+              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
+            >
+              <span className="text-2xl">🕐</span>
+              <div className="text-left flex-1">
+                <p className={cn('text-sm font-bold', p.textMain)}>Départ tardif</p>
+                <p className={cn('text-[10px]', p.textSoft)}>Vous voulez partir plus tard ? Choisissez l'heure et le motif.</p>
+              </div>
+            </button>
+            <button
+              onClick={() => setDepartForm('luggage')}
+              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
+            >
+              <span className="text-2xl">🧳</span>
+              <div className="text-left flex-1">
+                <p className={cn('text-sm font-bold', p.textMain)}>Bagages</p>
+                <p className={cn('text-[10px]', p.textSoft)}>Garder vos valises jusqu'à quelques heures ou les faire monter en chambre.</p>
+              </div>
+            </button>
+            <button
+              onClick={() => setDepartForm('taxi_transfer')}
+              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
+            >
+              <span className="text-2xl">🚕</span>
+              <div className="text-left flex-1">
+                <p className={cn('text-sm font-bold', p.textMain)}>Transfert / Taxi</p>
+                <p className={cn('text-[10px]', p.textSoft)}>Réservez un taxi à l'heure exacte de votre vol ou train.</p>
+              </div>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* Formulaire détaillé selon le type */
+        <div className={cn('rounded-2xl p-4 space-y-3', p.card)}>
+          <button onClick={() => setDepartForm('none')} className={cn('flex items-center gap-1 text-xs', p.textSoft)}>
+            <ArrowLeft className="size-3" /> Retour aux options
+          </button>
+
+          {departForm === 'late_checkout' && (
+            <>
+              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🕐 Départ tardif</h3>
+              <p className={cn('text-[11px]', p.textSoft)}>Vous voulez partir plus tard ? Indiquez l'heure souhaitée et le motif.</p>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure souhaitée *</label>
+                <input type="time" value={lateTime} onChange={(e) => setLateTime(e.target.value)}
+                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
+              </div>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Motif (optionnel)</label>
+                <select value={lateReason} onChange={(e) => setLateReason(e.target.value)}
+                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)}>
+                  <option value="">— Choisir —</option>
+                  <option value="Vol en soirée">Vol en soirée</option>
+                  <option value="Réunion prolongée">Réunion prolongée</option>
+                  <option value="Loisir / visite">Loisir / visite</option>
+                  <option value="Autre">Autre</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          {departForm === 'luggage' && (
+            <>
+              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🧳 Bagages</h3>
+              <p className={cn('text-[11px]', p.textSoft)}>Gardez vos valises à la réception ou faites-les monter en chambre.</p>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Que souhaitez-vous ?</label>
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <button onClick={() => setLuggageAction('keep')}
+                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'keep' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
+                    🏪 Garder à la réception
+                  </button>
+                  <button onClick={() => setLuggageAction('bring_up')}
+                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'bring_up' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
+                    📦 Faire monter en chambre
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Nombre de bagages</label>
+                <div className="mt-1 flex items-center gap-2">
+                  <button onClick={() => setLuggageCount(String(Math.max(1, parseInt(luggageCount) - 1)))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>−</button>
+                  <span className={cn('text-lg font-bold w-8 text-center', p.textMain)}>{luggageCount}</span>
+                  <button onClick={() => setLuggageCount(String(parseInt(luggageCount) + 1))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>+</button>
+                </div>
+              </div>
+              {luggageAction === 'keep' && (
+                <div>
+                  <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Jusqu'à quelle heure ? (optionnel)</label>
+                  <input type="time" value={luggageUntil} onChange={(e) => setLuggageUntil(e.target.value)}
+                    className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
+                </div>
+              )}
+            </>
+          )}
+
+          {departForm === 'taxi_transfer' && (
+            <>
+              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🚕 Transfert / Taxi</h3>
+              <p className={cn('text-[11px]', p.textSoft)}>Réservez un transfert à l'heure exacte de votre vol ou train.</p>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Type de transfert</label>
+                <div className="mt-1 grid grid-cols-3 gap-2">
+                  <button onClick={() => setTaxiType('taxi')}
+                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'taxi' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚕 Taxi</button>
+                  <button onClick={() => setTaxiType('airport')}
+                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'airport' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>✈️ Aéroport</button>
+                  <button onClick={() => setTaxiType('station')}
+                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'station' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚆 Gare</button>
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure de départ *</label>
+                <input type="time" value={taxiTime} onChange={(e) => setTaxiTime(e.target.value)}
+                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
+              </div>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Destination (optionnel)</label>
+                <input type="text" value={taxiDest} onChange={(e) => setTaxiDest(e.target.value)} placeholder="Ex: Aéroport AIBD, Gare de Dakar..."
+                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
+              </div>
+            </>
+          )}
+
+          <Button onClick={submitDepartRequest} disabled={departSending}
+            className="w-full bg-[#06B6D4] py-3 text-sm font-bold text-white hover:bg-[#0891B2]">
+            {departSending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            Envoyer la demande
+          </Button>
+        </div>
+      )}
       <div className={cn('flex-1 space-y-2 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.length === 0 ? (
           <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun message. Écrivez à la réception !</p>
