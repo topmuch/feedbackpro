@@ -2718,6 +2718,10 @@ model Hotel {
   seoTitle            String?                     // titre SEO (max ~60 caractères)
   seoDescription      String?                     // meta description SEO
   seoKeywords         String?                     // mots-clés séparés par des virgules
+  // --- Design des pages QR (choisi par l'hôtelier dans Paramètres) ---
+  //   classic : « Navy Signature » — design historique sombre/turquoise
+  //   mint    : « Travel Mint » — nouveau design vert menthe façon OTA moderne
+  qrTheme         String   @default("classic")
   status          String   @default("active")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -2893,7 +2897,9 @@ model HotelFeedback {
   roomNumber    String?
   stars         Int                              // 1-5
   tags          String?                          // JSON: ["clean", "friendly", "breakfast"]
+  categoryRatings String?                        // JSON: {accueil, proprete, chambre, restauration} (Boucle Qualité avant départ)
   comment       String?
+  callbackRequested Boolean @default(false)      // note basse : le client souhaite être rappelé par la direction
   googleReviewSubmitted Boolean @default(false)  // si redirigé vers Google Avis
   status        String   @default("active")
   createdAt     DateTime @default(now())
@@ -2986,6 +2992,11 @@ model HotelTouristPlace {
   walkingTime String?                         // "5 min"
   isFeatured  Boolean  @default(false)
   sortOrder   Int      @default(0)
+  // --- Partenaire commercial de l'hôtel (Concierge Local & Bons Plans) ---
+  isPartner   Boolean  @default(false)         // « Recommandé par l'hôtel »
+  partnerType String?                         // restaurant | transport | activity | wellness | other
+  partnerPerk String?                         // « Avantage client » : -10%, cocktail offert…
+  partnerUrl  String?                         // lien site/réservation du partenaire
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -3048,6 +3059,32 @@ model HotelAlert {
   @@index([type])
 }
 
+// --- Objets perdus ou trouvés — registre tenu par la réception ---
+// L'hôtelier enregistre chaque objet perdu ou trouvé (nom, lieu, date,
+// statut). Un objet passe de open (non résolu) à returned (restitué).
+model HotelLostItem {
+  id          String   @id @default(cuid())
+  hotelId     String
+  kind        String   @default("found")      // lost (perdu par un client) | found (trouvé par le personnel)
+  itemName    String                          // "Chargeur iPhone", "Livre"…
+  description String?
+  location    String?                         // "Chambre 302", "Piscine", "Restaurant T5"
+  guestName   String?
+  contact     String?                         // téléphone / email pour restitution
+  status      String   @default("open")       // open | returned | discarded
+  handledBy   String?                         // membre du staff qui gère l'objet
+  photoUrl    String?
+  qrToken     String?                         // QR source si déclaré par le client (PWA « Objets perdus »)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  returnedAt  DateTime?
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([kind])
+  @@index([qrToken])
+}
+
 // --- Capsule Temporelle — message pour le prochain client ---
 model HotelTimeCapsule {
   id          String   @id @default(cuid())
@@ -3090,6 +3127,26 @@ model HotelTip {
   @@index([hotelId])
   @@index([staffId])
   @@index([status])
+}
+
+// --- Minibar en chambre — catalogue des produits disponibles en chambre ---
+// Le client déclare sa consommation (commande channel="minibar") ou demande
+// un réassort (demande type="minibar_restock"). Facturé au check-out.
+model HotelMinibarItem {
+  id          String   @id @default(cuid())
+  hotelId     String
+  name        String                          // "Eau minérale 50cl"
+  description String?
+  category    String   @default("drink")       // drink | snack | alcohol | care (soins)
+  price       Int                              // FCFA
+  photoUrl    String?
+  isAvailable Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([isAvailable])
 }
 
 // --- Offres upsell (yield management temps réel) ---

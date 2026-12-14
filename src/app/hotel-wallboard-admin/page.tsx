@@ -106,8 +106,10 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
   late_checkout: 'Départ tardif', luggage: 'Bagages', taxi_transfer: 'Transfert / Taxi',
+  transfer: 'Transfert / Taxi',
   dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
   call_server: 'Appel serveur', call_barman: 'Appel barman',
+  minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
   other: 'Autre',
 }
 
@@ -263,7 +265,7 @@ function SignKPI({
 }) {
   return (
     <div className="flex items-center gap-2 rounded-lg bg-[#2F3EA8] px-2.5 py-2 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
-      <Arrow className="size-5 shrink-0 text-white lg:hidden" strokeWidth={3} aria-hidden />
+      {Arrow && <Arrow className="size-5 shrink-0 text-white lg:hidden" strokeWidth={3} aria-hidden />}
       <div className="min-w-0 flex-1 text-center">
         <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] text-white sm:text-[11px]">{label}</p>
         <p className="truncate text-[8px] font-semibold uppercase tracking-wider text-white/55">{sub}</p>

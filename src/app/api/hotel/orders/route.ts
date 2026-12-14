@@ -30,7 +30,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const VALID_PAYMENT_MODES = new Set(['room', 'onsite'])
-const VALID_CHANNELS = new Set(['kitchen', 'whatsapp'])
+const VALID_CHANNELS = new Set(['kitchen', 'whatsapp', 'minibar'])
 const VALID_STATUSES = new Set([
   'pending',
   'preparing',

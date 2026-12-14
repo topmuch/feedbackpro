@@ -19,17 +19,21 @@
 //   • Grandes images héro + grilles de photos (plats circulaires)
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
-  Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff,
+  Check, CheckCircle2, CalendarCheck, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
-  Copy, KeyRound, MapPin, Compass,
+  Zap, Luggage, Plane, Wine, Waves, ReceiptText, Handshake, BadgePercent, BedDouble,
+  ShieldCheck, RefreshCcw, ExternalLink, Timer, PackageOpen,
+  Home, Search, Wifi, Car, ConciergeBell, MapPin,
+  Copy, KeyRound, Compass,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
@@ -64,6 +68,8 @@ type HotelConfig = {
   city?: string | null
   address?: string | null
   flashMessage?: string | null
+  // Design des pages QR — « classic » (Navy Signature) ou « mint » (Travel Mint)
+  qrTheme?: string
   bannerRoomUrl: string | null
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
@@ -113,6 +119,50 @@ type CartItem = {
   qty: number
 }
 
+// --- Données du séjour client (API /api/hotel/stay — PUBLIC) ---
+
+type StayOrderItem = { itemId: string | null; name: string; price: number; qty: number }
+
+type StayOrder = {
+  id: string
+  orderRef: string
+  loc: string
+  locRef: string
+  items: StayOrderItem[]
+  total: number
+  paymentMode: string
+  channel: string
+  status: string
+  notes: string | null
+  createdAt: string
+}
+
+type StayRequest = {
+  id: string
+  requestRef: string
+  type: string
+  details: string | null
+  preferredTime: string | null
+  status: string
+  assignedTo: string | null
+  createdAt: string
+  updatedAt: string
+  resolvedAt: string | null
+}
+
+type StayData = {
+  orders: StayOrder[]
+  requests: StayRequest[]
+  activeRequests: StayRequest[]
+  housekeepingStatus: { id: string; type: string; status: string; preferredTime: string | null; details: string | null; updatedAt: string } | null
+  incidents: Array<{ id: string; incidentRef: string; type: string; description: string | null; status: string; createdAt: string }>
+  spaBookings: Array<{ id: string; bookingRef: string; treatment: string; preferredDate: string; preferredTime: string; status: string; price: number }>
+  restaurantBookings: Array<{ id: string; bookingRef: string; partySize: number; preferredDate: string; preferredTime: string; status: string }>
+  minibarItems: Array<{ id: string; name: string; description: string | null; category: string; price: number; photoUrl: string | null }>
+  totals: { totalSpent: number; minibarSpent: number; ordersCount: number; requestsCount: number }
+  lastOrder: StayOrder | null
+}
+
 // --- Constants ---
 
 const COLOR_TURQUOISE = '#06B6D4'
@@ -126,10 +176,8 @@ const MENU_CAT_LABELS: Record<string, string> = {
 const SERVICE_REQUEST_TYPES = [
   { id: 'housekeeping', label: 'Ménage / Linge', voice: 'Demande de ménage ou de linge. Indiquez ce dont vous avez besoin.' },
   { id: 'spa', label: 'Réservation Spa', voice: 'Réservation spa. Quel soin souhaitez-vous ?' },
-  { id: 'restaurant_booking', label: 'Réservation Restaurant', voice: 'Réservation au restaurant. Pour combien de personnes et à quelle heure ?' },
   { id: 'wakeup', label: 'Réveil', voice: 'Réveil. À quelle heure souhaitez-vous être réveillé ?' },
   { id: 'laundry', label: 'Blanchisserie', voice: 'Service de blanchisserie. Indiquez les vêtements.' },
-  { id: 'concierge', label: 'Conciergerie', voice: 'Demande à la conciergerie. Que puis-je faire pour vous ?' },
 ]
 
 const INCIDENT_TYPES = [
@@ -190,7 +238,49 @@ type Palette = {
   btnOutline: string
 }
 
-function paletteFor(theme: HotelTheme): Palette {
+function paletteFor(theme: HotelTheme, mint = false): Palette {
+  if (mint && theme === 'dark') {
+    // --- Travel Mint — variante sombre (vert profond + émeraude) ---
+    return {
+      page: 'bg-gradient-to-b from-[#0A1F16] via-[#0C271C] to-[#08130E] text-[#E7F5EE]',
+      header: 'bg-[#0A1F16]/95 backdrop-blur-md border-b border-white/10',
+      card: 'bg-[#0F2C21] border border-white/10',
+      cardSoft: 'bg-white/[0.06] border border-white/10',
+      textMain: 'text-[#E7F5EE]',
+      textSoft: 'text-[#E7F5EE]/60',
+      textFaint: 'text-[#E7F5EE]/40',
+      input: 'bg-white/[0.06] border-white/15 text-white placeholder:text-white/30',
+      chip: 'bg-white/10 text-white/70',
+      chipOn: 'bg-[#10B981] text-white',
+      footer: 'bg-[#0A1F16]/95 backdrop-blur-md border-t border-white/10',
+      overlayFrom: 'from-[#0A1F16] via-[#0A1F16]/45 to-transparent',
+      divider: 'border-white/10',
+      btnTurquoise: 'bg-[#10B981] text-white hover:bg-[#34D399]',
+      btnDark: 'bg-[#111318] text-white hover:bg-black',
+      btnOutline: 'border-white/20 bg-transparent text-white hover:bg-white/10',
+    }
+  }
+  if (mint && theme === 'light') {
+    // --- Travel Mint — variante claire (dégradé menthe → blanc, accent émeraude fixe) ---
+    return {
+      page: 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white text-[#0C1F17]',
+      header: 'bg-white/90 backdrop-blur-md border-b border-black/5',
+      card: 'bg-white border border-black/5 shadow-sm',
+      cardSoft: 'bg-[#0C1F17]/[0.04] border border-black/5',
+      textMain: 'text-[#0C1F17]',
+      textSoft: 'text-[#0C1F17]/60',
+      textFaint: 'text-[#0C1F17]/40',
+      input: 'bg-white border-black/10 text-[#0C1F17] placeholder:text-[#0C1F17]/35',
+      chip: 'bg-[#0C1F17]/[0.06] text-[#0C1F17]/70',
+      chipOn: 'bg-[#10B981] text-white',
+      footer: 'bg-white/95 backdrop-blur-md border-t border-black/5',
+      overlayFrom: 'from-black/70 via-black/25 to-transparent',
+      divider: 'border-black/10',
+      btnTurquoise: 'bg-[#10B981] text-white hover:bg-[#059669]',
+      btnDark: 'bg-[#111318] text-white hover:bg-black',
+      btnOutline: 'border-black/15 bg-white text-[#0C1F17] hover:bg-black/5',
+    }
+  }
   if (theme === 'dark') {
     return {
       page: 'bg-[#0B1424] text-white',
@@ -259,6 +349,359 @@ function SmartImg({ sources, alt, className, imgClassName }: {
         loading="lazy"
         onError={() => setIdx((i) => i + 1)}
       />
+    </div>
+  )
+}
+
+// ============================================================
+// PremiumImageCard — grande carte image pleine largeur (style
+// maquette OTA premium « Discover Stays ») : chaque élément (lieu,
+// plat, boisson) s'affiche UNE GRANDE IMAGE À LA FOIS, défilées
+// une à une verticalement.
+//   - Badges posés SUR l'image (doré = remise / vedette, vert =
+//     vérifié / végétarien, navy = partenaire)
+//   - Bouton cœur blanc (favori) en haut à droite
+//   - Badge rouge d'urgence en bas de l'image (« Only 2 rooms left »)
+//   - Titre + pastille verte de note (★ 4.7)
+//   - Ligne de localisation (pin) + ligne de score d'excellence
+//   - Pilules d'atouts grises + description
+//   - Prix barré + prix fort + bouton sombre « Réserver / Ajouter »
+// ============================================================
+
+type PremiumBadgeTone = 'gold' | 'green' | 'navy' | 'emerald'
+
+const PREMIUM_BADGE_STYLES: Record<PremiumBadgeTone, string> = {
+  gold: 'bg-[#F59E0B] text-white shadow-lg',
+  green: 'bg-white/95 text-[#0C1F17] shadow-lg',
+  navy: 'bg-[#2F3EA8] text-white shadow-lg',
+  emerald: 'bg-[#10B981] text-white shadow-lg',
+}
+
+/** Note déterministe 4.5–4.9 (démo) — stable par identifiant. */
+function demoRating(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  return 4.5 + (h % 5) * 0.1 // 4.5 → 4.9
+}
+
+const DIET_BADGE_LABELS: Record<string, string> = {
+  vegetarian: 'Végétarien',
+  'gluten-free': 'Sans gluten',
+  halal: 'Halal',
+}
+
+/** dietTags "vegetarian, halal" → badges verts posés sur l'image. */
+function dietBadges(tags: string | null | undefined): Array<{ label: string; tone: PremiumBadgeTone }> {
+  return (tags ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => !!DIET_BADGE_LABELS[s])
+    .map((s) => ({ label: DIET_BADGE_LABELS[s], tone: 'green' as PremiumBadgeTone }))
+}
+
+function PremiumImageCard({
+  sources,
+  alt,
+  badges,
+  urgency,
+  favorite,
+  onToggleFavorite,
+  title,
+  rating,
+  locationLine,
+  scoreStrong,
+  scoreRest,
+  perks,
+  description,
+  oldPrice,
+  price,
+  priceSuffix,
+  ctaLabel,
+  ctaIcon: CtaIcon,
+  onCta,
+  ctaDisabled,
+  secondary,
+  footer,
+}: {
+  sources: string[]
+  alt: string
+  badges?: Array<{ icon?: ComponentType<{ className?: string }>; label: string; tone: PremiumBadgeTone }>
+  urgency?: string | null
+  favorite?: boolean
+  onToggleFavorite?: () => void
+  title: string
+  rating?: number | null
+  locationLine?: string | null
+  scoreStrong?: string | null
+  scoreRest?: string | null
+  perks?: string[]
+  description?: string | null
+  oldPrice?: number | null
+  price?: number | null
+  priceSuffix?: string | null
+  ctaLabel?: string | null
+  ctaIcon?: ComponentType<{ className?: string }>
+  onCta?: () => void
+  ctaDisabled?: boolean
+  secondary?: Array<{ icon?: ComponentType<{ className?: string }>; label: string; onClick: () => void }>
+  footer?: ReactNode
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  return (
+    <article className={cn('group overflow-hidden rounded-[28px] shadow-md ring-1 ring-black/5 transition hover:shadow-xl', p.card)}>
+      {/* IMAGE — grande, pleine largeur, une à la fois */}
+      <div className="relative">
+        <SmartImg
+          sources={sources}
+          alt={alt}
+          className="aspect-[4/3] w-full"
+          imgClassName="transition duration-500 group-hover:scale-[1.04]"
+        />
+        {/* Badges haut-gauche — remise dorée / vérifié vert / partenaire navy */}
+        {badges && badges.length > 0 && (
+          <div className="absolute left-3 top-3 flex max-w-[75%] flex-wrap gap-1.5">
+            {badges.map((b, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold',
+                  PREMIUM_BADGE_STYLES[b.tone],
+                )}
+              >
+                {b.icon && <b.icon className="size-3" />}
+                {b.label}
+              </span>
+            ))}
+          </div>
+        )}
+        {/* Bouton cœur — favori (blanc, cœur rouge si actif) */}
+        {onToggleFavorite && (
+          <button
+            onClick={onToggleFavorite}
+            className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full bg-white shadow-lg transition active:scale-90"
+            aria-label={favorite ? `Retirer ${alt} des favoris` : `Ajouter ${alt} aux favoris`}
+            aria-pressed={!!favorite}
+          >
+            <Heart className={cn('size-4', favorite ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#0C1F17]/60')} />
+          </button>
+        )}
+        {/* Badge urgence — bas de l'image (« Only 2 rooms left ») */}
+        {urgency && (
+          <span className="absolute bottom-3 left-3 rounded-full bg-[#DC2626] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+            {urgency}
+          </span>
+        )}
+      </div>
+
+      {/* CONTENU — titre, note, localisation, score, atouts, prix + CTA */}
+      <div className="space-y-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className={cn('text-[15px] font-extrabold leading-tight', p.textMain)}>{title}</h3>
+          {rating != null && (
+            <span className="flex shrink-0 items-center gap-1 rounded-full bg-[#059669]/10 px-2 py-0.5 text-[11px] font-extrabold text-[#059669]">
+              <Star className="size-3 fill-[#059669] text-[#059669]" /> {rating.toFixed(1)}
+            </span>
+          )}
+        </div>
+        {locationLine && (
+          <p className={cn('flex items-center gap-1 text-[11px] font-medium', p.textSoft)}>
+            <MapPin className="size-3 shrink-0" /> {locationLine}
+          </p>
+        )}
+        {(scoreStrong || scoreRest) && (
+          <p className="text-[11px]">
+            {scoreStrong && <span className={cn('font-extrabold', p.textMain)}>{scoreStrong}</span>}
+            {scoreRest && <span className={cn('font-medium', p.textSoft)}> {scoreRest}</span>}
+          </p>
+        )}
+        {perks && perks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {perks.map((perk, i) => (
+              <span key={i} className={cn('inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold', p.chip)}>
+                {perk}
+              </span>
+            ))}
+          </div>
+        )}
+        {description && (
+          <p className={cn('text-[11px] leading-snug line-clamp-2', p.textSoft)}>{description}</p>
+        )}
+
+        {/* Prix barré + prix fort + CTA sombre (format maquette « Book Now ») */}
+        {(price != null || (ctaLabel && onCta)) && (
+          <div className="flex items-end justify-between gap-2 pt-1">
+            <div className="min-w-0">
+              {oldPrice != null && (
+                <p className={cn('text-[10px] line-through', p.textFaint)}>{formatFCFA(oldPrice)}</p>
+              )}
+              {price != null && (
+                <p className={cn('text-[17px] font-black leading-tight', p.textMain)}>
+                  {formatFCFA(price)}
+                  {priceSuffix && <span className={cn('text-[10px] font-semibold', p.textSoft)}> {priceSuffix}</span>}
+                </p>
+              )}
+            </div>
+            {ctaLabel && onCta && (
+              <button
+                onClick={onCta}
+                disabled={ctaDisabled}
+                className={cn(
+                  'flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-50',
+                  p.btnDark,
+                )}
+              >
+                {CtaIcon && <CtaIcon className="size-4" />}
+                {ctaLabel}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Boutons secondaires (itinéraire, site partenaire…) */}
+        {secondary && secondary.length > 0 && (
+          <div className="flex gap-2 pt-0.5">
+            {secondary.map((s, i) => (
+              <button
+                key={i}
+                onClick={s.onClick}
+                className={cn('flex flex-1 items-center justify-center gap-1 rounded-full py-2 text-[10px] font-bold transition active:scale-[0.98]', p.chip)}
+              >
+                {s.icon && <s.icon className="size-3" />}
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Footer custom (compteur minibar, etc.) */}
+        {footer}
+      </div>
+    </article>
+  )
+}
+
+// ============================================================
+// HotelSplash — écran d'introduction affiché à l'ouverture du QR
+// ------------------------------------------------------------
+// Bannière floue de l'hôtel + logo + nom bicolore. Deux habillages :
+// classic (navy + or, style DTHotel) et mint (dégradé menthe clair +
+// émeraude). Pendant le chargement : points animés. Une fois la
+// configuration chargée : le splash RESTE à l'écran avec un bouton
+// « Entrer » — l'app ne s'ouvre qu'après le clic du client.
+// ============================================================
+
+function HotelSplash({ config, mint, phase, onEnter }: {
+  config: HotelConfig | null
+  mint: boolean
+  phase: 'hold' | 'ready' | 'out' | 'gone'
+  onEnter?: () => void
+}) {
+  const words = (config?.name ?? 'Hôtel').trim().split(/\s+/)
+  const lastWord = words.length > 1 ? words.pop()! : ''
+  const firstPart = words.join(' ')
+  const banner = config?.bannerRoomUrl
+  const accent = mint ? '#10B981' : '#D9B36A' // or élégant sur navy / émeraude sur menthe
+
+  return (
+    <div
+      className={cn(
+        'dash-rounded fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden transition-opacity duration-500',
+        mint ? 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white' : 'bg-gradient-to-b from-[#0E1B33] via-[#12244A] to-[#0A1428]',
+        phase === 'out' ? 'pointer-events-none opacity-0' : 'opacity-100',
+      )}
+      aria-hidden={phase === 'out'}
+    >
+      {/* Bannière de l'hôtel en fond, floutée */}
+      {banner && (
+        <>
+          <img
+            src={banner}
+            alt=""
+            className={cn('absolute inset-0 size-full scale-110 object-cover blur-2xl', mint ? 'opacity-25' : 'opacity-35')}
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+          <div className={cn('absolute inset-0', mint ? 'bg-gradient-to-b from-white/40 to-white/70' : 'bg-[#0B1526]/55')} />
+        </>
+      )}
+
+      {/* Contenu central */}
+      <div className="relative flex flex-col items-center px-8 text-center">
+        {/* Logo — affiché CARRÉMENT (sans cercle ni anneau), agrandi */}
+        {config?.logoUrl ? (
+          <img
+            src={config.logoUrl}
+            alt={`Logo ${config.name}`}
+            className="size-44 drop-shadow-2xl"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+        ) : (
+          <div
+            className={cn(
+              'flex size-44 items-center justify-center overflow-hidden shadow-2xl transition',
+              mint ? 'bg-white/85' : 'bg-white/10 backdrop-blur-md',
+            )}
+          >
+            <span className="text-7xl font-black" style={{ color: accent }}>
+              {(config?.name || 'H').charAt(0).toUpperCase()}
+            </span>
+          </div>
+        )}
+
+        {/* Nom de l'hôtel — bicolore comme la maquette (DT**Hotel**) */}
+        <p
+          className={cn('mt-6 text-3xl font-extrabold tracking-tight', mint ? 'text-[#0C1F17]' : 'text-white')}
+          style={{ textShadow: mint ? undefined : '0 2px 12px rgba(0,0,0,0.35)' }}
+        >
+          {firstPart}
+          {lastWord && (
+            <span style={{ color: accent }}> {lastWord}</span>
+          )}
+        </p>
+
+        {/* Sous-titre — ville · étoiles */}
+        {(config?.city || (config?.stars ?? 0) > 0) && (
+          <p className={cn('mt-1.5 text-[11px] font-bold uppercase tracking-[0.28em]', mint ? 'text-[#0C1F17]/55' : 'text-white/60')}>
+            {[
+              config?.city ?? '',
+              (config?.stars ?? 0) > 0 ? `${'★'.repeat(Math.min(config?.stars ?? 0, 5))}` : '',
+            ].filter(Boolean).join(' · ')}
+          </p>
+        )}
+
+        {/* Chargement : points animés — prêt : bouton ENTRER (l'app s'ouvre au clic) */}
+        {phase === 'hold' ? (
+          <div className="mt-8 flex items-center gap-2" role="status" aria-label="Chargement">
+            {[0, 1, 2].map((i) => (
+              <span
+                key={i}
+                className="size-2.5 animate-bounce rounded-full"
+                style={{ backgroundColor: accent, animationDelay: `${i * 0.16}s` }}
+              />
+            ))}
+          </div>
+        ) : (
+          <button
+            onClick={onEnter}
+            autoFocus={phase === 'ready'}
+            className="group mt-8 flex items-center gap-2.5 rounded-full px-10 py-4 text-sm font-extrabold uppercase tracking-[0.22em] text-white shadow-2xl transition hover:brightness-110 active:scale-95"
+            style={{ backgroundColor: accent }}
+            aria-label="Entrer dans les services de l'hôtel"
+          >
+            Entrer
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </button>
+        )}
+      </div>
+
+      {/* Pied — connexion en cours */}
+      <div className="absolute bottom-10 flex flex-col items-center gap-1">
+        <p className={cn('text-xs font-medium', mint ? 'text-[#0C1F17]/55' : 'text-white/55')}>
+          {phase === 'hold' ? 'Connexion à votre hôtel...' : 'Votre hôtel vous attend'}
+        </p>
+        <p className={cn('text-[9px] font-semibold uppercase tracking-widest', mint ? 'text-[#0C1F17]/30' : 'text-white/30')}>
+          FeedVoice · PWA séjour
+        </p>
+      </div>
     </div>
   )
 }
@@ -344,13 +787,23 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'orders' | 'ai_concierge' | 'navigate'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate' | 'lostfound'
+
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [config, setConfig] = useState<HotelConfig | null>(null)
+  // Cache local (par token QR) — le splash affiche le LOGO et le nom de
+  // l'hôtel INSTANTANÉMENT dès l'ouverture du QR, pendant que la config
+  // fraîche se charge en arrière-plan (visites répétées, réseau lent).
+  const [cachedConfig] = useState<HotelConfig | null>(() => {
+    try {
+      const raw = typeof window === 'undefined' ? null : localStorage.getItem(`hotel_cfg_${qrToken}`)
+      return raw ? (JSON.parse(raw) as HotelConfig) : null
+    } catch { return null }
+  })
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
   const [flashAlerts, setFlashAlerts] = useState<HotelFlashAlert[]>([])
   const [view, setView] = useState<RoomView>('home')
@@ -361,7 +814,28 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const t = makeHotelT(lang)
   // Thème sombre / clair — persisté, sombre par défaut (design resort)
   const [theme, setTheme] = useState<HotelTheme>('dark')
-  const p = useMemo(() => paletteFor(theme), [theme])
+  const mint = config?.qrTheme === 'mint'
+  const p = useMemo(() => paletteFor(theme, mint), [theme, mint])
+  // Splash d'introduction — hold (chargement) → ready (bouton ENTRER
+  // affiché, le splash attend le clic du client) → out (fondu 500 ms)
+  // → gone (démonté). L'app ne s'ouvre jamais automatiquement.
+  const [splashPhase, setSplashPhase] = useState<'hold' | 'ready' | 'out' | 'gone'>('hold')
+  // Voix de bienvenue d'Aminata — préparée après le chargement, parlée au clic « Entrer »
+  const pendingWelcomeRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (error && splashPhase !== 'gone') { setSplashPhase('gone'); return }
+    if (loading || splashPhase !== 'hold') return
+    // Config chargée → le splash reste à l'écran avec le bouton « Entrer »
+    setSplashPhase('ready')
+  }, [loading, splashPhase, error])
+  const enterApp = useCallback(() => {
+    setSplashPhase((prev) => (prev === 'ready' ? 'out' : prev))
+    window.setTimeout(() => setSplashPhase('gone'), 600)
+    // Bienvenue vocale — après l'entrée dans l'app (pas derrière le splash)
+    const welcome = pendingWelcomeRef.current
+    pendingWelcomeRef.current = null
+    if (welcome) { try { parler(welcome) } catch { /* ignore */ } }
+  }, [])
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark'
@@ -402,18 +876,18 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       const json = await res.json()
       if (json?.ok && json.data) {
         setConfig(json.data.hotel ?? null)
+        // Mémorise la config → splash instantané (logo réel) aux prochaines ouvertures
+        if (json.data.hotel) {
+          try { localStorage.setItem(`hotel_cfg_${qrToken}`, JSON.stringify(json.data.hotel)) } catch { /* ignore */ }
+        }
         setLocation(json.data.location ?? null)
         setFlashAlerts(json.data.activeFlashAlerts ?? [])
-        // Voix Aminata — message d'accueil contextuel multilingue
+        // Voix Aminata — message d'accueil contextuel multilingue,
+        // préparé maintenant et parlé au clic « Entrer » du splash
         const loc = json.data.location
         const hotel = json.data.hotel
         if (loc && hotel) {
-          setTimeout(() => {
-            try {
-              const welcome = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
-              parler(welcome)
-            } catch { /* ignore */ }
-          }, 500)
+          pendingWelcomeRef.current = buildWelcomeVoice(lang, loc.loc, loc.ref, hotel.name, loc.guestName)
         }
       } else {
         setError(json?.error ?? 'QR code introuvable')
@@ -430,10 +904,20 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   }, [fetchConfig])
 
   if (loading) {
+    // Splash d'introduction — bannière floue + logo de l'hôtel pendant le
+    // chargement. Le cache local affiche le logo RÉEL dès la première frame
+    // (sinon initiale élégante en attendant la config fraîche).
+    const splashConfig = cachedConfig ?? config
     return (
-      <div className={cn('flex min-h-screen flex-col items-center justify-center gap-3', p.page)}>
-        <Loader2 className="size-8 animate-spin text-[#06B6D4]" />
-        <p className={cn('text-sm', p.textSoft)}>Connexion à votre hôtel...</p>
+      <div
+        className={cn(
+          'dash-rounded min-h-screen',
+          splashConfig?.qrTheme === 'mint'
+            ? 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white'
+            : 'bg-[#0B1424]',
+        )}
+      >
+        <HotelSplash config={splashConfig} mint={splashConfig?.qrTheme === 'mint'} phase="hold" />
       </div>
     )
   }
@@ -540,47 +1024,86 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             </div>
           )}
 
-          {/* Mode-specific content */}
+          {/* Mode-specific content — la bulle IA flottante ouvre Aminata
+              depuis TOUS les lieux (chambre, table restaurant, transat, spa) */}
           {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} lang={lang} view={view} setView={setView} />}
-          {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
-          {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />}
-          {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
+          {loc === 'restaurant' && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
+          {(loc === 'pool' || loc === 'bar') && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
+          {loc === 'spa' && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <SpaMode config={config} location={location} qrToken={qrToken} />)}
         </main>
 
-        {/* Sticky footer: Réception + Conciergerie + Urgence */}
-        <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
-          <div className="mx-auto flex max-w-md items-center gap-2">
-            <button
-              onClick={() => { setContactTarget('reception'); try { parler('Réception. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <Phone className="size-4" /> {t('reception')}
-            </button>
-            <button
-              onClick={() => { setContactTarget('concierge'); try { parler('Conciergerie. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <Phone className="size-4" /> {t('concierge')}
-            </button>
-            <button
-              onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
-            >
-              <AlertTriangle className="size-4" /> {t('emergency')}
-            </button>
-          </div>
-        </footer>
+        {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence */}
+        {mint && loc === 'room' ? (
+          <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-1.5 shadow-lg', p.footer)}>
+            <div className="mx-auto flex max-w-md items-center justify-between">
+              {([
+                { id: 'home', icon: Home, label: 'Accueil' },
+                { id: 'services', icon: ConciergeBell, label: 'Services' },
+                { id: 'orders', icon: ReceiptText, label: 'Mon séjour' },
+                { id: 'concierge', icon: MessageCircle, label: 'Conciergerie' },
+              ] as const).map((tab) => {
+                const active = view === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => { setView(tab.id); try { parler(`Vous avez choisi ${tab.label}.`) } catch { /* ignore */ } }}
+                    className={cn(
+                      'flex min-w-[74px] flex-col items-center gap-0.5 rounded-2xl px-3 py-1.5 transition active:scale-95',
+                      active ? 'text-[#10B981]' : p.textSoft,
+                    )}
+                    aria-label={tab.label}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <tab.icon className="size-5" strokeWidth={active ? 2.4 : 2} />
+                    <span className="text-[9px] font-bold leading-none">{tab.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </footer>
+        ) : (
+          <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-2 shadow-lg', p.footer)}>
+            <div className="mx-auto flex max-w-md items-center gap-2">
+              <button
+                onClick={() => { setContactTarget('reception'); try { parler('Réception. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#064e3b] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <Phone className="size-4" /> {t('reception')}
+              </button>
+              <button
+                onClick={() => { setContactTarget('concierge'); try { parler('Conciergerie. Souhaitez-vous appeler ou envoyer une notification ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <Phone className="size-4" /> {t('concierge')}
+              </button>
+              <button
+                onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
+              >
+                <AlertTriangle className="size-4" /> {t('emergency')}
+              </button>
+            </div>
+          </footer>
+        )}
 
-        {/* Bouton SOS flottant — visible sur TOUS les écrans, pulsation légère */}
-        <button
-          onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
-          className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-[#DC2626] text-white shadow-xl transition active:scale-95"
-          aria-label="SOS — Urgence"
-        >
-          <span className="absolute inset-0 animate-pulse rounded-full bg-[#DC2626]/40" aria-hidden />
-          <Siren className="relative size-5" />
-          <span className="relative text-[9px] font-extrabold tracking-widest">SOS</span>
-        </button>
+        {/* Bulle flottante — Assistant IA Aminata (remplace le SOS) */}
+        {view !== 'ai_concierge' && (
+          <button
+            onClick={() => { setView('ai_concierge'); try { parler('Assistant Aminata. Posez-moi vos questions sur votre séjour.') } catch { /* ignore */ } }}
+            className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#047857] text-white shadow-xl transition active:scale-95"
+            aria-label="Assistant IA — Aminata"
+          >
+            <span className="absolute inset-0 animate-pulse rounded-full bg-[#10B981]/40" aria-hidden />
+            <Sparkles className="relative size-5" />
+            <span className="relative text-[9px] font-extrabold tracking-widest">IA</span>
+          </button>
+        )}
 
         {/* Dialogue : Appeler ou envoyer une notification (wallboard) */}
         {contactTarget && (
@@ -591,6 +1114,11 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             lang={lang}
             onClose={() => setContactTarget(null)}
           />
+        )}
+
+        {/* Splash d'introduction — bouton ENTRER : l'app s'ouvre uniquement au clic */}
+        {splashPhase !== 'gone' && (
+          <HotelSplash config={config} mint={mint} phase={splashPhase} onEnter={enterApp} />
         )}
       </div>
     </HotelThemeCtx.Provider>
@@ -610,18 +1138,32 @@ function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources, 
   heroSources: string[]
   bannerUrl?: string | null
 }) {
-  const { p } = useContext(HotelThemeCtx)
-  void loc
   // Bannière personnalisée (onglet Bannière du dashboard) en priorité,
   // avec chaîne de secours vers les photos Unsplash par défaut.
   const sources = bannerUrl ? [bannerUrl, ...heroSources] : heroSources
+  // Icône contextuelle du lieu — badge doré signature premium
+  const LocIcon = loc === 'restaurant' ? UtensilsCrossed
+    : loc === 'pool' ? Waves
+    : loc === 'bar' ? Wine
+    : loc === 'spa' ? Sparkles
+    : BedDouble
   return (
-    <div className="relative overflow-hidden rounded-3xl shadow-xl">
-      <SmartImg sources={sources} alt={hotelName} className="h-48 w-full" />
-      <div className={cn('absolute inset-0 bg-gradient-to-t', p.overlayFrom)} />
+    <div className="relative overflow-hidden rounded-[28px] shadow-xl ring-1 ring-black/5">
+      {/* GRANDE image pleine largeur — format premium 4:3, une à la fois */}
+      <SmartImg sources={sources} alt={hotelName} className="aspect-[4/3] w-full" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+      {/* Badges posés sur l'image : hôtel (doré) + note (blanche) */}
+      <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+          <LocIcon className="size-3" /> {hotelName}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-[#0C1F17] shadow-lg">
+          <Star className="size-3 fill-[#059669] text-[#059669]" /> {demoRating(`hero-${loc}-${hotelName}`).toFixed(1)}
+        </span>
+      </div>
       <div className="absolute bottom-4 left-4 right-4">
-        <p className="text-xl font-extrabold text-white drop-shadow-lg">{title}</p>
-        <p className="text-xs font-medium text-white/85 drop-shadow">{subtitle}</p>
+        <p className="text-xl font-extrabold leading-tight text-white drop-shadow-lg">{title}</p>
+        <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{subtitle}</p>
         {checkOut && (
           <p className="mt-0.5 text-[10px] text-white/65">Séjour jusqu'au {new Date(checkOut).toLocaleDateString('fr-FR')}</p>
         )}
@@ -924,18 +1466,27 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
         <ArrowLeft className="size-4" /> {t('back')}
       </Button>
 
-      {/* Bandeau restaurant */}
-      <div className="overflow-hidden rounded-3xl shadow-lg">
-        <div className="relative">
-          <SmartImg sources={roomCardImageSources('restaurant')} alt={t('bookRestaurant')} className="h-28 w-full" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#2F3EA8]/90 to-[#1E2A8C]/70" />
-          <div className="absolute inset-0 flex items-center gap-2 px-4">
-            <UtensilsCrossed className="size-6 text-white" />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white">{t('reserveATable')}</p>
-              <p className="truncate text-[10px] text-white/85">{config.name}</p>
-            </div>
-          </div>
+      {/* Héro restaurant — GRANDE image pleine largeur (format premium) */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-xl ring-1 ring-black/5">
+        <SmartImg
+          sources={roomCardImageSources('restaurant')}
+          alt={t('bookRestaurant')}
+          className="aspect-[4/3] w-full"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+        <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+            <UtensilsCrossed className="size-3" /> {config.name}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-[#0C1F17] shadow-lg">
+            <Star className="size-3 fill-[#059669] text-[#059669]" /> {demoRating('restaurant-hero').toFixed(1)}
+          </span>
+        </div>
+        <div className="absolute bottom-4 left-4 right-4">
+          <p className="text-xl font-extrabold leading-tight text-white drop-shadow-lg">{t('reserveATable')}</p>
+          <p className="mt-0.5 text-[11px] font-medium text-white/85">
+            {config.city ? `Cuisine locale · ${config.city}` : 'Cuisine locale & saveurs du chef'}
+          </p>
         </div>
       </div>
 
@@ -1023,9 +1574,43 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
 }
 
 // ============================================================
-// Mode Chambre
+// Hook séjour — données client agrégées (commandes, demandes,
+// minibar, dépenses) avec rafraîchissement automatique 15 s.
 // ============================================================
 
+function useStay(qrToken: string) {
+  const [stay, setStay] = useState<StayData | null>(null)
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/hotel/stay?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setStay(json.data)
+    } catch { /* silencieux — données séjour indisponibles */ }
+  }, [qrToken])
+  useEffect(() => {
+    // Première charge en microtask (évite le setState synchrone dans l'effet)
+    const t0 = setTimeout(refresh, 0)
+    const iv = setInterval(refresh, 15000)
+    return () => { clearTimeout(t0); clearInterval(iv) }
+  }, [refresh])
+  return { stay, refresh }
+}
+
+/** Statut lisible d'une demande (En attente / En cours / Terminé). */
+function requestStatusInfo(status: string): { label: string; color: string; bg: string } {
+  if (status === 'in_progress') return { label: 'En cours', color: '#B45309', bg: '#FEF3C7' }
+  if (status === 'resolved') return { label: 'Terminé', color: '#047857', bg: '#D1FAE5' }
+  return { label: 'En attente', color: '#0E7490', bg: '#CFFAFE' }
+}
+
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  pending: 'En attente', preparing: 'En préparation', ready: 'Prête',
+  served: 'Servie', cancelled: 'Annulée',
+}
+
+// ============================================================
+// Mode Chambre
+// ============================================================
 // --- WifiCard — mot de passe masqué par défaut, bouton afficher + copier ---
 function WifiCard({ network, password, toast }: { network: string; password: string | null; toast: (t: { title: string; description?: string }) => void }) {
   const [showPassword, setShowPassword] = useState(false)
@@ -1081,6 +1666,8 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   const { p } = useContext(HotelThemeCtx)
   const { toast } = useToast()
   const t = makeHotelT(lang)
+  // Données du séjour — commande express, statut ménage en direct, mon séjour
+  const { stay, refresh } = useStay(qrToken)
   // Météo locale en temps réel (Open-Meteo via /api/hotel/weather, cache 10 min)
   const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
   useEffect(() => {
@@ -1104,25 +1691,45 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'feedback') return <FeedbackForm qrToken={qrToken} location={location} config={config} onBack={() => setView('home')} />
   if (view === 'tourism') return <TourismView qrToken={qrToken} config={config} onBack={() => setView('home')} />
-  if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
 
+  // Design « Travel Mint » — accueil entièrement repensé (layout maquette OTA)
+  if (config.qrTheme === 'mint') {
+    return (
+      <MintHome
+        config={config}
+        location={location}
+        qrToken={qrToken}
+        lang={lang}
+        weather={weather}
+        greeting={greeting}
+        setView={setView}
+      />
+    )
+  }
+
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
+  // Grille de services — ordre voulu par l'hôtelier :
+  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
+  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
   const services = [
-    { id: 'menu', label: t('roomService'), desc: t('orderFood') },
     { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
+    { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
-    { id: 'ai_concierge', label: 'Assistant IA', desc: 'Posez vos questions à Aminata' },
-    { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
-    { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
   ]
 
   return (
@@ -1180,11 +1787,11 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
 
       {/* Wi-Fi hôtel — réseau + mot de passe masqué (bouton afficher + copier) */}
       {config.wifiNetwork && (
-        <WifiCard network={config.wifiNetwork} password={config.wifiPassword} toast={toast} />
+        <WifiCard network={config.wifiNetwork} password={config.wifiPassword ?? null} toast={toast} />
       )}
 
-      {/* Services grid — grandes photos réelles */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
+      <div className="space-y-4">
         {services.map((s) => (
           <button
             key={s.id}
@@ -1192,19 +1799,812 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
               setView(s.id as RoomView)
               try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ }
             }}
-            className={cn(
-              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
-              p.card,
-            )}
+            className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+            aria-label={s.label}
           >
-            <SmartImg sources={roomCardImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-            <div className="flex flex-1 flex-col justify-center gap-0.5 px-2 py-2.5">
-              <span className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{s.label}</span>
-              <span className={cn('text-[10px] leading-tight', p.textSoft)}>{s.desc}</span>
+            <SmartImg
+              sources={roomCardImageSources(s.id)}
+              alt={s.label}
+              className="aspect-[4/3] w-full"
+              imgClassName="transition duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{s.desc}</p>
+              </div>
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition group-hover:translate-x-0.5">
+                <ArrowRight className="size-5" />
+              </span>
             </div>
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// MintHome — accueil « Travel Mint » (design maquette OTA moderne)
+// ------------------------------------------------------------
+// Salutation XXL + cloche, barre d'actions rapide (recherche),
+// grande carte héro (bannière de l'hôtel + CTA pilule), chips
+// statut/météo, rail horizontal « Offres du moment » (plats
+// vedettes, badge de prix émeraude — même format que la maquette),
+// cartes séjour réutilisées (express / ménage en direct / départ),
+// grille de services arrondie 28px.
+// ============================================================
+
+function MintHome({ config, location, qrToken, lang, weather, greeting, setView }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+  lang: HotelLang
+  weather: { temperature: number; label: string; advice: string } | null
+  greeting: string
+  setView: (v: RoomView) => void
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  const t = makeHotelT(lang)
+
+  // Offres du moment — plats vedettes du menu (rail horizontal)
+  const [offers, setOffers] = useState<Array<{ id: string; name: string; description: string | null; category: string; price: number; photoUrl: string | null }>>([])
+  useEffect(() => {
+    fetch(`/api/hotel/menu?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j?.ok || !Array.isArray(j.data?.items)) return
+        const items = j.data.items as Array<{ id: string; name: string; description: string | null; category: string; price: number; photoUrl: string | null; isFeatured: boolean }>
+        const featured = items.filter((i) => i.isFeatured)
+        const picked = (featured.length > 0 ? featured : items).slice(0, 8)
+        setOffers(picked.map(({ id, name, description, category, price, photoUrl }) => ({ id, name, description, category, price, photoUrl })))
+      })
+      .catch(() => { /* offres indisponibles — rail masqué */ })
+  }, [qrToken])
+
+  // Statut de chambre (chip — même logique que l'accueil classic)
+  const statusChip = location.status === 'cleaning'
+    ? t('cleaningNow')
+    : location.status === 'occupied'
+      ? t('roomReady')
+      : location.checkIn
+        ? `${t('arrivalOn')} ${new Date(location.checkIn).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`
+        : t('roomAvailable')
+
+  // Grille de services (traductions identiques à l'accueil classic)
+  // Grille de services — ordre voulu par l'hôtelier :
+  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
+  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
+  const services = [
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
+    { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
+    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
+    { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
+    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
+    { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
+    { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
+  ]
+
+  // Titre héro — message flash de l'hôtel sinon titre SEO sinon nom
+  const heroTitle = config.flashMessage || config.seoTitle || config.name
+  const heroSubtitle = config.city
+    ? `Le meilleur de ${config.city} pendant votre séjour`
+    : `${t('room')} ${location.ref} · ${config.name}`
+
+  return (
+    <div className="space-y-4">
+      {/* Salutation XXL + cloche conciergerie (style maquette « Hi, Budiarti 👋 ») */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className={cn('text-[24px] font-extrabold leading-snug', p.textMain)}>
+            {greeting}{location.guestName ? `, ${location.guestName}` : ''} 👋
+          </h1>
+          <p className={cn('mt-0.5 truncate text-xs font-medium', p.textSoft)}>
+            {t('room')} {location.ref} · {config.name}
+          </p>
+        </div>
+        <button
+          onClick={() => setView('concierge')}
+          className={cn(
+            'flex size-11 shrink-0 items-center justify-center rounded-full shadow-md ring-1 transition active:scale-95',
+            p.card,
+          )}
+          aria-label="Notifications conciergerie"
+        >
+          <BellRing className="size-5 text-[#10B981]" />
+        </button>
+      </div>
+
+      {/* Barre d'actions rapide — pill recherche + raccourcis ronds */}
+      <div
+        className="flex items-center gap-2 rounded-full bg-white px-2 py-2 shadow-lg ring-1 ring-black/5"
+        role="group"
+        aria-label="Actions rapides"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 pl-2">
+          <Search className="size-4 shrink-0 text-[#0C1F17]/40" />
+          <span className="truncate text-xs font-medium text-[#0C1F17]/45">
+            {t('room')} {location.ref} — Que puis-je faire pour vous ?
+          </span>
+        </div>
+        {([
+          { icon: Zap, target: 'menu' as RoomView, label: 'Commander' },
+          { icon: BedDouble, target: 'services' as RoomView, label: 'Ménage / services' },
+          { icon: ReceiptText, target: 'orders' as RoomView, label: 'Mon séjour' },
+        ]).map((a) => (
+          <button
+            key={a.target}
+            onClick={() => { setView(a.target); try { parler(`Vous avez choisi ${a.label}.`) } catch { /* ignore */ } }}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#10B981]/10 text-[#10B981] transition hover:bg-[#10B981]/20 active:scale-95"
+            aria-label={a.label}
+            title={a.label}
+          >
+            <a.icon className="size-4" />
+          </button>
+        ))}
+      </div>
+
+      {/* Grande carte héro — bannière de l'hôtel + titre overlay + CTA pilule */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-xl">
+        <SmartImg
+          sources={[config.bannerRoomUrl, ...HERO_IMAGES.room].filter(Boolean) as string[]}
+          alt={config.name}
+          className="h-56 w-full"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
+        <div className="absolute bottom-5 left-5 right-5">
+          <p className="text-[22px] font-extrabold leading-tight text-white drop-shadow-lg">{heroTitle}</p>
+          <p className="mt-1 text-xs font-medium text-white/80 drop-shadow">{heroSubtitle}</p>
+          <button
+            onClick={() => { setView('menu'); try { parler('Room Service. Parcourez la carte et commandez.') } catch { /* ignore */ } }}
+            className="mt-3 rounded-full bg-white/25 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-white/35 active:scale-95"
+          >
+            {t('roomService')} · {t('orderFood')}
+          </button>
+        </div>
+      </div>
+
+      {/* Chips — météo + statut de chambre */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5" role="group" aria-label="Informations séjour">
+        {weather && (
+          <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+            <CloudSun className="size-3.5 text-[#F59E0B]" />
+            {weather.temperature}°C {config.city ? `· ${config.city}` : ''}
+          </span>
+        )}
+        <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+          <Clock className="size-3.5 text-[#10B981]" />
+          {statusChip}
+        </span>
+        {location.checkOut && (
+          <span className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold shadow-sm ring-1', p.card)}>
+            <ReceiptText className="size-3.5 text-[#10B981]" />
+            Départ : {new Date(location.checkOut).toLocaleDateString('fr-FR')}
+          </span>
+        )}
+      </div>
+
+      {/* Offres du moment — rail horizontal (plats vedettes, badge prix émeraude) */}
+      {offers.length > 0 && (
+        <section aria-label="Offres du moment">
+          <div className="flex items-center justify-between">
+            <h2 className={cn('text-lg font-extrabold', p.textMain)}>Offres du moment</h2>
+            <button onClick={() => setView('menu')} className="text-xs font-bold text-[#10B981] transition hover:underline">
+              Tout voir
+            </button>
+          </div>
+          <div className="mt-2 flex gap-3 overflow-x-auto no-scrollbar pb-2">
+            {offers.map((o) => (
+              <div key={o.id} className="w-72 shrink-0">
+                <PremiumImageCard
+                  sources={dishImageSources({ name: o.name, category: o.category, photoUrl: o.photoUrl })}
+                  alt={o.name}
+                  badges={[{ icon: Star, label: 'Vedette', tone: 'gold' }]}
+                  title={o.name}
+                  rating={demoRating(o.id)}
+                  perks={[MENU_CAT_LABELS[o.category] ?? 'Suggestion du chef']}
+                  description={o.description}
+                  price={o.price}
+                  ctaLabel="Commander"
+                  ctaIcon={Zap}
+                  onCta={() => { setView('menu'); try { parler(`Découvrez ${o.name} sur la carte du room service.`) } catch { /* ignore */ } }}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Tous les services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
+      <section aria-label="Tous les services">
+        <h2 className={cn('text-lg font-extrabold', p.textMain)}>Tous les services</h2>
+        <div className="mt-2 space-y-4">
+          {services.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => { setView(s.id as RoomView); try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ } }}
+              className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+              aria-label={s.label}
+            >
+              <SmartImg
+                sources={roomCardImageSources(s.id)}
+                alt={s.label}
+                className="aspect-[4/3] w-full"
+                imgClassName="transition duration-500 group-hover:scale-[1.04]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{s.desc}</p>
+                </div>
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition group-hover:translate-x-0.5">
+                  <ArrowRight className="size-5" />
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// ============================================================
+// Statut de chambre en direct & Préférence de passage
+// ------------------------------------------------------------
+// Le client choisit quand passer (maintenant / après-midi /
+// ne pas déranger + serviettes fraîches) et voit où en est sa
+// demande en temps réel (En attente / En cours / Terminé).
+// ============================================================
+
+function HousekeepingLiveCard({ stay, qrToken, p, refresh }: {
+  stay: StayData | null
+  qrToken: string
+  p: Palette
+  refresh: () => Promise<void>
+}) {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState<string | null>(null)
+  const hk = stay?.housekeepingStatus ?? null
+
+  const send = async (kind: 'now' | 'afternoon' | 'dnd' | 'towels') => {
+    setBusy(kind)
+    try {
+      const payload =
+        kind === 'dnd'
+          ? {
+              qrToken,
+              type: 'dnd',
+              details: 'Ne pas déranger AUJOURD\u2019HUI — pas de ménage, serviettes fraîches simplement devant la porte',
+              preferredTime: 'Aujourd\u2019hui',
+            }
+          : kind === 'towels'
+            ? { qrToken, type: 'housekeeping', details: 'Serviettes fraîches uniquement (pas de ménage complet)', preferredTime: 'Quand possible' }
+            : kind === 'now'
+              ? { qrToken, type: 'housekeeping', details: 'Passage demandé immédiatement', preferredTime: 'Maintenant' }
+              : { qrToken, type: 'housekeeping', details: 'Passage souhaité dans l\u2019après-midi', preferredTime: 'Après-midi' }
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: kind === 'dnd' ? 'Ne pas déranger activé' : 'Préférence envoyée',
+          description: `Réf ${json.data.request?.requestRef ?? ''}`,
+        })
+        try {
+          parler(
+            kind === 'dnd'
+              ? 'Ne pas déranger activé. Nous poserons simplement des serviettes fraîches devant votre porte.'
+              : kind === 'towels'
+                ? 'Vos serviettes fraîches seront livrées bientôt.'
+                : kind === 'now'
+                  ? 'La gouvernante a été prévenue. Passage immédiat demandé.'
+                  : 'La gouvernante passera dans l\u2019après-midi.',
+          )
+        } catch { /* ignore */ }
+        await refresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // Statut en direct de la demande en cours (ou la plus récente)
+  const st = hk ? requestStatusInfo(hk.status) : null
+  const isDnd = hk?.type === 'dnd' && hk.status !== 'resolved'
+
+  return (
+    <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#059669]/15">
+          <BedDouble className="size-5 text-[#059669]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={cn('text-sm font-bold', p.textMain)}>Passage chambre — en direct</p>
+          <p className={cn('text-[10px]', p.textSoft)}>Choisissez quand passer, suivez le statut en temps réel</p>
+        </div>
+        {/* Statut en direct */}
+        {st && (
+          <span
+            className="shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wide"
+            style={{ color: st.color, backgroundColor: st.bg }}
+          >
+            {isDnd ? 'DND actif' : st.label}
+          </span>
+        )}
+      </div>
+
+      {hk && (
+        <p className={cn('mt-2 rounded-xl px-3 py-2 text-[10px] leading-snug', p.cardSoft, p.textSoft)}>
+          {isDnd ? 'Ne pas déranger — ' : ''}
+          {hk.preferredTime ? `Passage souhaité : ${hk.preferredTime}. ` : ''}
+          Dernière mise à jour {new Date(hk.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+        </p>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button
+          onClick={() => send('now')}
+          disabled={busy !== null}
+          className={cn('flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition active:scale-[0.98] disabled:opacity-60', p.cardSoft, 'hover:opacity-80')}
+        >
+          {busy === 'now' ? <Loader2 className="size-4 animate-spin text-[#059669]" /> : <Clock className="size-4 text-[#059669]" />}
+          <span className={cn('text-[11px] font-bold leading-tight', p.textMain)}>Faire la chambre maintenant</span>
+        </button>
+        <button
+          onClick={() => send('afternoon')}
+          disabled={busy !== null}
+          className={cn('flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition active:scale-[0.98] disabled:opacity-60', p.cardSoft, 'hover:opacity-80')}
+        >
+          {busy === 'afternoon' ? <Loader2 className="size-4 animate-spin text-[#F59E0B]" /> : <Timer className="size-4 text-[#F59E0B]" />}
+          <span className={cn('text-[11px] font-bold leading-tight', p.textMain)}>Cet après-midi</span>
+        </button>
+        <button
+          onClick={() => send('towels')}
+          disabled={busy !== null}
+          className={cn('flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition active:scale-[0.98] disabled:opacity-60', p.cardSoft, 'hover:opacity-80')}
+        >
+          {busy === 'towels' ? <Loader2 className="size-4 animate-spin text-[#06B6D4]" /> : <Sparkles className="size-4 text-[#06B6D4]" />}
+          <span className={cn('text-[11px] font-bold leading-tight', p.textMain)}>Juste des serviettes fraîches</span>
+        </button>
+        <button
+          onClick={() => send('dnd')}
+          disabled={busy !== null || isDnd}
+          className={cn(
+            'flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition active:scale-[0.98] disabled:opacity-60',
+            isDnd ? 'bg-[#DC2626] text-white' : cn(p.cardSoft, 'hover:opacity-80'),
+          )}
+        >
+          {busy === 'dnd' ? <Loader2 className="size-4 animate-spin" /> : <BellOff className={cn('size-4', isDnd ? 'text-white' : 'text-[#DC2626]')} />}
+          <span className={cn('text-[11px] font-bold leading-tight', isDnd ? 'text-white' : p.textMain)}>
+            {isDnd ? 'Ne pas déranger (actif)' : 'Ne pas déranger aujourd\u2019hui'}
+          </span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Assistant Bagages & Départ Anticipé — « Préparer mon départ »
+// ------------------------------------------------------------
+// 3 actions rapides : départ tardif, bagages (monter / garder /
+// porter), transfert taxi à l'heure exacte du vol.
+// ============================================================
+
+function DepartureAssistantCard({ qrToken, location, p, refresh }: {
+  qrToken: string
+  location: HotelLocationInfo
+  p: Palette
+  refresh: () => Promise<void>
+}) {
+  const { toast } = useToast()
+  // null = fermé · 'late' | 'luggage' | 'transfer' = mini-formulaire ouvert
+  const [openAction, setOpenAction] = useState<'late' | 'luggage' | 'transfer' | null>(null)
+  const [time, setTime] = useState('15:00')
+  const [flightTime, setFlightTime] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    const type = openAction
+    if (!type) return
+    if (type === 'transfer' && !flightTime) {
+      toast({ title: 'Heure de vol requise', description: 'Indiquez l\u2019heure de votre vol.' })
+      return
+    }
+    setBusy(true)
+    try {
+      const details =
+        type === 'late'
+          ? `Départ tardif demandé à ${time}${note.trim() ? ` — ${note.trim()}` : ''}`
+          : type === 'luggage'
+            ? `Bagages : ${time === 'up' ? 'faire monter' : time === 'keep' ? 'garder en consigne' : 'porter en bas'}${note.trim() ? ` — ${note.trim()}` : ''}`
+            : `Transfert taxi-aéroport, vol à ${flightTime}${note.trim() ? ` — ${note.trim()}` : ''}`
+      const preferredTime =
+        type === 'late' ? time
+          : type === 'transfer' ? flightTime
+            : undefined
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type,
+          details,
+          preferredTime,
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({
+          title: type === 'late' ? 'Départ tardif demandé' : type === 'luggage' ? 'Demande bagages envoyée' : 'Transfert réservé',
+          description: `Réf ${json.data.request?.requestRef ?? ''}`,
+        })
+        try {
+          parler(
+            type === 'late'
+              ? `Départ tardif demandé à ${time}. La réception vous confirmera.`
+              : type === 'luggage'
+                ? 'Votre demande bagages a été envoyée.'
+                : `Transfert taxi programmé pour votre vol de ${flightTime}.`,
+          )
+        } catch { /* ignore */ }
+        setOpenAction(null)
+        setNote('')
+        await refresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const ACTIONS = [
+    { id: 'late' as const, icon: Clock, color: '#F59E0B', label: 'Départ tardif', desc: 'Garder la chambre plus longtemps' },
+    { id: 'luggage' as const, icon: Luggage, color: '#06B6D4', label: 'Mes bagages', desc: 'Monter, garder ou porter' },
+    { id: 'transfer' as const, icon: CarTaxiFront, color: '#059669', label: 'Transfert taxi', desc: "À l'heure exacte de votre vol" },
+  ]
+
+  return (
+    <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#1D2B64]/10">
+          <Plane className="size-5 text-[#1D2B64]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={cn('text-sm font-bold', p.textMain)}>Préparer mon départ</p>
+          <p className={cn('text-[10px]', p.textSoft)}>Départ tardif, bagages, transfert — en 2 appuis</p>
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {ACTIONS.map((a) => (
+          <button
+            key={a.id}
+            onClick={() => { setOpenAction(a.id); setNote('') }}
+            className={cn('flex flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition hover:opacity-80 active:scale-[0.98]', p.cardSoft)}
+          >
+            <a.icon className="size-4" style={{ color: a.color }} />
+            <span className={cn('text-[11px] font-bold leading-tight', p.textMain)}>{a.label}</span>
+            <span className={cn('text-[9px] leading-tight', p.textSoft)}>{a.desc}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Mini-formulaire contextuel */}
+      {openAction && (
+        <div className={cn('mt-3 space-y-2.5 rounded-2xl border p-3', p.cardSoft)}>
+          <div className="flex items-center justify-between">
+            <p className={cn('text-xs font-bold', p.textMain)}>
+              {openAction === 'late' ? 'Départ tardif' : openAction === 'luggage' ? 'Mes bagages' : 'Transfert taxi-aéroport'}
+            </p>
+            <button onClick={() => setOpenAction(null)} className={cn('rounded-full p-1', p.chip)} aria-label="Fermer">
+              <X className="size-3.5" />
+            </button>
+          </div>
+
+          {openAction === 'late' && (
+            <div>
+              <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure de départ souhaitée</label>
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} />
+            </div>
+          )}
+
+          {openAction === 'luggage' && (
+            <div className="flex gap-2">
+              {[
+                { v: 'up', label: 'Faire monter' },
+                { v: 'keep', label: 'Garder en consigne' },
+                { v: 'down', label: 'Porter en bas' },
+              ].map((o) => (
+                <button
+                  key={o.v}
+                  onClick={() => setTime(o.v)}
+                  className={cn('flex-1 rounded-lg px-2 py-2 text-[11px] font-bold transition', time === o.v ? 'bg-[#06B6D4] text-white' : p.chip)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {openAction === 'transfer' && (
+            <div>
+              <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure de votre vol</label>
+              <input type="time" value={flightTime} onChange={(e) => setFlightTime(e.target.value)}
+                className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} />
+              <p className={cn('mt-1 text-[9px]', p.textFaint)}>Le taxi viendra vous chercher ~3h30 avant (international) ou 1h30 (domestique) — ajustable.</p>
+            </div>
+          )}
+
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className={cn('w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+            placeholder={openAction === 'transfer' ? 'Ex : terminal, bagages volumineux…' : 'Précisions (optionnel)…'}
+          />
+
+          <button
+            onClick={submit}
+            disabled={busy}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1D2B64] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#2F3EA8] active:scale-[0.98] disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            {openAction === 'late' ? 'Demander un départ tardif' : openAction === 'luggage' ? 'Envoyer la demande bagages' : 'Réserver mon transfert'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ============================================================
+// Minibar — consommations sans friction
+// ------------------------------------------------------------
+// Catalogue en chambre : le client déclare ce qu'il consomme
+// (commande channel=minibar, facturée au check-out) ou demande
+// un réassort. Récapitulatif clair avant le départ.
+// ============================================================
+
+const MINIBAR_CAT_LABELS: Record<string, string> = {
+  drink: 'Boissons', snack: 'Snacks', alcohol: 'Alcools', care: 'Soins',
+}
+
+function MinibarView({ qrToken, location, stay, refresh, onBack }: {
+  qrToken: string
+  location: HotelLocationInfo
+  stay: StayData | null
+  refresh: () => Promise<void>
+  onBack: () => void
+}) {
+  const { toast } = useToast()
+  const { p } = useContext(HotelThemeCtx)
+  const items = stay?.minibarItems ?? []
+  // Déclaration de consommation : itemId → qty
+  const [consumed, setConsumed] = useState<Record<string, number>>({})
+  const [busy, setBusy] = useState(false)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [minibarFavs, setMinibarFavs] = useState<Set<string>>(new Set())
+  const toggleMinibarFav = (id: string) => {
+    setMinibarFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  // Récapitulatif minibar du séjour (commandes channel=minibar)
+  const minibarOrders = (stay?.orders ?? []).filter((o) => o.channel === 'minibar' && o.status !== 'cancelled')
+  const minibarTotal = minibarOrders.reduce((s, o) => s + o.total, 0)
+
+  const declareTotal = items.reduce((s, i) => s + (consumed[i.id] ?? 0) * i.price, 0)
+  const hasDeclaration = Object.values(consumed).some((q) => q > 0)
+
+  const bump = (id: string, delta: number) => {
+    setConsumed((prev) => {
+      const q = Math.max(0, (prev[id] ?? 0) + delta)
+      return { ...prev, [id]: q }
+    })
+  }
+
+  const declare = async () => {
+    if (!hasDeclaration) return
+    setBusy(true)
+    try {
+      const lines = items
+        .filter((i) => (consumed[i.id] ?? 0) > 0)
+        .map((i) => ({ itemId: i.id, name: i.name, price: i.price, qty: consumed[i.id] }))
+      const res = await fetch('/api/hotel/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          items: lines,
+          total: declareTotal,
+          paymentMode: 'room',
+          channel: 'minibar',
+          notes: 'Déclaration minibar par le client (facturée au check-out)',
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Consommation déclarée', description: `Ajouté à votre chambre · ${formatFCFA(declareTotal)}` })
+        try { parler('Consommation enregistrée. Elle sera ajoutée à votre note de séjour, merci.') } catch { /* ignore */ }
+        setConsumed({})
+        await refresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const restock = async () => {
+    const missing = items.filter((i) => (consumed[i.id] ?? 0) > 0)
+    const label = missing.length > 0
+      ? `Réassort demandé : ${missing.map((i) => `${consumed[i.id]}× ${i.name}`).join(', ')}`
+      : 'Réassort complet du minibar demandé'
+    setBusy(true)
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'minibar_restock',
+          details: label,
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Réassort demandé', description: `Réf ${json.data.request?.requestRef ?? ''}` })
+        try { parler('Un réassort du minibar a été demandé, nous intervenons rapidement.') } catch { /* ignore */ }
+        setConsumed({})
+        await refresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+      <div className="flex items-center gap-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/15">
+          <Wine className="size-5 text-[#06B6D4]" />
+        </span>
+        <div>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Minibar en chambre</h2>
+          <p className={cn('text-[10px]', p.textSoft)}>Déclarez vos consommations, facturées au check-out — sans contact</p>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <div className={cn('rounded-3xl p-6 text-center', p.card)}>
+          <Wine className={cn('mx-auto size-10', p.textFaint)} />
+          <p className={cn('mt-2 text-sm', p.textSoft)}>Le minibar de cet hôtel n&apos;est pas encore configuré.</p>
+        </div>
+      ) : (
+        <>
+          {/* Catalogue produits — GRANDES CARTES IMAGE une à une (style premium) */}
+          <div className="space-y-5">
+            {items.map((i) => (
+              <PremiumImageCard
+                key={i.id}
+                sources={dishImageSources({ name: i.name, category: i.category })}
+                alt={i.name}
+                badges={[{ label: MINIBAR_CAT_LABELS[i.category] ?? i.category, tone: 'navy' }]}
+                favorite={minibarFavs.has(i.id)}
+                onToggleFavorite={() => toggleMinibarFav(i.id)}
+                title={i.name}
+                rating={demoRating(i.id)}
+                price={i.price}
+                priceSuffix="par consommation"
+                footer={
+                  <div className={cn('mt-2 flex items-center justify-between rounded-2xl px-3 py-2', p.cardSoft)}>
+                    <span className={cn('text-[11px] font-bold', p.textMain)}>
+                      {(consumed[i.id] ?? 0) > 0
+                        ? `${consumed[i.id]} consommé${(consumed[i.id] ?? 0) > 1 ? 's' : ''} · ${formatFCFA((consumed[i.id] ?? 0) * i.price)}`
+                        : 'Rien consommé'}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <button
+                        onClick={() => bump(i.id, -1)}
+                        disabled={(consumed[i.id] ?? 0) === 0}
+                        className="flex size-8 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] disabled:opacity-30"
+                        aria-label={`Retirer ${i.name}`}
+                      >
+                        <Minus className="size-3.5" />
+                      </button>
+                      <span className={cn('w-5 text-center text-sm font-black', p.textMain)}>{consumed[i.id] ?? 0}</span>
+                      <button
+                        onClick={() => bump(i.id, 1)}
+                        className="flex size-8 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]"
+                        aria-label={`Ajouter ${i.name}`}
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    </span>
+                  </div>
+                }
+              />
+            ))}
+          </div>
+
+          {/* Déclaration + réassort */}
+          <div className={cn('rounded-3xl p-4', p.card)}>
+            <div className="flex items-center justify-between">
+              <p className={cn('text-xs font-bold', p.textMain)}>Ma déclaration</p>
+              <p className="text-sm font-extrabold text-[#06B6D4]">{formatFCFA(declareTotal)}</p>
+            </div>
+            <button
+              onClick={declare}
+              disabled={busy || !hasDeclaration}
+              className={cn('mt-2.5 w-full rounded-xl py-3 text-xs font-bold text-white transition disabled:opacity-50', p.btnTurquoise)}
+            >
+              {busy ? <Loader2 className="mx-auto size-4 animate-spin" /> : `Déclarer ma consommation${declareTotal > 0 ? ` · ${formatFCFA(declareTotal)}` : ''}`}
+            </button>
+            <button
+              onClick={restock}
+              disabled={busy}
+              className={cn('mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50', p.btnOutline)}
+            >
+              <RefreshCcw className="size-4" /> Demander un réassort
+            </button>
+          </div>
+
+          {/* Récap séjour minibar */}
+          {minibarOrders.length > 0 && (
+            <div className={cn('rounded-3xl p-4', p.card)}>
+              <p className={cn('text-xs font-bold', p.textMain)}>Vos consommations du séjour</p>
+              <div className="mt-2 space-y-1.5">
+                {minibarOrders.slice(0, 6).map((o) => (
+                  <div key={o.id} className={cn('flex items-center justify-between gap-2 rounded-xl px-3 py-1.5', p.cardSoft)}>
+                    <span className={cn('truncate text-[11px]', p.textMain)}>
+                      {(o.items ?? []).map((it) => `${it.qty}× ${it.name}`).join(', ')}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-bold text-[#06B6D4]">{formatFCFA(o.total)}</span>
+                  </div>
+                ))}
+              </div>
+              <p className={cn('mt-2 border-t pt-2 text-right text-xs font-extrabold', p.divider, p.textMain)}>
+                Total minibar : {formatFCFA(minibarTotal)}
+              </p>
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }
@@ -1236,6 +2636,15 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
   // Confirmation visuelle : le bouton + se transforme en ✓ vert pendant 1,2 s
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const justAddedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [menuFavs, setMenuFavs] = useState<Set<string>>(new Set())
+  const toggleMenuFav = (id: string) => {
+    setMenuFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
 
   // ---------------------------------------------------------------
   // Sécurité #4 — deviceToken (rate limiting max 2 commandes pending)
@@ -1872,35 +3281,30 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
         </button>
       )}
 
-      {/* Menu items — grille de GRANDES PHOTOS 16:9 (harmonisée) */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+      {/* Menu items — GRANDES CARTES IMAGE une à une (style premium « Discover Stays ») */}
+      <div className="space-y-5">
         {filtered.length === 0 ? (
-          <p className={cn('col-span-2 py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
+          <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun plat disponible</p>
         ) : (
           rest.map((item) => (
-            <div key={item.id} className={cn('group flex flex-col overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
-              <SmartImg sources={dishImageSources(item)} alt={item.name} className="aspect-[16/9] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-              <div className="flex flex-1 flex-col p-3">
-                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{item.name}</p>
-                {item.description && <p className={cn('mt-0.5 text-[10px] leading-snug line-clamp-2', p.textSoft)}>{item.description}</p>}
-                <div className="mt-auto flex w-full items-center justify-between gap-1 pt-2">
-                  <div className="text-left">
-                    <p className="text-xs font-extrabold text-[#F87171]">{formatFCFA(item.price)}</p>
-                    <p className={cn('text-[9px]', p.textFaint)}>{item.prepTime}min</p>
-                  </div>
-                  <button
-                    onClick={() => addToCart(item)}
-                    aria-label={`Ajouter ${item.name}`}
-                    className={cn(
-                      'flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition active:scale-90',
-                      justAddedId === item.id ? 'bg-[#059669]' : 'bg-[#06B6D4] hover:bg-[#0FA8C6]',
-                    )}
-                  >
-                    {justAddedId === item.id ? <Check className="size-4" /> : <Plus className="size-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <PremiumImageCard
+              key={item.id}
+              sources={dishImageSources(item)}
+              alt={item.name}
+              badges={dietBadges(item.dietTags)}
+              urgency={item.prepTime > 0 && item.prepTime <= 10 ? `Prêt en ${item.prepTime} min` : null}
+              favorite={menuFavs.has(item.id)}
+              onToggleFavorite={() => toggleMenuFav(item.id)}
+              title={item.name}
+              rating={demoRating(item.id)}
+              perks={[MENU_CAT_LABELS[item.category] ?? item.category]}
+              description={item.description}
+              price={item.price}
+              priceSuffix={`${item.prepTime} min`}
+              ctaLabel={justAddedId === item.id ? 'Ajouté' : 'Ajouter'}
+              ctaIcon={justAddedId === item.id ? Check : Plus}
+              onCta={() => addToCart(item)}
+            />
           ))
         )}
       </div>
@@ -1946,10 +3350,20 @@ function RestaurantMode({ config, location, qrToken, lang }: {
         loc="restaurant"
         hotelName={config.name}
         title={`Table ${location.ref}`}
-        subtitle={`${config.name} — Restaurant`}
+        subtitle={config.city ? `Cuisine locale · ${config.city}` : 'Cuisine locale & saveurs du chef'}
         heroSources={HERO_IMAGES.restaurant}
         bannerUrl={config.bannerRestaurantUrl}
       />
+      {/* Flash du jour — harmonisé avec l'accueil chambre */}
+      {config.flashMessage && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
+          <Megaphone className="size-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">{t('flashOfDay')}</p>
+            <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
+          </div>
+        </div>
+      )}
       <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
         <button
@@ -1985,10 +3399,20 @@ function PoolMode({ config, location, qrToken, lang }: {
         loc={location.loc}
         hotelName={config.name}
         title={location.label ?? `Bar Piscine ${location.ref}`}
-        subtitle={config.name}
+        subtitle="Cocktails · Snacks · Rafraîchissements"
         heroSources={HERO_IMAGES.pool}
         bannerUrl={config.bannerPoolUrl}
       />
+      {/* Flash du jour — harmonisé avec l'accueil chambre */}
+      {config.flashMessage && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
+          <Megaphone className="size-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">{t('flashOfDay')}</p>
+            <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
+          </div>
+        </div>
+      )}
       <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
         <button
@@ -2320,7 +3744,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         </span>
       </button>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-4">
         {SERVICE_REQUEST_TYPES.map((s) => (
           <button
             key={s.id}
@@ -2328,13 +3752,28 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
               setSelectedType(s.id)
               try { parler(s.voice) } catch { /* ignore */ }
             }}
-            className={cn(
-              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
-              p.card,
-            )}
+            className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+            aria-label={s.label}
+            aria-pressed={selectedType === s.id}
           >
-            <SmartImg sources={serviceImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-            <span className={cn('px-2 py-2.5 text-xs font-bold leading-tight', p.textMain)}>{s.label}</span>
+            <SmartImg
+              sources={serviceImageSources(s.id)}
+              alt={s.label}
+              className="aspect-[4/3] w-full"
+              imgClassName="transition duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+              <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+              <span
+                className={cn(
+                  'flex size-11 shrink-0 items-center justify-center rounded-full shadow-lg transition',
+                  selectedType === s.id ? 'bg-[#059669] text-white' : 'bg-white text-[#0C1F17]',
+                )}
+              >
+                {selectedType === s.id ? <Check className="size-5" /> : <ArrowRight className="size-5" />}
+              </span>
+            </div>
           </button>
         ))}
       </div>
@@ -2355,6 +3794,7 @@ type MyOrder = {
   total: number
   status: string
   notes: string | null
+  paymentMode?: string
   createdAt: string
 }
 
@@ -2721,6 +4161,231 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
 // Incident Report — cartes avec VRAIES PHOTOS
 // ============================================================
 
+// ============================================================
+// LostItemView — « Objets perdus » — déclaration client via QR
+// ------------------------------------------------------------
+// Le voyageur déclare un objet égaré (objet*, description, lieu,
+// nom + contact pré-remplis depuis l'emplacement). La réception
+// reçoit la déclaration dans l'onglet « Objets perdus / trouvés »
+// avec badge visuel. Côté client : notification visuelle verte de
+// confirmation + toast + voix, et liste « Mes déclarations » avec
+// statut (À résoudre / Retrouvé & restitué).
+// ============================================================
+
+type GuestLostItem = {
+  id: string
+  itemName: string
+  description: string | null
+  location: string | null
+  status: string
+  createdAt: string
+}
+
+const GUEST_LOST_STATUS_INFO: Record<string, { label: string; cls: string }> = {
+  open: { label: 'Recherche en cours', cls: 'bg-[#F59E0B]/15 text-[#D97706]' },
+  returned: { label: 'Retrouvé & restitué', cls: 'bg-[#059669]/15 text-[#059669]' },
+  discarded: { label: 'Clôturé', cls: 'bg-[#1A1A1A]/10 text-[#1A1A1A]/50' },
+}
+
+function LostItemView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+  const { p } = useContext(HotelThemeCtx)
+  const { toast } = useToast()
+  const defaultLocation = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
+  const [form, setForm] = useState({
+    itemName: '',
+    description: '',
+    location: defaultLocation,
+    guestName: location.guestName ?? '',
+    contact: location.guestPhone ?? '',
+  })
+  const [sending, setSending] = useState(false)
+  const [sentItem, setSentItem] = useState<GuestLostItem | null>(null)
+  const [mine, setMine] = useState<GuestLostItem[]>([])
+  const [loadingMine, setLoadingMine] = useState(true)
+
+  const fetchMine = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/hotel/lostfound?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setMine(json.data.items ?? [])
+    } catch { /* ignore */ }
+    setLoadingMine(false)
+  }, [qrToken])
+
+  useEffect(() => {
+    fetchMine()
+  }, [fetchMine])
+
+  const handleSubmit = async () => {
+    if (!form.itemName.trim()) {
+      toast({ title: 'Indiquez l\'objet perdu', description: 'Exemple : chargeur, bijou, livre…', variant: 'destructive' })
+      return
+    }
+    setSending(true)
+    try {
+      const res = await fetch('/api/hotel/lostfound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          kind: 'lost',
+          itemName: form.itemName.trim(),
+          description: form.description.trim() || undefined,
+          location: form.location.trim() || undefined,
+          guestName: form.guestName.trim() || undefined,
+          contact: form.contact.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        const item = json.data.item as GuestLostItem
+        setSentItem(item)
+        setForm((f) => ({ ...f, itemName: '', description: '' }))
+        try { parler('Votre déclaration a été transmise à la réception. Nous revenons vers vous rapidement.') } catch { /* ignore */ }
+        toast({ title: 'Déclaration transmise', description: 'La réception a été notifiée.' })
+        fetchMine()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+
+      {/* Héro — image + titre */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-md ring-1 ring-black/5">
+        <SmartImg sources={roomCardImageSources('lostfound')} alt="Objets perdus" className="aspect-[4/3] w-full" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+        <div className="absolute bottom-4 left-4 right-4">
+          <p className="text-lg font-extrabold text-white drop-shadow-lg">Objets perdus</p>
+          <p className="mt-0.5 text-[11px] font-medium text-white/85">Déclarez un objet égaré — la réception s&apos;occupe du reste</p>
+        </div>
+      </div>
+
+      {/* NOTIFICATION VISUELLE — confirmation de déclaration */}
+      {sentItem && (
+        <div className="flex items-start gap-3 rounded-3xl bg-gradient-to-r from-[#059669] to-[#10B981] p-4 text-white shadow-lg" role="status">
+          <span className="mt-0.5 flex size-10 shrink-0 animate-pulse items-center justify-center rounded-full bg-white/20">
+            <CheckCircle2 className="size-6" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">Déclaration transmise à la réception</p>
+            <p className="mt-0.5 text-xs leading-snug text-white/90">
+              « {sentItem.itemName} » — l&apos;équipe recherche votre objet et vous contactera{sentItem.location ? ` (${sentItem.location})` : ''}.
+            </p>
+          </div>
+          <button
+            onClick={() => setSentItem(null)}
+            className="shrink-0 rounded-full p-1 transition hover:bg-white/20"
+            aria-label="Fermer la notification"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Formulaire de déclaration */}
+      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+        <p className={cn('text-sm font-bold', p.textMain)}>Déclarer un objet perdu</p>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Objet perdu *</label>
+          <Input
+            className="mt-1.5"
+            value={form.itemName}
+            onChange={(e) => setForm((f) => ({ ...f, itemName: e.target.value }))}
+            placeholder="Chargeur iPhone, bijou, livre…"
+            aria-label="Nom de l'objet perdu"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Où l'avez-vous vu pour la dernière fois ?</label>
+          <Input
+            className="mt-1.5"
+            value={form.location}
+            onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+            placeholder="Chambre, piscine, restaurant…"
+            aria-label="Lieu où l'objet a été égaré"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre nom</label>
+          <Input
+            className="mt-1.5"
+            value={form.guestName}
+            onChange={(e) => setForm((f) => ({ ...f, guestName: e.target.value }))}
+            placeholder="Nom du voyageur"
+            aria-label="Votre nom"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Contact (téléphone / email)</label>
+          <Input
+            className="mt-1.5"
+            value={form.contact}
+            onChange={(e) => setForm((f) => ({ ...f, contact: e.target.value }))}
+            placeholder="Pour vous prévenir dès que l'objet est retrouvé"
+            aria-label="Votre contact"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description</label>
+          <Textarea
+            className="mt-1.5 min-h-[64px]"
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            placeholder="Couleur, marque, signes distinctifs…"
+            aria-label="Description de l'objet"
+          />
+        </div>
+        <Button
+          onClick={handleSubmit}
+          disabled={sending}
+          className="h-11 w-full bg-gradient-to-r from-[#059669] to-[#10B981] text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-[0.99]"
+        >
+          {sending ? <Loader2 className="size-4 animate-spin" /> : <PackageOpen className="size-4" />}
+          Déclarer l'objet perdu
+        </Button>
+        <p className={cn('text-center text-[10px] font-medium', p.textSoft)}>
+          La réception est notifiée immédiatement.
+        </p>
+      </div>
+
+      {/* Mes déclarations */}
+      {mine.length > 0 && (
+        <div className="space-y-2">
+          <p className={cn('text-sm font-bold', p.textMain)}>Mes déclarations</p>
+          {mine.map((it) => {
+            const st = GUEST_LOST_STATUS_INFO[it.status] ?? GUEST_LOST_STATUS_INFO.open
+            return (
+              <div key={it.id} className={cn('rounded-2xl p-3', p.cardSoft)}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className={cn('min-w-0 flex-1 truncate text-sm font-bold', p.textMain)}>{it.itemName}</p>
+                  <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-extrabold', st.cls)}>{st.label}</span>
+                </div>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>
+                  Déclaré le {new Date(it.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
+                  {it.location ? ` · ${it.location}` : ''}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {loadingMine && (
+        <p className={cn('text-center text-xs', p.textSoft)}>Chargement de vos déclarations…</p>
+      )}
+    </div>
+  )
+}
+
 function IncidentReport({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
@@ -2767,21 +4432,35 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
       <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
         <div>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Type de problème</label>
-          <div className="mt-2 grid grid-cols-2 gap-3">
+          <div className="mt-2 space-y-4">
             {INCIDENT_TYPES.map((t) => (
               <button
                 key={t.id}
                 onClick={() => { setType(t.id); try { parler(`Vous signalez ${t.label}`) } catch { /* ignore */ } }}
                 className={cn(
-                  'relative flex items-end overflow-hidden rounded-3xl shadow-sm transition',
-                  type === t.id ? 'ring-2 ring-[#F87171]' : '',
+                  'group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md transition active:scale-[0.99]',
+                  type === t.id ? 'ring-2 ring-[#F87171]' : 'ring-1 ring-black/5',
                 )}
+                aria-pressed={type === t.id}
               >
-                <SmartImg sources={incidentImageSources(t.id)} alt={t.label} className="h-20 w-full" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-                <span className={cn('absolute bottom-1.5 left-2 right-2 text-left text-[11px] font-bold leading-tight text-white', type === t.id && 'text-[#F87171]')}>
-                  {t.label}
-                </span>
+                <SmartImg
+                  sources={incidentImageSources(t.id)}
+                  alt={t.label}
+                  className="h-36 w-full"
+                  imgClassName="transition duration-500 group-hover:scale-[1.04]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                  <p className="text-base font-extrabold leading-tight text-white drop-shadow-lg">{t.label}</p>
+                  <span
+                    className={cn(
+                      'flex size-10 shrink-0 items-center justify-center rounded-full shadow-lg transition',
+                      type === t.id ? 'bg-[#F87171] text-white' : 'bg-white text-[#0C1F17]',
+                    )}
+                  >
+                    {type === t.id ? <Check className="size-5" /> : <ArrowRight className="size-5" />}
+                  </span>
+                </div>
               </button>
             ))}
           </div>
@@ -2806,8 +4485,22 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
 }
 
 // ============================================================
-// Feedback Form (with Google Avis redirect)
+// Feedback Form — Boucle Qualité avant le départ
+// ------------------------------------------------------------
+// Note globale + 4 critères (Accueil, Propreté, Chambre,
+// Restauration). Note élevée (>= 4) → invitation Google Avis
+// (protège l'e-réputation). Note basse (<= 3) → formulaire
+// PRIVÉ transmis directement à la direction (option rappel),
+// pour détecter l'insatisfaction avant qu'elle ne devienne un
+// avis public négatif.
 // ============================================================
+
+const QUALITY_CRITERIA: Array<{ id: string; label: string }> = [
+  { id: 'accueil', label: 'Accueil' },
+  { id: 'proprete', label: 'Propreté' },
+  { id: 'chambre', label: 'Chambre' },
+  { id: 'restauration', label: 'Restauration' },
+]
 
 function FeedbackForm({ qrToken, location, config, onBack }: {
   qrToken: string
@@ -2818,10 +4511,21 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const [stars, setStars] = useState(0)
+  // Boucle Qualité — notes par critère (optionnel)
+  const [criteria, setCriteria] = useState<Record<string, number>>({})
   const [comment, setComment] = useState('')
   const [guestName, setGuestName] = useState(location.guestName ?? '')
+  const [guestPhone, setGuestPhone] = useState(location.guestPhone ?? '')
+  const [callbackRequested, setCallbackRequested] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [googleRedirect, setGoogleRedirect] = useState(false)
+  const [privateSent, setPrivateSent] = useState(false)
+  const [lowScore, setLowScore] = useState(0)
+
+  const setCrit = (id: string, v: number) => {
+    setCriteria((prev) => ({ ...prev, [id]: v }))
+    try { parler(`Critère ${QUALITY_CRITERIA.find((c) => c.id === id)?.label ?? ''} : ${v} étoile${v > 1 ? 's' : ''}.`) } catch { /* ignore */ }
+  }
 
   const handleSubmit = async () => {
     if (stars === 0) {
@@ -2836,8 +4540,11 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
         body: JSON.stringify({
           qrToken,
           stars,
+          categoryRatings: Object.keys(criteria).length > 0 ? criteria : undefined,
           comment: comment.trim() || undefined,
           guestName: guestName.trim() || undefined,
+          guestPhone: guestPhone.trim() || undefined,
+          callbackRequested: stars <= 3 && callbackRequested,
           roomNumber: location.loc === 'room' ? location.ref : undefined,
         }),
       })
@@ -2847,9 +4554,11 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
           setGoogleRedirect(true)
           try { parler('Merci pour votre avis. Vous pouvez maintenant laisser un avis public sur Google.') } catch { /* ignore */ }
         } else {
-          try { parler('Merci pour votre feedback. Nous prenons vos remarques en compte.') } catch { /* ignore */ }
-          toast({ title: 'Avis envoyé', description: 'Merci pour votre feedback !' })
-          onBack()
+          setLowScore(stars)
+          setPrivateSent(true)
+          try {
+            parler('Merci pour votre retour. Votre message a été transmis directement à la direction, qui va vous répondre très vite.')
+          } catch { /* ignore */ }
         }
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
@@ -2861,6 +4570,7 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
     }
   }
 
+  // Note élevée → invitation Google Avis (e-réputation)
   if (googleRedirect && config.googleReviewUrl) {
     return (
       <div className="space-y-4">
@@ -2878,6 +4588,25 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
           <Star className="size-5" /> Laisser un avis Google
         </a>
         <Button variant="outline" className={cn('w-full', p.btnOutline)} onClick={onBack}>Plus tard</Button>
+      </div>
+    )
+  }
+
+  // Note basse → confirmation PRIVÉE (direction), jamais publique
+  if (privateSent) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-3xl bg-gradient-to-br from-[#1D2B64] to-[#2F3EA8] p-6 text-center text-white shadow-lg">
+          <ShieldCheck className="mx-auto size-12" />
+          <p className="mt-3 text-sm font-bold">Merci — votre retour est en privé, uniquement pour la direction</p>
+          <p className="mt-1 text-xs text-white/80">
+            {lowScore <= 3
+              ? 'Votre message a été transmis directement à la direction de l\u2019hôtel, sans passer par les avis publics. '
+              : ''}
+            Nous vous rappelons très vite{callbackRequested ? ' (vous avez demandé un rappel)' : ''} — votre séjour doit se terminer sur une note parfaite.
+          </p>
+        </div>
+        <Button variant="outline" className={cn('w-full', p.btnOutline)} onClick={onBack}>Retour à l&apos;accueil</Button>
       </div>
     )
   }
@@ -2901,16 +4630,68 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
               </button>
             ))}
           </div>
+          {stars > 0 && stars < 4 && (
+            <p className="mt-1.5 text-[10px] font-medium text-[#F59E0B]">
+              Un souci ? Dites-nous tout : votre message reste privé et va directement à la direction.
+            </p>
+          )}
         </div>
+
+        {/* Boucle Qualité — 4 critères rapides */}
+        <div className={cn('rounded-2xl p-3', p.cardSoft)}>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détaillez votre expérience (optionnel)</label>
+          <div className="mt-2 space-y-1.5">
+            {QUALITY_CRITERIA.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2">
+                <span className={cn('text-[11px] font-semibold', p.textMain)}>{c.label}</span>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setCrit(c.id, s)}
+                      aria-label={`${c.label} ${s} étoiles`}
+                    >
+                      <Star className={cn('size-4 transition', s <= (criteria[c.id] ?? 0) ? 'fill-[#F59E0B] text-[#F59E0B]' : p.textFaint)} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Commentaire (optionnel)</label>
           <Textarea value={comment} onChange={(e) => setComment(e.target.value)} onFocus={() => { try { parler('Laissez un commentaire.') } catch { /* ignore */ } }}
             className={cn('mt-1', p.input)} placeholder="Votre expérience..." rows={3} />
         </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom (optionnel)</label>
-          <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
+
+        {/* Note basse : rappel privé par la direction */}
+        {stars > 0 && stars < 4 && (
+          <label className={cn('flex cursor-pointer items-start gap-2 rounded-2xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2.5')}>
+            <input
+              type="checkbox"
+              checked={callbackRequested}
+              onChange={(e) => setCallbackRequested(e.target.checked)}
+              className="mt-0.5 size-4 accent-[#F59E0B]"
+            />
+            <span className="text-[11px] font-semibold leading-snug text-[#B45309]">
+              Je souhaite être rappelé(e) par la direction — sans avis public, en toute discrétion
+            </span>
+          </label>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom (optionnel)</label>
+            <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
+          </div>
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Tél. (rappel)</label>
+            <input value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)}
+              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Pour vous rappeler" />
+          </div>
         </div>
       </div>
       <Button onClick={handleSubmit} disabled={submitting || stars === 0} className={cn('w-full py-5', p.btnTurquoise)}>
@@ -2926,12 +4707,31 @@ function FeedbackForm({ qrToken, location, config, onBack }: {
 // ============================================================
 
 function TourismView({ qrToken, config, onBack }: { qrToken: string; config: HotelConfig; onBack: () => void }) {
+  const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
-  const [places, setPlaces] = useState<Array<{ id: string; name: string; category: string; description: string | null; distance: string | null; walkingTime: string | null; lat: number | null; lng: number | null; rating: number; reviewsCount: number; isFeatured: boolean }>>([])
+  const [places, setPlaces] = useState<Array<{ id: string; name: string; category: string; description: string | null; distance: string | null; walkingTime: string | null; lat: number | null; lng: number | null; rating: number; reviewsCount: number; isFeatured: boolean; isPartner?: boolean; partnerPerk?: string | null; partnerType?: string | null; partnerUrl?: string | null }>>([])
   const [loading, setLoading] = useState(true)
-  // Filtres : distance max + temps disponible
+  // Filtres : distance max + temps disponible + partenaires uniquement
   const [maxKm, setMaxKm] = useState<0 | 2 | 5>(0)
   const [timeAvail, setTimeAvail] = useState<'any' | '1h' | 'half' | 'day'>('any')
+  const [partnerOnly, setPartnerOnly] = useState(false)
+  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
+  const [favs, setFavs] = useState<Set<string>>(new Set())
+  const toggleFav = (id: string) => {
+    setFavs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+  // Demande réservation / devis partenaire
+  const [quoteFor, setQuoteFor] = useState<{ id: string; name: string; perk: string | null } | null>(null)
+  const [quoteNote, setQuoteNote] = useState('')
+  const [quoteDate, setQuoteDate] = useState('')
+  const [quoteTime, setQuoteTime] = useState('')
+  const [quotePeople, setQuotePeople] = useState(2)
+  const [quoteBusy, setQuoteBusy] = useState(false)
+  const [quoteDone, setQuoteDone] = useState<string | null>(null)
 
   useEffect(() => {
     fetch(`/api/hotel/tourism?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
@@ -2965,6 +4765,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
   }
 
   const filteredPlaces = places.filter((pl) => {
+    if (partnerOnly && !pl.isPartner) return false
     const km = parseKm(pl.distance)
     if (maxKm > 0 && (km === null || km > maxKm)) return false
     if (timeAvail === '1h') {
@@ -2974,6 +4775,47 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
     if (timeAvail === 'half' && km !== null && km > 8) return false
     return true
   })
+
+  // Les partenaires de l'hôtel remontent en tête de liste
+  const sortedPlaces = useMemo(() => {
+    const partners = filteredPlaces.filter((pl) => pl.isPartner)
+    const others = filteredPlaces.filter((pl) => !pl.isPartner)
+    return [...partners, ...others]
+  }, [filteredPlaces])
+
+  /** Demande réservation / devis chez un partenaire → conciergerie. */
+  const submitQuote = async () => {
+    if (!quoteFor) return
+    setQuoteBusy(true)
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'partner_booking',
+          details: `Réservation / devis — ${quoteFor.name}${quoteFor.perk ? ` (avantage client : ${quoteFor.perk})` : ''}${quoteDate ? ` — date : ${quoteDate}` : ''}${quoteTime ? ` — heure : ${quoteTime}` : ''}${quotePeople ? ` — ${quotePeople} pers.` : ''}${quoteNote.trim() ? ` — ${quoteNote.trim()}` : ''}`,
+          preferredTime: quoteTime || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setQuoteDone(quoteFor.name)
+        setQuoteFor(null)
+        setQuoteNote('')
+        setQuoteDate('')
+        setQuoteTime('')
+        try { parler('Votre demande a été transmise à la conciergerie. Elle vous recontacte très vite.') } catch { /* ignore */ }
+        toast({ title: 'Demande envoyée à la conciergerie', description: `Réf ${json.data.request?.requestRef ?? ''}` })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setQuoteBusy(false)
+    }
+  }
 
   const catColors: Record<string, string> = {
     culture: '#6B4C9A', gastronomy: '#F59E0B', shopping: '#F87171',
@@ -2997,7 +4839,17 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
-      <h2 className={cn('text-lg font-bold', p.textMain)}>Visiter la ville</h2>
+      {/* Titre premium — centré, filets dorés (format maquette « Discover Stays ») */}
+      <div className="flex items-center justify-center gap-3 pt-1">
+        <span className="h-px w-10 bg-[#F59E0B]/70" aria-hidden />
+        <h2 className="text-[11px] font-black uppercase tracking-[0.35em] text-[#B45309]">Visiter la ville</h2>
+        <span className="h-px w-10 bg-[#F59E0B]/70" aria-hidden />
+      </div>
+      {sortedPlaces.length > 0 && (
+        <p className={cn('text-center text-xs font-medium', p.textSoft)}>
+          {sortedPlaces.length} lieu{sortedPlaces.length > 1 ? 'x' : ''} à découvrir autour de {config.name}
+        </p>
+      )}
 
       {/* Retour à l'hôtel — GPS + adresse + appel réception + taxi (sécurité batterie/data) */}
       <div className={cn('overflow-hidden rounded-3xl shadow-lg')}>
@@ -3041,8 +4893,30 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
         </div>
       </div>
 
-      {/* Filtres distance + temps disponible */}
+      {/* Filtres distance + temps disponible + partenaires */}
       <div className="space-y-1.5">
+        {(places.some((pl) => pl.isPartner) || partnerOnly) && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <button
+              onClick={() => setPartnerOnly(false)}
+              className={cn(
+                'shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition',
+                !partnerOnly ? p.chipOn : p.chip,
+              )}
+            >
+              Tous
+            </button>
+            <button
+              onClick={() => setPartnerOnly(true)}
+              className={cn(
+                'flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition',
+                partnerOnly ? 'bg-[#2F3EA8] text-white' : 'bg-[#2F3EA8]/10 text-[#2F3EA8]',
+              )}
+            >
+              <Handshake className="size-3" /> Partenaires de l&apos;hôtel
+            </button>
+          </div>
+        )}
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {DIST_FILTERS.map((d) => (
             <button
@@ -3075,46 +4949,124 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
 
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="size-6 animate-spin text-[#06B6D4]" /></div>
-      ) : filteredPlaces.length === 0 ? (
+      ) : sortedPlaces.length === 0 ? (
         <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun lieu ne correspond à ces filtres</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
-          {filteredPlaces.map((pl) => (
-            <div key={pl.id} className={cn('overflow-hidden rounded-3xl shadow-sm transition hover:shadow-md', p.card)}>
-              <SmartImg sources={tourismImageSources(pl)} alt={pl.name} className="aspect-[4/3] w-full" />
-              <div className="space-y-1 p-3">
-                <p className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{pl.name}</p>
-                <Badge className="text-[10px]" style={{ backgroundColor: `${catColors[pl.category] ?? '#666'}22`, color: catColors[pl.category] ?? '#666' }}>
-                  {pl.category}
-                </Badge>
-                {/* Avis des clients de l'hôtel : "4.7 - 23 clients y sont allés" */}
-                <div className="flex flex-wrap items-center gap-1">
-                  <Star className="size-3 fill-[#F59E0B] text-[#F59E0B]" />
-                  <span className="text-[10px] font-extrabold">{pl.rating?.toFixed(1) ?? '4.5'}</span>
-                  {pl.reviewsCount > 0 && (
-                    <span className={cn('inline-flex items-center gap-0.5 text-[9px]', p.textSoft)}>
-                      <Users className="size-3" /> {pl.reviewsCount} client{pl.reviewsCount > 1 ? 's' : ''} de l&apos;hôtel y {pl.reviewsCount > 1 ? 'sont' : 'est'} allé{pl.reviewsCount > 1 ? 's' : ''}
-                    </span>
-                  )}
-                </div>
-                {pl.description && <p className={cn('text-[10px] leading-snug line-clamp-2', p.textSoft)}>{pl.description}</p>}
-                <div className="flex items-center gap-2">
-                  {pl.distance && <p className={cn('text-[9px]', p.textFaint)}>{pl.distance}</p>}
-                  {pl.walkingTime && <p className={cn('text-[9px]', p.textFaint)}>{pl.walkingTime} à pied</p>}
-                </div>
-                {pl.lat && pl.lng && (
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn('mt-1 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-bold', p.chip)}
-                  >
-                    <Navigation className="size-3" /> Itinéraire
-                  </a>
-                )}
+        /* GRANDES CARTES IMAGE une à une (style premium « Discover Stays ») */
+        <div className="space-y-5">
+          {sortedPlaces.map((pl) => (
+            <PremiumImageCard
+              key={pl.id}
+              sources={tourismImageSources(pl)}
+              alt={pl.name}
+              badges={[
+                ...(pl.isPartner ? [{ icon: Handshake, label: 'Recommandé par l\'hôtel', tone: 'navy' as PremiumBadgeTone }] : []),
+                ...(pl.isPartner && pl.partnerPerk ? [{ icon: BadgePercent, label: pl.partnerPerk, tone: 'gold' as PremiumBadgeTone }] : []),
+                ...(!pl.isPartner && pl.isFeatured ? [{ icon: Sparkles, label: 'Populaire', tone: 'gold' as PremiumBadgeTone }] : []),
+              ]}
+              urgency={pl.isFeatured ? 'Très demandé cette semaine' : null}
+              favorite={favs.has(pl.id)}
+              onToggleFavorite={() => toggleFav(pl.id)}
+              title={pl.name}
+              rating={pl.rating ?? null}
+              locationLine={[pl.distance, pl.walkingTime ? `${pl.walkingTime} à pied` : null].filter(Boolean).join(' · ') || null}
+              scoreStrong={pl.reviewsCount > 0 ? `${pl.reviewsCount}` : null}
+              scoreRest={pl.reviewsCount > 0 ? `client${pl.reviewsCount > 1 ? 's' : ''} de l\'hôtel y ${pl.reviewsCount > 1 ? 'sont' : 'est'} allé${pl.reviewsCount > 1 ? 's' : ''}` : null}
+              perks={[
+                pl.category.charAt(0).toUpperCase() + pl.category.slice(1),
+                ...(pl.isPartner && pl.partnerPerk ? [`Avantage : ${pl.partnerPerk}`] : []),
+              ]}
+              description={pl.description}
+              ctaLabel={pl.isPartner ? 'Réserver' : (pl.lat && pl.lng ? 'Itinéraire' : null)}
+              ctaIcon={pl.isPartner ? Send : Navigation}
+              onCta={pl.isPartner
+                ? () => { setQuoteFor({ id: pl.id, name: pl.name, perk: pl.partnerPerk ?? null }); setQuoteDone(null) }
+                : () => { if (pl.lat && pl.lng) window.open(`https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}`, '_blank', 'noopener,noreferrer') }}
+              secondary={pl.isPartner && pl.partnerUrl
+                ? [{
+                    icon: ExternalLink,
+                    label: 'Site du partenaire',
+                    onClick: () => { if (pl.partnerUrl) window.open(pl.partnerUrl, '_blank', 'noopener,noreferrer') },
+                  }]
+                : undefined}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Confirmation demande partenaire envoyée */}
+      {quoteDone && (
+        <div className="rounded-3xl bg-gradient-to-br from-[#2F3EA8] to-[#1D2B64] p-4 text-center text-white shadow-lg">
+          <CheckCircle2 className="mx-auto size-8" />
+          <p className="mt-2 text-sm font-bold">Demande envoyée pour « {quoteDone} »</p>
+          <p className="mt-1 text-[11px] text-white/80">
+            La conciergerie reçoit votre demande maintenant et vous recontacte très vite. Votre avantage client est indiqué à la réservation.
+          </p>
+        </div>
+      )}
+
+      {/* Mini-formulaire : réservation / devis partenaire */}
+      {quoteFor && (
+        <div className={cn('fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-4 pb-6', '')} onClick={() => setQuoteFor(null)}>
+          <div
+            className={cn('w-full max-w-md space-y-3 rounded-3xl p-4 shadow-2xl', p.card)}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={`Réservation ${quoteFor.name}`}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <p className={cn('text-sm font-bold', p.textMain)}>{quoteFor.name}</p>
+                <p className={cn('text-[10px]', p.textSoft)}>Recommandé par l&apos;hôtel{quoteFor.perk ? ` · ${quoteFor.perk}` : ''}</p>
+              </div>
+              <button onClick={() => setQuoteFor(null)} className={cn('rounded-full p-1.5', p.chip)} aria-label="Fermer">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Date souhaitée</label>
+                <input type="date" value={quoteDate} onChange={(e) => setQuoteDate(e.target.value)}
+                  className={cn('mt-1 w-full rounded-lg border px-2.5 py-2 text-sm', p.input)} />
+              </div>
+              <div>
+                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure</label>
+                <input type="time" value={quoteTime} onChange={(e) => setQuoteTime(e.target.value)}
+                  className={cn('mt-1 w-full rounded-lg border px-2.5 py-2 text-sm', p.input)} />
               </div>
             </div>
-          ))}
+            <div>
+              <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Personnes</label>
+              <div className="mt-1 flex gap-1.5">
+                {[1, 2, 3, 4, 6, 8].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setQuotePeople(n)}
+                    className={cn('flex-1 rounded-lg px-2 py-1.5 text-[11px] font-bold transition', quotePeople === n ? 'bg-[#06B6D4] text-white' : p.chip)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              value={quoteNote}
+              onChange={(e) => setQuoteNote(e.target.value)}
+              className={cn('w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+              placeholder="Précisions (optionnel)…"
+            />
+            <button
+              onClick={submitQuote}
+              disabled={quoteBusy}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2F3EA8] px-3 py-3 text-xs font-bold text-white transition hover:bg-[#3D4EC9] disabled:opacity-60"
+            >
+              {quoteBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              Envoyer à la conciergerie
+            </button>
+            <p className={cn('text-center text-[9px]', p.textFaint)}>
+              Votre demande est transmise à la conciergerie de l&apos;hôtel, qui organise avec le partenaire et vous répond.
+            </p>
+          </div>
         </div>
       )}
     </div>
@@ -3125,7 +5077,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
 // Concierge Chat
 // ============================================================
 
-function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+function ConciergeChat({ qrToken, location, stay, refresh, onBack }: { qrToken: string; location: HotelLocationInfo; stay: StayData | null; refresh: () => Promise<void>; onBack: () => void }) {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const [messages, setMessages] = useState<Array<{ id: string; message: string; sender: string; createdAt: string }>>([])
@@ -3174,208 +5126,21 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
     }
   }
 
-  // --- État formulaires de départ ---
-  const [departForm, setDepartForm] = useState<'none' | 'late_checkout' | 'luggage' | 'taxi_transfer'>('none')
-  const [lateTime, setLateTime] = useState('')
-  const [lateReason, setLateReason] = useState('')
-  const [luggageCount, setLuggageCount] = useState('1')
-  const [luggageAction, setLuggageAction] = useState<'keep' | 'bring_up'>('keep')
-  const [luggageUntil, setLuggageUntil] = useState('')
-  const [taxiTime, setTaxiTime] = useState('')
-  const [taxiDest, setTaxiDest] = useState('')
-  const [taxiType, setTaxiType] = useState<'taxi' | 'airport' | 'station'>('taxi')
-  const [departSending, setDepartSending] = useState(false)
-
-  const submitDepartRequest = async () => {
-    let type = departForm
-    let details = ''
-    let preferredTime: string | undefined
-
-    if (type === 'late_checkout') {
-      if (!lateTime) { toast({ title: 'Heure requise' }); return }
-      details = `Départ tardif jusqu'à ${lateTime}${lateReason ? ` — Motif: ${lateReason}` : ''}`
-      preferredTime = lateTime
-    } else if (type === 'luggage') {
-      details = luggageAction === 'keep'
-        ? `Garder ${luggageCount} bagage(s)${luggageUntil ? ` jusqu'à ${luggageUntil}` : ''}`
-        : `Faire monter ${luggageCount} bagage(s) en chambre`
-    } else if (type === 'taxi_transfer') {
-      if (!taxiTime) { toast({ title: 'Heure requise' }); return }
-      const typeLabel = taxiType === 'airport' ? 'Aéroport' : taxiType === 'station' ? 'Gare' : 'Taxi'
-      details = `${typeLabel} pour ${taxiTime}${taxiDest ? ` → ${taxiDest}` : ''}`
-      preferredTime = taxiTime
-    }
-
-    setDepartSending(true)
-    try {
-      const res = await fetch('/api/hotel/requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrToken, type: type!, details, preferredTime }),
-      })
-      const json = await res.json()
-      if (json?.ok) {
-        const label = type === 'late_checkout' ? 'Départ tardif' : type === 'luggage' ? 'Bagages' : 'Transfert'
-        toast({ title: 'Demande envoyée', description: label })
-        try { parler(`${label} envoyé à la réception.`) } catch { /* ignore */ }
-        setDepartForm('none')
-        setLateTime(''); setLateReason('')
-        setLuggageCount('1'); setLuggageUntil('')
-        setTaxiTime(''); setTaxiDest('')
-      } else {
-        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
-      }
-    } catch {
-      toast({ title: 'Erreur réseau', variant: 'destructive' })
-    } finally {
-      setDepartSending(false)
-    }
-  }
-
   return (
-    <div className="flex h-[70vh] flex-col space-y-3">
+    <div className="flex min-h-[70vh] flex-col space-y-3">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Conciergerie</h2>
 
-      {/* Bloc "Préparer mon départ" — 3 actions avec formulaires détaillés */}
-      {departForm === 'none' ? (
-        <div className={cn('rounded-2xl p-4', p.card)}>
-          <p className={cn('mb-3 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Préparer mon départ</p>
-          <div className="space-y-2">
-            <button
-              onClick={() => setDepartForm('late_checkout')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🕐</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Départ tardif</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Vous voulez partir plus tard ? Choisissez l'heure et le motif.</p>
-              </div>
-            </button>
-            <button
-              onClick={() => setDepartForm('luggage')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🧳</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Bagages</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Garder vos valises jusqu'à quelques heures ou les faire monter en chambre.</p>
-              </div>
-            </button>
-            <button
-              onClick={() => setDepartForm('taxi_transfer')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🚕</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Transfert / Taxi</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Réservez un taxi à l'heure exacte de votre vol ou train.</p>
-              </div>
-            </button>
-          </div>
-        </div>
-      ) : (
-        /* Formulaire détaillé selon le type */
-        <div className={cn('rounded-2xl p-4 space-y-3', p.card)}>
-          <button onClick={() => setDepartForm('none')} className={cn('flex items-center gap-1 text-xs', p.textSoft)}>
-            <ArrowLeft className="size-3" /> Retour aux options
-          </button>
-
-          {departForm === 'late_checkout' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🕐 Départ tardif</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Vous voulez partir plus tard ? Indiquez l'heure souhaitée et le motif.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure souhaitée *</label>
-                <input type="time" value={lateTime} onChange={(e) => setLateTime(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Motif (optionnel)</label>
-                <select value={lateReason} onChange={(e) => setLateReason(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)}>
-                  <option value="">— Choisir —</option>
-                  <option value="Vol en soirée">Vol en soirée</option>
-                  <option value="Réunion prolongée">Réunion prolongée</option>
-                  <option value="Loisir / visite">Loisir / visite</option>
-                  <option value="Autre">Autre</option>
-                </select>
-              </div>
-            </>
-          )}
-
-          {departForm === 'luggage' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🧳 Bagages</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Gardez vos valises à la réception ou faites-les monter en chambre.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Que souhaitez-vous ?</label>
-                <div className="mt-1 grid grid-cols-2 gap-2">
-                  <button onClick={() => setLuggageAction('keep')}
-                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'keep' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
-                    🏪 Garder à la réception
-                  </button>
-                  <button onClick={() => setLuggageAction('bring_up')}
-                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'bring_up' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
-                    📦 Faire monter en chambre
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Nombre de bagages</label>
-                <div className="mt-1 flex items-center gap-2">
-                  <button onClick={() => setLuggageCount(String(Math.max(1, parseInt(luggageCount) - 1)))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>−</button>
-                  <span className={cn('text-lg font-bold w-8 text-center', p.textMain)}>{luggageCount}</span>
-                  <button onClick={() => setLuggageCount(String(parseInt(luggageCount) + 1))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>+</button>
-                </div>
-              </div>
-              {luggageAction === 'keep' && (
-                <div>
-                  <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Jusqu'à quelle heure ? (optionnel)</label>
-                  <input type="time" value={luggageUntil} onChange={(e) => setLuggageUntil(e.target.value)}
-                    className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-                </div>
-              )}
-            </>
-          )}
-
-          {departForm === 'taxi_transfer' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🚕 Transfert / Taxi</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Réservez un transfert à l'heure exacte de votre vol ou train.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Type de transfert</label>
-                <div className="mt-1 grid grid-cols-3 gap-2">
-                  <button onClick={() => setTaxiType('taxi')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'taxi' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚕 Taxi</button>
-                  <button onClick={() => setTaxiType('airport')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'airport' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>✈️ Aéroport</button>
-                  <button onClick={() => setTaxiType('station')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'station' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚆 Gare</button>
-                </div>
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure de départ *</label>
-                <input type="time" value={taxiTime} onChange={(e) => setTaxiTime(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Destination (optionnel)</label>
-                <input type="text" value={taxiDest} onChange={(e) => setTaxiDest(e.target.value)} placeholder="Ex: Aéroport AIBD, Gare de Dakar..."
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-            </>
-          )}
-
-          <Button onClick={submitDepartRequest} disabled={departSending}
-            className="w-full bg-[#06B6D4] py-3 text-sm font-bold text-white hover:bg-[#0891B2]">
-            {departSending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-            Envoyer la demande
-          </Button>
-        </div>
+      {/* Passage chambre — en direct (déplacé depuis l'accueil) */}
+      {location.loc === 'room' && (
+        <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
       )}
+
+      {/* Préparer mon départ (déplacé depuis l'accueil) */}
+      <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
+
       <div className={cn('flex-1 space-y-2 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.length === 0 ? (
           <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun message. Écrivez à la réception !</p>
@@ -3411,7 +5176,7 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
 }
 
 // ============================================================
-// Avis vocal — Message (texte + voix) pour le prochain client
+// Témoignage audio — Message (texte + voix) pour le prochain client
 // ------------------------------------------------------------
 // Le client découvre un message laissé par le précédent client
 // dans la même chambre, puis peut laisser le sien — en TEXTE
@@ -3606,7 +5371,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
         <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-3xl shadow-lg" />
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Témoignage audio" className="mx-auto h-32 w-32 rounded-3xl shadow-lg" />
           <h2 className="mt-4 text-xl font-bold">Avis envoyé !</h2>
           <p className="mt-2 text-sm text-white/85">Merci ! Votre message sera publié après validation par l&apos;hôtel, puis découvert par le prochain client de la chambre {location.ref}.</p>
           <p className="mt-2 text-[10px] text-white/70">Modération automatique activée — aucun contenu inapproprié ne sera publié.</p>
@@ -3620,7 +5385,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
     return (
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un avis vocal</h2>
+        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un témoignage audio</h2>
         <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Enregistrez votre voix ou écrivez un message !</p>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
           {/* Idées de prompts pour lancer l'enregistrement */}
@@ -3724,7 +5489,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Avis vocal</h2>
+      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Témoignage audio</h2>
 
       {/* Compteur d'avis publiés pour cette chambre */}
       {totalApproved > 0 && (
@@ -3763,7 +5528,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
           <SmartImg sources={roomCardImageSources('capsule')} alt="Aucun avis" className="h-32 w-full" />
           <div className="space-y-1 p-5">
             <p className={cn('text-sm font-semibold', p.textMain)}>Aucun message trouvé</p>
-            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser un avis vocal pour le prochain client !</p>
+            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser un témoignage audio pour le prochain client !</p>
           </div>
         </div>
       )}
@@ -3771,7 +5536,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       {/* Leave a message button */}
       <button onClick={() => { setShowForm(true); try { parler('Laissez un message vocal ou écrit pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#A855F7] to-[#7C3AED] py-4 text-sm font-bold text-white shadow-md transition hover:shadow-lg">
-        <Mic className="size-4" /> Laisser un avis vocal pour le prochain client
+        <Mic className="size-4" /> Laisser un témoignage audio pour le prochain client
       </button>
     </div>
   )
@@ -3999,7 +5764,7 @@ function NavigationView({ config, location, onBack, onGoTourism }: {
       <div className="flex items-center gap-2">
         <MapPin className="size-6 text-[#06B6D4]" />
         <div>
-          <h2 className={cn('text-lg font-bold', p.textMain)}>Navigation</h2>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Où suis-je ?</h2>
           <p className={cn('text-[10px]', p.textSoft)}>Trouvez votre chemin dans l'hôtel</p>
         </div>
       </div>

@@ -8,6 +8,7 @@
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { openrouterChat, type ChatMessage } from '@/lib/openrouter'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -85,6 +86,13 @@ Si tu ne sais pas, propose de contacter la réception.`
   ]
 
   try {
+    // 1) OpenRouter (clé client, modèles gratuits, bascule automatique)
+    const orResult = await openrouterChat(messages as ChatMessage[])
+    if (orResult?.response.trim()) {
+      return ok({ response: orResult.response.trim() })
+    }
+
+    // 2) Fallback Z.ai SDK
     const ZAI = (await import('z-ai-web-dev-sdk')).default
     const zai = await ZAI.create()
     const completion = await zai.chat.completions.create({ messages })

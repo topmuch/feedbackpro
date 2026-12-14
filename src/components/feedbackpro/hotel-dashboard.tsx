@@ -18,10 +18,11 @@ import {
   QrCode, MapPin, Users, Settings, Plus, RefreshCw, LogOut, Volume2, VolumeX,
   Check, Clock, X, Loader2, MapPinned, Briefcase, BedDouble, Waves,
   ShoppingBag, MessageCircle, ChevronRight, Pencil, Trash2, ToggleLeft,
-  Monitor, ExternalLink, ImagePlus, BellRing, Image as ImageIcon,
-  Eye, Mic, UserPlus, UserX, UserCheck, AudioLines,
+  Monitor, ExternalLink, ImagePlus, BellRing, BellOff, Image as ImageIcon,
+  Eye, Mic, UserPlus, UserX, UserCheck, AudioLines, ConciergeBell, PackageOpen,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
-  Sun, Moon, KeyRound, Copy, CheckCircle2, Zap, Wifi, TrendingUp,
+  Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
+  Zap, Wifi, TrendingUp,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -147,7 +148,9 @@ type HotelFeedback = {
   guestName: string | null
   stars: number
   tags: string | null
+  categoryRatings?: string | null
   comment: string | null
+  callbackRequested?: boolean
   googleReviewSubmitted: boolean
   createdAt: string
 }
@@ -183,6 +186,18 @@ type HotelMenuItem = {
   dietTags: string | null // CSV : "vegetarian,gluten-free,halal"
 }
 
+// Produit minibar (catalogue en chambre — déclaration client, facturée au check-out)
+type HotelMinibarItem = {
+  id: string
+  name: string
+  description: string | null
+  category: string // drink | snack | alcohol | care
+  price: number
+  photoUrl: string | null
+  isAvailable: boolean
+  sortOrder: number
+}
+
 type HotelTouristPlace = {
   id: string
   name: string
@@ -195,6 +210,9 @@ type HotelTouristPlace = {
   walkingTime: string | null
   isFeatured: boolean
   reviewsCount: number // nombre de clients de l'hôtel y étant allés
+  isPartner?: boolean
+  partnerPerk?: string | null
+  partnerUrl?: string | null
 }
 
 type HotelStaff = {
@@ -249,6 +267,7 @@ type HotelSettings = {
   bannerRestaurantUrl: string | null
   bannerPoolUrl: string | null
   flashMessage: string | null // "Flash du jour" affiché sur l'app client
+  qrTheme: string // design des pages QR : classic | mint
   wifiNetwork: string | null
   wifiPassword: string | null
 }
@@ -315,6 +334,23 @@ const ALERT_TYPE_INFO: Record<string, { label: string; color: string }> = {
   emergency: { label: 'Urgence', color: COLOR_RED },
 }
 
+/** Notifications « Avis vocal » activées par l'hôtelier (bouton de l'onglet Avis vocal, persisté en localStorage). */
+function voiceNotifyEnabled(): boolean {
+  try { return typeof window !== 'undefined' && localStorage.getItem('hotel_voice_notify') === '1' } catch { return false }
+}
+
+/** Ids des déclarations d'objets perdus (QR) déjà consultées par l'hôtelier — persisté. */
+function loadSeenLostIds(): Set<string> {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem('hotel_lost_seen') : null
+    return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
+  } catch { return new Set() }
+}
+
+function saveSeenLostIds(ids: Set<string>): void {
+  try { localStorage.setItem('hotel_lost_seen', JSON.stringify([...ids].slice(-500))) } catch { /* ignore */ }
+}
+
 const MENU_AVAILABLE_AT: Array<{ id: string; label: string }> = [
   { id: 'room', label: 'Room Service (chambre)' },
   { id: 'restaurant', label: 'Restaurant' },
@@ -338,9 +374,11 @@ const MENU_DIET_LABELS: Record<string, string> = Object.fromEntries(MENU_DIET_TA
 const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation restaurant',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
-  late_checkout: 'Départ tardif', luggage: 'Bagages', taxi_transfer: 'Transfert / Taxi',
+  late_checkout: 'Départ tardif', luggage: 'Bagages',
+  taxi_transfer: 'Transfert / Taxi', transfer: 'Transfert / Taxi',
   dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
   call_server: 'Appel serveur', call_barman: 'Appel barman',
+  minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
   other: 'Autre',
 }
 
@@ -395,8 +433,8 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 // --- Navigation ---
 
 type NavId =
-  | 'overview' | 'orders' | 'requests' | 'incidents' | 'feedback' | 'voicereviews'
-  | 'menu' | 'banner' | 'qrcodes' | 'tourism' | 'staff' | 'settings'
+  | 'overview' | 'orders' | 'requests' | 'servercalls' | 'incidents' | 'feedback' | 'voicereviews'
+  | 'menu' | 'minibar' | 'banner' | 'qrcodes' | 'tourism' | 'lostfound' | 'staff' | 'settings'
   | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts' | 'veille'
 
 // Special nav items that open in a new tab (external wallboard pages)
@@ -413,6 +451,7 @@ const NAV_SECTIONS = [
       { id: 'overview' as NavId, label: "Vue d'ensemble", short: 'Accueil', icon: LayoutDashboard },
       { id: 'orders' as NavId, label: 'Commandes', short: 'Commandes', icon: UtensilsCrossed },
       { id: 'requests' as NavId, label: 'Demandes', short: 'Demandes', icon: Bell },
+      { id: 'servercalls' as NavId, label: 'Notification serveur', short: 'Serveur', icon: ConciergeBell },
       { id: 'incidents' as NavId, label: 'Signalements', short: 'Incidents', icon: AlertTriangle },
       { id: 'feedback' as NavId, label: 'Feedback', short: 'Avis', icon: Star },
       { id: 'voicereviews' as NavId, label: 'Avis vocal', short: 'Vocal', icon: AudioLines },
@@ -426,9 +465,11 @@ const NAV_SECTIONS = [
     title: 'Services',
     items: [
       { id: 'menu' as NavId, label: 'Menu', short: 'Menu', icon: ShoppingBag },
+      { id: 'minibar' as NavId, label: 'Minibar', short: 'Minibar', icon: Wine },
       { id: 'banner' as NavId, label: 'Bannière', short: 'Bannière', icon: ImageIcon },
       { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
+      { id: 'lostfound' as NavId, label: 'Objets perdus / trouvés', short: 'Objets', icon: PackageOpen },
       { id: 'staff' as NavId, label: 'Staff', short: 'Staff', icon: Users },
     ],
   },
@@ -502,11 +543,13 @@ export default function HotelDashboard() {
   const [incidents, setIncidents] = useState<HotelIncident[]>([])
   const [feedback, setFeedback] = useState<HotelFeedback[]>([])
   const [menuItems, setMenuItems] = useState<HotelMenuItem[]>([])
+  const [minibarItems, setMinibarItems] = useState<HotelMinibarItem[]>([])
   const [locations, setLocations] = useState<HotelLocation[]>([])
   const [touristPlaces, setTouristPlaces] = useState<HotelTouristPlace[]>([])
   const [staff, setStaff] = useState<HotelStaff[]>([])
   const [alerts, setAlerts] = useState<HotelAlert[]>([])
   const [capsules, setCapsules] = useState<HotelVoiceReview[]>([])
+  const [lostItems, setLostItems] = useState<LostItem[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -518,7 +561,15 @@ export default function HotelDashboard() {
   const seenRequestIds = useRef<Set<string>>(new Set())
   const seenIncidentIds = useRef<Set<string>>(new Set())
   const seenAlertIds = useRef<Set<string>>(new Set())
+  const seenCapsuleIds = useRef<Set<string>>(new Set())
   const firstLoad = useRef(true)
+
+  // Objets perdus déclarés par les clients (QR) — ids déjà vus (persistés)
+  const seenLostIdsRef = useRef<Set<string>>(loadSeenLostIds())
+  const lostFirstLoadRef = useRef(true)
+  const [lostSeenTick, setLostSeenTick] = useState(0)
+  // Ids des déclarations arrivées pendant cette session (chip « Nouveau » visible dans l'onglet)
+  const [recentLostIds, setRecentLostIds] = useState<Set<string>>(() => new Set())
 
   const playDing = useCallback(() => {
     if (!soundOn) return
@@ -555,8 +606,9 @@ export default function HotelDashboard() {
     let nextRequests: HotelServiceRequest[] = []
     let nextIncidents: HotelIncident[] = []
     let nextAlerts: HotelAlert[] = []
+    let nextCapsules: HotelVoiceReview[] = []
     try {
-      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes] = await Promise.all([
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes, miniRes, lostRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
@@ -567,6 +619,8 @@ export default function HotelDashboard() {
         fetch('/api/hotel/staff', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/alerts', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/capsule', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/minibar', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/lostfound', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
       if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
@@ -577,7 +631,9 @@ export default function HotelDashboard() {
       if (tourRes?.ok) setTouristPlaces(tourRes.data.places ?? [])
       if (staffRes?.ok) setStaff(staffRes.data.staff ?? [])
       if (alertRes?.ok) { nextAlerts = alertRes.data.alerts ?? []; setAlerts(nextAlerts) }
-      if (capRes?.ok) setCapsules(capRes.data.capsules ?? [])
+      if (capRes?.ok) { nextCapsules = capRes.data.capsules ?? []; setCapsules(nextCapsules) }
+      if (miniRes?.ok) setMinibarItems(miniRes.data.items ?? [])
+      if (lostRes?.ok) setLostItems(lostRes.data.items ?? [])
     } catch (e) {
       console.error('[hotel-dashboard] fetch error:', e)
     } finally {
@@ -609,12 +665,20 @@ export default function HotelDashboard() {
         const info = ALERT_TYPE_INFO[newAlerts[0].type]
         speak(`Notification client. ${info?.label ?? newAlerts[0].type}. ${newAlerts[0].loc ?? ''} ${newAlerts[0].locRef ?? ''}.`)
       }
+      // Nouveaux avis vocaux (capsules) — sonore si l'hôtelier a activé le
+      // bouton « Notification » de l'onglet Avis vocal (persisté).
+      const newCapsules = nextCapsules.filter((c) => !seenCapsuleIds.current.has(c.id) && (c.moderation ?? 'approved') !== 'rejected')
+      if (newCapsules.length > 0 && voiceNotifyEnabled()) {
+        playDing()
+        speak(`Nouvel avis vocal. ${newCapsules[0].roomRef ? `Chambre ${newCapsules[0].roomRef}.` : ''}`)
+      }
     }
     firstLoad.current = false
     nextOrders.forEach((o) => seenOrderIds.current.add(o.id))
     nextRequests.forEach((r) => seenRequestIds.current.add(r.id))
     nextIncidents.forEach((i) => seenIncidentIds.current.add(i.id))
     nextAlerts.forEach((a) => seenAlertIds.current.add(a.id))
+    nextCapsules.forEach((c) => seenCapsuleIds.current.add(c.id))
   }, [playDing, speak])
 
   useEffect(() => {
@@ -785,6 +849,59 @@ export default function HotelDashboard() {
   }, [navQuery])
   const activeItem = NAV_SECTIONS.flatMap((s) => s.items).find((it) => it.id === activeNav)
   const newAlertCount = alerts.filter((a) => a.status === 'new').length
+  // Appels serveur / barman en attente + avis vocaux non lus (badges nav)
+  const newServerCallCount = alerts.filter((a) => (a.type === 'call_waiter' || a.type === 'call_barman') && a.status === 'new').length
+  const unreadCapsuleCount = capsules.filter((c) => !c.isRead && (c.moderation ?? 'approved') !== 'rejected').length
+
+  // --- Objets perdus déclarés par les clients (QR) — NOTIFICATION VISUELLE ---
+  // Toast à chaque nouvelle déclaration + badge rouge pulsant sur l'onglet
+  // « Objets perdus / trouvés » jusqu'à ce que l'hôtelier l'ouvre.
+  useEffect(() => {
+    if (lostFirstLoadRef.current) {
+      lostFirstLoadRef.current = false
+      return
+    }
+    const newLost = lostItems.filter((i) => i.kind === 'lost' && i.status === 'open' && i.qrToken && !seenLostIdsRef.current.has(i.id))
+    if (newLost.length > 0) {
+      const first = newLost[0]
+      toast({
+        title: 'Objet perdu déclaré depuis un QR',
+        description: `${first.itemName}${first.location ? ` — ${first.location}` : ''}`,
+      })
+      setRecentLostIds((prev) => {
+        const next = new Set(prev)
+        for (const i of newLost) next.add(i.id)
+        return next
+      })
+    }
+  }, [lostItems, toast])
+
+  // Onglet ouvert → toutes les déclarations affichées sont marquées comme vues
+  useEffect(() => {
+    if (activeNav !== 'lostfound') return
+    if (lostItems.length === 0) return
+    let changed = false
+    for (const i of lostItems) {
+      if (!seenLostIdsRef.current.has(i.id)) {
+        seenLostIdsRef.current.add(i.id)
+        changed = true
+      }
+    }
+    if (changed) {
+      saveSeenLostIds(seenLostIdsRef.current)
+      setLostSeenTick((t) => t + 1)
+    }
+    // Nettoyer les ids « Nouveau » qui ne sont plus ouverts / présents
+    setRecentLostIds((prev) => {
+      const next = new Set([...prev].filter((id) => lostItems.some((x) => x.id === id && x.status === 'open')))
+      return next.size === prev.size ? prev : next
+    })
+  }, [activeNav, lostItems])
+
+  const newLostCount = useMemo(
+    () => lostItems.filter((i) => i.kind === 'lost' && i.status === 'open' && i.qrToken && !seenLostIdsRef.current.has(i.id)).length,
+    [lostItems, lostSeenTick],
+  )
 
   // --- Badges visuels des onglets (notifications en attente) ---
   // Toute commande / demande / signalement / alerte non traitée affiche un
@@ -793,7 +910,10 @@ export default function HotelDashboard() {
     orders: stats.pendingOrders > 0 ? { count: stats.pendingOrders, color: '#F59E0B' } : undefined,
     requests: stats.activeRequests > 0 ? { count: stats.activeRequests, color: '#2F3EA8' } : undefined,
     incidents: stats.openIncidents > 0 ? { count: stats.openIncidents, color: '#DC2626' } : undefined,
-  }), [stats])
+    servercalls: newServerCallCount > 0 ? { count: newServerCallCount, color: '#059669' } : undefined,
+    voicereviews: unreadCapsuleCount > 0 ? { count: unreadCapsuleCount, color: '#F59E0B' } : undefined,
+    lostfound: newLostCount > 0 ? { count: newLostCount, color: '#DC2626' } : undefined,
+  }), [stats, newServerCallCount, unreadCapsuleCount, newLostCount])
 
   return (
     // App-shell : hauteur = viewport (h-dvh) + overflow-hidden ⇒ seul <main> défile,
@@ -1113,13 +1233,16 @@ export default function HotelDashboard() {
               )}
               {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
               {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
+              {activeNav === 'servercalls' && <ServerCallsTab alerts={alerts} onAck={updateAlertStatus} />}
               {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
               {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} onRefresh={loadData} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
+              {activeNav === 'minibar' && <MinibarTab items={minibarItems} onRefresh={loadData} />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
+              {activeNav === 'lostfound' && <LostFoundTab newGuestIds={recentLostIds} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
               {activeNav === 'flashalerts' && <FlashAlertsTab />}
               {activeNav === 'veille' && <CompetitorWatchTab menuItems={menuItems} />}
@@ -2324,8 +2447,13 @@ function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
 // Feedback Tab
 // ============================================================
 
+const QUALITY_CRITERIA_LABELS: Record<string, string> = {
+  accueil: 'Accueil', proprete: 'Propreté', chambre: 'Chambre', restauration: 'Restauration',
+}
+
 function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
   const avg = feedback.length > 0 ? (feedback.reduce((s, f) => s + f.stars, 0) / feedback.length).toFixed(1) : '—'
+  const callbacks = feedback.filter((f) => f.callbackRequested).length
   return (
     <div className="space-y-3">
       <div className="rounded-xl bg-white p-4 shadow-sm">
@@ -2335,6 +2463,12 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
             <p className="text-3xl font-bold text-[#1D2B64]">{avg}</p>
             <p className="text-xs text-[#1A1A1A]/50">{feedback.length} avis au total</p>
           </div>
+          {callbacks > 0 && (
+            <div className="ml-auto rounded-xl bg-[#DC2626]/10 px-4 py-3 text-center">
+              <p className="text-2xl font-bold text-[#DC2626]">{callbacks}</p>
+              <p className="text-[10px] font-bold text-[#DC2626]">Rappel(s) demandé(s)</p>
+            </div>
+          )}
         </div>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
@@ -2343,21 +2477,44 @@ function FeedbackTab({ feedback }: { feedback: HotelFeedback[] }) {
             <p className="text-sm text-[#1A1A1A]/40">Aucun avis pour le moment</p>
           </div>
         ) : (
-          feedback.map((f) => (
-            <div key={f.id} className="rounded-xl bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((s) => (
-                  <Star key={s} className={cn('size-4', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
-                ))}
-                <span className="ml-2 text-xs font-semibold text-[#1D2B64]">{f.guestName ?? 'Anonyme'}</span>
-                {f.googleReviewSubmitted && (
-                  <Badge className="ml-auto bg-[#059669]/10 text-[10px] text-[#059669]">Google Avis</Badge>
+          feedback.map((f) => {
+            let criteria: Record<string, number> | null = null
+            try {
+              criteria = f.categoryRatings ? JSON.parse(f.categoryRatings) : null
+            } catch { criteria = null }
+            return (
+              <div key={f.id} className={cn('rounded-xl bg-white p-4 shadow-sm', f.callbackRequested && 'ring-2 ring-[#DC2626]/40')}>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className={cn('size-4', s <= f.stars ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[#1A1A1A]/20')} />
+                  ))}
+                  <span className="ml-2 text-xs font-semibold text-[#1D2B64]">{f.guestName ?? 'Anonyme'}</span>
+                  {f.googleReviewSubmitted && (
+                    <Badge className="ml-auto bg-[#059669]/10 text-[10px] text-[#059669]">Google Avis</Badge>
+                  )}
+                  {f.callbackRequested && (
+                    <Badge className="bg-[#DC2626]/10 text-[10px] text-[#DC2626]">
+                      <Phone className="mr-1 inline size-3" /> Rappel demandé
+                    </Badge>
+                  )}
+                </div>
+                {/* Boucle Qualité — notes par critère */}
+                {criteria && Object.keys(criteria).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {Object.entries(criteria).map(([k, v]) => (
+                      <span key={k} className="inline-flex items-center gap-1 rounded-full bg-[#2F3EA8]/8 px-2 py-0.5 text-[10px] font-semibold text-[#1D2B64]">
+                        {QUALITY_CRITERIA_LABELS[k] ?? k}
+                        <span className="font-bold text-[#F59E0B]">{v}/5</span>
+                      </span>
+                    ))}
+                  </div>
+
                 )}
+                {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
+                <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
               </div>
-              {f.comment && <p className="mt-2 text-sm text-[#1A1A1A]/70">{f.comment}</p>}
-              <p className="mt-2 text-[10px] text-[#1A1A1A]/40">{timeAgo(f.createdAt)}</p>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
     </div>
@@ -2373,6 +2530,11 @@ function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]
   const [items, setItems] = useState<HotelVoiceReview[]>(capsules)
   const [modFilter, setModFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all')
   const [busy, setBusy] = useState<{ id: string; action: 'approved' | 'rejected' } | null>(null)
+  // Suppression définitive d'un avis vocal
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  // Bouton de notification — alerte sonore à chaque nouvel avis vocal
+  // (persisté : l'alerte fonctionne même quand l'onglet est fermé)
+  const [voiceNotify, setVoiceNotify] = useState(() => voiceNotifyEnabled())
 
   // Resynchronise quand le parent recharge les données (toutes les 30 s)
   useEffect(() => { setItems(capsules) }, [capsules])
@@ -2380,6 +2542,40 @@ function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]
   const refreshAfter = () => {
     // Recharge la liste complète depuis l'API (stats + nouveaux avis éventuels)
     try { onRefresh() } catch { /* ignore — refresh best-effort */ }
+  }
+
+  const toggleVoiceNotify = () => {
+    const next = !voiceNotify
+    setVoiceNotify(next)
+    try { localStorage.setItem('hotel_voice_notify', next ? '1' : '0') } catch { /* ignore */ }
+    toast({
+      title: next ? 'Notification activée' : 'Notification désactivée',
+      description: next ? 'Une alerte sonore retentira à chaque nouvel avis vocal.' : undefined,
+    })
+  }
+
+  const handleDelete = async (c: HotelVoiceReview) => {
+    if (!window.confirm('Supprimer définitivement cet avis vocal ?')) return
+    setDeletingId(c.id)
+    try {
+      const res = await fetch('/api/hotel/capsule', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsuleId: c.id }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setItems((prev) => prev.filter((it) => it.id !== c.id))
+        toast({ title: 'Avis vocal supprimé' })
+        refreshAfter()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   const pendingCount = items.filter((c) => (c.moderation ?? 'pending') === 'pending').length
@@ -2445,20 +2641,35 @@ function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]
         </p>
       )}
 
-      {/* Filtres de modération */}
-      <div className="flex flex-wrap gap-2">
-        {VOICE_MOD_FILTERS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setModFilter(t.id)}
-            className={cn(
-              'rounded-lg px-3 py-1.5 text-xs font-bold transition',
-              modFilter === t.id ? 'bg-[#2F3EA8] text-white' : 'bg-white text-[#1A1A1A]/60',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Filtres de modération + bouton de notification des nouveaux avis */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {VOICE_MOD_FILTERS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setModFilter(t.id)}
+              className={cn(
+                'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                modFilter === t.id ? 'bg-[#2F3EA8] text-white' : 'bg-white text-[#1A1A1A]/60',
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={toggleVoiceNotify}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
+            voiceNotify
+              ? 'bg-[#059669] text-white shadow-sm hover:bg-[#047857]'
+              : 'bg-white text-[#1A1A1A]/60 ring-1 ring-[#1A1A1A]/10 hover:bg-[#1A1A1A]/5',
+          )}
+          aria-label={voiceNotify ? 'Désactiver la notification des avis vocaux' : 'Activer la notification des avis vocaux'}
+        >
+          {voiceNotify ? <BellRing className="size-3.5" /> : <BellOff className="size-3.5" />}
+          Notification {voiceNotify ? 'ON' : 'OFF'}
+        </button>
       </div>
 
       {/* Liste */}
@@ -2527,6 +2738,448 @@ function VoiceReviewsTab({ capsules, onRefresh }: { capsules: HotelVoiceReview[]
                       Rejeter
                     </Button>
                   )}
+                  {/* Supprimer définitivement l'avis vocal (avec confirmation) */}
+                  <Button
+                    size="sm"
+                    disabled={deletingId === c.id}
+                    onClick={() => handleDelete(c)}
+                    className="h-7 bg-white px-2 text-[10px] text-[#DC2626] ring-1 ring-[#DC2626]/30 hover:bg-[#DC2626]/10"
+                  >
+                    {deletingId === c.id ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                    Supprimer
+                  </Button>
+                </div>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Notification serveur — tous les appels « serveur » (QR restaurant)
+// et « barman » (QR piscine / bar) atterrissent ici en temps réel.
+// ============================================================
+
+function ServerCallsTab({ alerts, onAck }: { alerts: HotelAlert[]; onAck: (id: string, status: string) => void }) {
+  const calls = alerts.filter((a) => a.type === 'call_waiter' || a.type === 'call_barman')
+  const newCalls = calls.filter((a) => a.status === 'new')
+  const ackCalls = calls.filter((a) => a.status === 'acknowledged')
+  const doneCalls = calls.filter((a) => a.status === 'done')
+
+  return (
+    <div className="space-y-3">
+      {/* Résumé */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Appels total</p>
+          <p className="text-2xl font-bold text-[#1D2B64]">{calls.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Nouveaux</p>
+          <p className="text-2xl font-bold text-[#DC2626]">{newCalls.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">En cours</p>
+          <p className="text-2xl font-bold text-[#F59E0B]">{ackCalls.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Terminés</p>
+          <p className="text-2xl font-bold text-[#059669]">{doneCalls.length}</p>
+        </div>
+      </div>
+
+      <p className="text-xs text-[#1A1A1A]/50">
+        Tous les appels « Appeler le serveur » (QR restaurant) et « Appeler le barman » (QR piscine/bar) atterrissent automatiquement ici.
+      </p>
+
+      {/* Liste — appels les plus récents d'abord */}
+      <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+        {calls.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <ConciergeBell className="mx-auto size-10 text-[#1A1A1A]/20" />
+            <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun appel serveur / barman pour le moment</p>
+          </div>
+        ) : (
+          calls.map((a) => {
+            const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
+            const isNew = a.status === 'new'
+            return (
+              <div key={a.id} className={cn('rounded-xl bg-white p-4 shadow-sm', isNew && 'border-l-4 border-[#DC2626]')}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white"
+                    style={{ backgroundColor: info.color }}
+                  >
+                    {info.label}
+                  </span>
+                  {a.loc && (
+                    <span className="rounded-full bg-[#1D2B64] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">
+                      {LOC_LABELS[a.loc] ?? a.loc} {a.locRef}
+                    </span>
+                  )}
+                  {isNew && (
+                    <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>
+                  )}
+                  {a.guestName && <span className="text-[10px] font-semibold text-[#1A1A1A]/60">{a.guestName}</span>}
+                  <span className="ml-auto text-[10px] text-[#1A1A1A]/40">{timeAgo(a.createdAt)}</span>
+                </div>
+                {a.message && <p className="mt-2 text-sm text-[#1A1A1A]/75">{a.message}</p>}
+                {/* Actions : Pris en charge → Terminé */}
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {a.status === 'new' && (
+                    <Button
+                      size="sm"
+                      onClick={() => onAck(a.id, 'acknowledged')}
+                      className="h-7 bg-[#F59E0B] px-2 text-[10px] text-white hover:bg-[#D97706]"
+                    >
+                      <BellRing className="size-3" /> Pris en charge
+                    </Button>
+                  )}
+                  {a.status !== 'done' && (
+                    <Button
+                      size="sm"
+                      onClick={() => onAck(a.id, 'done')}
+                      className="h-7 bg-[#059669] px-2 text-[10px] text-white hover:bg-[#047857]"
+                    >
+                      <CheckCircle2 className="size-3" /> Terminé
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================================
+// Objets perdus ou trouvés — registre tenu par la réception
+// ============================================================
+
+type LostItem = {
+  id: string
+  kind: string
+  itemName: string
+  description: string | null
+  location: string | null
+  guestName: string | null
+  contact: string | null
+  status: string
+  handledBy: string | null
+  photoUrl?: string | null
+  qrToken?: string | null
+  createdAt: string
+  returnedAt: string | null
+}
+
+const LOSTFOUND_STATUS_INFO: Record<string, { label: string; cls: string }> = {
+  open: { label: 'À résoudre', cls: 'bg-[#F59E0B]/15 text-[#D97706]' },
+  returned: { label: 'Restitué', cls: 'bg-[#059669]/15 text-[#059669]' },
+  discarded: { label: 'Classé sans suite', cls: 'bg-[#1A1A1A]/10 text-[#1A1A1A]/50' },
+}
+
+function LostFoundTab({ newGuestIds }: { newGuestIds?: Set<string> }) {
+  const { toast } = useToast()
+  const [items, setItems] = useState<LostItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [filter, setFilter] = useState<'all' | 'open' | 'returned'>('all')
+  const [form, setForm] = useState({
+    kind: 'found',
+    itemName: '',
+    description: '',
+    location: '',
+    guestName: '',
+    contact: '',
+    handledBy: '',
+  })
+
+  const fetchItems = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/lostfound', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setItems(json.data.items ?? [])
+    } catch { /* silencieux */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { fetchItems() }, [fetchItems])
+
+  const handleAdd = async () => {
+    if (!form.itemName.trim()) {
+      toast({ title: 'Nom de l\u2019objet requis', variant: 'destructive' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/hotel/lostfound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: form.kind === 'lost' ? 'Objet perdu enregistré' : 'Objet trouvé enregistré' })
+        setForm({ kind: form.kind, itemName: '', description: '', location: '', guestName: '', contact: '', handledBy: '' })
+        fetchItems()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Enregistrement impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleStatus = async (item: LostItem, status: string) => {
+    setBusyId(item.id)
+    try {
+      const res = await fetch('/api/hotel/lostfound', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemId: item.id, status }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, status } : it)))
+        toast({ title: status === 'returned' ? 'Objet marqué restitué' : 'Statut mis à jour' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Mise à jour impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async (item: LostItem) => {
+    if (!window.confirm(`Supprimer définitivement « ${item.itemName} » du registre ?`)) return
+    setBusyId(item.id)
+    try {
+      const res = await fetch(`/api/hotel/lostfound?itemId=${encodeURIComponent(item.id)}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        setItems((prev) => prev.filter((it) => it.id !== item.id))
+        toast({ title: 'Objet supprimé du registre' })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const openCount = items.filter((i) => i.status === 'open').length
+  const filtered = filter === 'all' ? items : items.filter((i) => i.status === filter)
+
+  return (
+    <div className="space-y-3">
+      {/* Résumé */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Total registre</p>
+          <p className="text-2xl font-bold text-[#1D2B64]">{items.length}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">À résoudre</p>
+          <p className="text-2xl font-bold text-[#F59E0B]">{openCount}</p>
+        </div>
+        <div className="rounded-xl bg-white p-4 shadow-sm sm:col-span-1">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Restitués</p>
+          <p className="text-2xl font-bold text-[#059669]">{items.filter((i) => i.status === 'returned').length}</p>
+        </div>
+      </div>
+
+      {/* Formulaire d'enregistrement */}
+      <div className="rounded-xl bg-white p-4 shadow-sm">
+        <p className="text-sm font-bold text-[#1D2B64]">Enregistrer un objet</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Type</Label>
+            <Select value={form.kind} onValueChange={(v) => setForm((f) => ({ ...f, kind: v }))}>
+              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="found">Objet trouvé</SelectItem>
+                <SelectItem value="lost">Objet perdu (signalé par un client)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Objet *</Label>
+            <Input
+              className="mt-1"
+              value={form.itemName}
+              onChange={(e) => setForm((f) => ({ ...f, itemName: e.target.value }))}
+              placeholder="Chargeur iPhone, livre, bijou…"
+            />
+          </div>
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Lieu</Label>
+            <Input
+              className="mt-1"
+              value={form.location}
+              onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+              placeholder="Chambre 302, piscine, restaurant T5…"
+            />
+          </div>
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Client</Label>
+            <Input
+              className="mt-1"
+              value={form.guestName}
+              onChange={(e) => setForm((f) => ({ ...f, guestName: e.target.value }))}
+              placeholder="Nom du client (si connu)"
+            />
+          </div>
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Contact restitution</Label>
+            <Input
+              className="mt-1"
+              value={form.contact}
+              onChange={(e) => setForm((f) => ({ ...f, contact: e.target.value }))}
+              placeholder="Téléphone / email"
+            />
+          </div>
+          <div>
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Géré par</Label>
+            <Input
+              className="mt-1"
+              value={form.handledBy}
+              onChange={(e) => setForm((f) => ({ ...f, handledBy: e.target.value }))}
+              placeholder="Membre du staff"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <Label className="text-[10px] font-bold uppercase tracking-wide text-[#1A1A1A]/50">Description</Label>
+            <Textarea
+              className="mt-1 min-h-[60px]"
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              placeholder="Détails, signes distinctifs…"
+            />
+          </div>
+        </div>
+        <Button
+          onClick={handleAdd}
+          disabled={saving}
+          className="mt-3 h-9 w-full bg-[#2F3EA8] text-xs text-white hover:bg-[#1D2B64] sm:w-auto sm:px-6"
+        >
+          {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+          Enregistrer au registre
+        </Button>
+      </div>
+
+      {/* Filtres */}
+      <div className="flex flex-wrap gap-2">
+        {([
+          { id: 'all', label: 'Tous' },
+          { id: 'open', label: 'À résoudre' },
+          { id: 'returned', label: 'Restitués' },
+        ] as const).map((f) => (
+          <button
+            key={f.id}
+            onClick={() => setFilter(f.id)}
+            className={cn(
+              'rounded-lg px-3 py-1.5 text-xs font-bold transition',
+              filter === f.id ? 'bg-[#2F3EA8] text-white' : 'bg-white text-[#1A1A1A]/60',
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Liste du registre */}
+      <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-white p-8 shadow-sm">
+            <Loader2 className="size-5 animate-spin text-[#2F3EA8]" />
+            <p className="text-sm text-[#1A1A1A]/50">Chargement du registre…</p>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <PackageOpen className="mx-auto size-10 text-[#1A1A1A]/20" />
+            <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun objet au registre — enregistrez le premier objet trouvé ou perdu</p>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+            <PackageOpen className="mx-auto size-10 text-[#1A1A1A]/20" />
+            <p className="mt-3 text-sm text-[#1A1A1A]/40">Aucun objet dans ce filtre</p>
+          </div>
+        ) : (
+          filtered.map((i) => {
+            const st = LOSTFOUND_STATUS_INFO[i.status] ?? LOSTFOUND_STATUS_INFO.open
+            const isBusy = busyId === i.id
+            return (
+              <div key={i.id} className="rounded-xl bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white',
+                      i.kind === 'lost' ? 'bg-[#DC2626]' : 'bg-[#2F3EA8]',
+                    )}
+                  >
+                    {i.kind === 'lost' ? 'Perdu' : 'Trouvé'}
+                  </span>
+                  {i.qrToken && (
+                    <span className="rounded-full bg-[#06B6D4]/15 px-2.5 py-1 text-[10px] font-extrabold text-[#0891B2]">Via QR client</span>
+                  )}
+                  {newGuestIds?.has(i.id) && (
+                    <span className="animate-pulse rounded-full bg-[#DC2626] px-2.5 py-1 text-[10px] font-extrabold text-white">Nouveau</span>
+                  )}
+                  <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-extrabold', st.cls)}>{st.label}</span>
+                  <span className="ml-auto text-[10px] text-[#1A1A1A]/40">{timeAgo(i.createdAt)}</span>
+                </div>
+                <p className="mt-2 text-sm font-bold text-[#1A1A1A]/85">{i.itemName}</p>
+                {i.description && <p className="mt-1 text-xs text-[#1A1A1A]/60">{i.description}</p>}
+                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#1A1A1A]/55">
+                  {i.location && <span>📍 {i.location}</span>}
+                  {i.guestName && <span>👤 {i.guestName}</span>}
+                  {i.contact && <span>📞 {i.contact}</span>}
+                  {i.handledBy && <span>🛎 {i.handledBy}</span>}
+                  {i.returnedAt && <span>✅ Restitué le {new Date(i.returnedAt).toLocaleDateString('fr-FR')}</span>}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {i.status !== 'returned' && (
+                    <Button
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => handleStatus(i, 'returned')}
+                      className="h-7 bg-[#059669] px-2 text-[10px] text-white hover:bg-[#047857]"
+                    >
+                      {isBusy ? <Loader2 className="size-3 animate-spin" /> : <CheckCircle2 className="size-3" />}
+                      Restitué
+                    </Button>
+                  )}
+                  {i.status === 'returned' && (
+                    <Button
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => handleStatus(i, 'open')}
+                      className="h-7 bg-[#F59E0B] px-2 text-[10px] text-white hover:bg-[#D97706]"
+                    >
+                      {isBusy ? <Loader2 className="size-3 animate-spin" /> : <Clock className="size-3" />}
+                      Rouvrir
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => handleDelete(i)}
+                    className="h-7 bg-white px-2 text-[10px] text-[#DC2626] ring-1 ring-[#DC2626]/30 hover:bg-[#DC2626]/10"
+                  >
+                    <Trash2 className="size-3" /> Supprimer
+                  </Button>
                 </div>
               </div>
             )
@@ -3336,6 +3989,231 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
 }
 
 // ============================================================
+// ============================================================
+// Minibar Tab — catalogue en chambre (consommations client)
+// ============================================================
+
+const MINIBAR_CATEGORIES: Array<{ id: string; label: string }> = [
+  { id: 'drink', label: 'Boissons' },
+  { id: 'snack', label: 'Snacks' },
+  { id: 'alcohol', label: 'Alcools' },
+  { id: 'care', label: 'Soins' },
+]
+
+function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [modalOpen, setModalOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [form, setForm] = useState({ name: '', category: 'drink', price: '', description: '' })
+
+  const CAT_LABELS: Record<string, string> = Object.fromEntries(MINIBAR_CATEGORIES.map((c) => [c.id, c.label]))
+
+  const openAdd = () => {
+    setForm({ name: '', category: 'drink', price: '', description: '' })
+    setModalOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (form.name.trim().length < 2) {
+      toast({ title: 'Nom requis', description: 'Min. 2 caractères' })
+      return
+    }
+    const price = Math.max(0, Number(form.price.replace(/[^\d]/g, '')) || 0)
+    if (price <= 0) {
+      toast({ title: 'Prix requis', description: 'Indiquez le prix en FCFA.' })
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/hotel/minibar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: form.name.trim(),
+          category: form.category,
+          price,
+          description: form.description.trim() || null,
+          sortOrder: items.length,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Produit ajouté au minibar' })
+        setModalOpen(false)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleAvailable = async (it: HotelMinibarItem) => {
+    setBusyId(it.id)
+    try {
+      const res = await fetch(`/api/hotel/minibar/${it.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isAvailable: !it.isAvailable }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: it.isAvailable ? 'Produit masqué de la chambre' : 'Produit de nouveau disponible' })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!deletingId) return
+    try {
+      const res = await fetch(`/api/hotel/minibar/${deletingId}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Produit supprimé' })
+        setDeletingId(null)
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-bold text-[#1D2B64]">Minibar en chambre ({items.length})</h2>
+          <p className="mt-0.5 text-[10px] text-[#1A1A1A]/50">
+            Les clients déclarent leurs consommations depuis le QR de la chambre — facturées au check-out, sans contact ni oubli.
+          </p>
+        </div>
+        <Button size="sm" className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={openAdd}>
+          <Plus className="size-4" /> Ajouter un produit
+        </Button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="rounded-xl bg-white p-8 text-center shadow-sm">
+          <Wine className="mx-auto size-8 text-[#1A1A1A]/25" />
+          <p className="mt-2 text-sm text-[#1A1A1A]/40">
+            Aucun produit minibar. Ajoutez les boissons et snacks disponibles en chambre.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((it) => (
+            <div key={it.id} className={cn('rounded-xl bg-white p-4 shadow-sm', !it.isAvailable && 'opacity-55')}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1D2B64]">{it.name}</p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Badge className="bg-[#2F3EA8]/10 text-[10px] text-[#2F3EA8]">{CAT_LABELS[it.category] ?? it.category}</Badge>
+                    <span className="text-xs font-bold text-[#F59E0B]">{formatFCFA(it.price)}</span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-[10px] text-[#0D4FA5]"
+                    onClick={() => toggleAvailable(it)}
+                    disabled={busyId === it.id}
+                    title={it.isAvailable ? 'Masquer de la chambre' : 'Remettre en vente'}
+                  >
+                    {busyId === it.id ? <Loader2 className="size-3 animate-spin" /> : it.isAvailable ? <ToggleLeft className="size-4" /> : <CheckCircle2 className="size-4" />}
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-[#DC2626]" onClick={() => setDeletingId(it.id)} title="Supprimer">
+                    <Trash2 className="size-3" />
+                  </Button>
+                </div>
+              </div>
+              {it.description && <p className="mt-2 line-clamp-2 text-[11px] text-[#1A1A1A]/55">{it.description}</p>}
+              <p className={cn('mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold', it.isAvailable ? 'bg-[#059669]/10 text-[#059669]' : 'bg-[#1A1A1A]/8 text-[#1A1A1A]/50')}>
+                {it.isAvailable ? 'Disponible en chambre' : 'Indisponible'}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Formulaire ajout produit */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[#1D2B64]">Ajouter un produit minibar</DialogTitle>
+            <DialogDescription>Le produit apparaît dans la rubrique « Minibar » du QR de la chambre.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom du produit *</Label>
+              <Input className="mt-1" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Ex : Eau minérale 50cl" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie</Label>
+                <select
+                  className="mt-1 w-full rounded-lg border border-[#EAE5DC] bg-white px-3 py-2 text-sm"
+                  value={form.category}
+                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                >
+                  {MINIBAR_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Prix (FCFA) *</Label>
+                <Input className="mt-1" type="number" min={0} value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="1000" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea className="mt-1" rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Ex : Bouteille fraîche, marque locale…" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              Ajouter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation suppression */}
+      <Dialog open={!!deletingId} onOpenChange={(v) => !v && setDeletingId(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[#DC2626]">Supprimer ce produit ?</DialogTitle>
+            <DialogDescription>Le produit ne sera plus visible dans le minibar des chambres. Action irréversible.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeletingId(null)}>Annuler</Button>
+            <Button className="bg-[#DC2626] hover:bg-[#B91C1C]" onClick={handleDelete}>
+              <Trash2 className="size-4" /> Supprimer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
 // Tourism Tab
 // ============================================================
 
@@ -3349,13 +4227,14 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
   const [form, setForm] = useState({
     name: '', category: 'culture', description: '', distance: '', walkingTime: '',
     photoUrl: '', reviewsCount: '', isFeatured: false,
+    isPartner: false, partnerPerk: '', partnerUrl: '',
   })
 
   const CAT_LABELS: Record<string, string> = Object.fromEntries(TOURISM_CATEGORIES.map((c) => [c.id, c.label]))
 
   const openAdd = () => {
     setEditing(null)
-    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', reviewsCount: '', isFeatured: false })
+    setForm({ name: '', category: 'culture', description: '', distance: '', walkingTime: '', photoUrl: '', reviewsCount: '', isFeatured: false, isPartner: false, partnerPerk: '', partnerUrl: '' })
     setModalOpen(true)
   }
 
@@ -3365,6 +4244,7 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
       name: p.name, category: p.category, description: p.description ?? '',
       distance: p.distance ?? '', walkingTime: p.walkingTime ?? '',
       photoUrl: p.photoUrl ?? '', reviewsCount: String(p.reviewsCount ?? 0), isFeatured: p.isFeatured,
+      isPartner: p.isPartner ?? false, partnerPerk: p.partnerPerk ?? '', partnerUrl: p.partnerUrl ?? '',
     })
     setModalOpen(true)
   }
@@ -3413,6 +4293,9 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
         photoUrl: form.photoUrl.trim() || null,
         reviewsCount: Math.max(0, Number(form.reviewsCount) || 0),
         isFeatured: form.isFeatured,
+        isPartner: form.isPartner,
+        partnerPerk: form.isPartner ? (form.partnerPerk.trim() || null) : null,
+        partnerUrl: form.isPartner ? (form.partnerUrl.trim() || null) : null,
       }
       const url = editing ? `/api/hotel/tourism/${editing.id}` : '/api/hotel/tourism'
       const method = editing ? 'PATCH' : 'POST'
@@ -3476,6 +4359,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                     <Star className="size-4 fill-[#F59E0B] text-[#F59E0B]" />
                   </span>
                 )}
+                {p.isPartner && (
+                  <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#2F3EA8] px-2 py-1 text-[9px] font-extrabold text-white shadow">
+                    <Handshake className="size-3" /> Recommandé par l&apos;hôtel
+                  </span>
+                )}
               </div>
               <div className="p-4">
                 <div className="mb-2 flex items-start justify-between">
@@ -3493,6 +4381,11 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
                   </div>
                 </div>
                 {p.description && <p className="text-xs text-[#1A1A1A]/60 line-clamp-3">{p.description}</p>}
+                {p.isPartner && p.partnerPerk && (
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[9px] font-bold text-[#B45309]">
+                    <BadgePercent className="size-3" /> Avantage client : {p.partnerPerk}
+                  </p>
+                )}
                 <p className="mt-2 text-[10px] text-[#1A1A1A]/40">
                   {[p.distance, p.walkingTime].filter(Boolean).join(' · ') || ''}
                 </p>
@@ -3591,6 +4484,44 @@ function TourismTab({ places, onRefresh }: { places: HotelTouristPlace[]; onRefr
               />
               Lieu mis en avant (étoile, affiché en premier)
             </label>
+            {/* --- Partenaire commercial (Concierge Local & Bons Plans) --- */}
+            <div className="rounded-xl border border-[#2F3EA8]/25 bg-[#2F3EA8]/[0.04] p-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-[#1D2B64]">
+                <input
+                  type="checkbox"
+                  checked={form.isPartner}
+                  onChange={(e) => setForm((f) => ({ ...f, isPartner: e.target.checked }))}
+                  className="size-4 accent-[#2F3EA8]"
+                />
+                <Handshake className="size-4 text-[#2F3EA8]" />
+                Partenaire commercial — « Recommandé par l&apos;hôtel »
+              </label>
+              <p className="mt-1 text-[10px] text-[#1A1A1A]/50">
+                Badge bleu + bouton « Demander une réservation / un devis » transmis à la conciergerie sur l&apos;app client.
+              </p>
+              {form.isPartner && (
+                <div className="mt-3 space-y-2">
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Avantage client (ex : -10%, cocktail offert)</Label>
+                    <Input
+                      className="mt-1"
+                      value={form.partnerPerk}
+                      onChange={(e) => setForm((f) => ({ ...f, partnerPerk: e.target.value }))}
+                      placeholder="Ex : -10% sur la carte avec le code SEJOUR"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Site web du partenaire (optionnel)</Label>
+                    <Input
+                      className="mt-1"
+                      value={form.partnerUrl}
+                      onChange={(e) => setForm((f) => ({ ...f, partnerUrl: e.target.value }))}
+                      placeholder="https://…"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
@@ -4009,6 +4940,131 @@ const BANNER_TARGETS: Array<{ key: 'bannerRoomUrl' | 'bannerRestaurantUrl' | 'ba
   { key: 'bannerPoolUrl', label: 'Piscine / Bar', desc: 'Page QR scannée aux transats et au bar', fallbackImg: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=80&auto=format&fit=crop' },
 ]
 
+// ============================================================
+// QrThemePicker — choix du design des pages QR (Ancien / Nouveau)
+// ------------------------------------------------------------
+// Applique immédiatement via PATCH /api/hotel/settings { qrTheme }.
+// Mini-aperçus CSS des deux designs (Navy Signature / Travel Mint).
+// ============================================================
+
+function QrThemePicker({ settings, onSaved }: {
+  settings: HotelSettings | null
+  onSaved: (h: HotelSettings) => void
+}) {
+  const { toast } = useToast()
+  const [saving, setSaving] = useState<string | null>(null)
+  const current = settings?.qrTheme === 'mint' ? 'mint' : 'classic'
+
+  const pick = async (theme: 'classic' | 'mint') => {
+    if (theme === current || saving) return
+    setSaving(theme)
+    try {
+      const res = await fetch('/api/hotel/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrTheme: theme }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        onSaved(json.data.hotel)
+        toast({
+          title: theme === 'mint' ? 'Design Travel Mint activé' : 'Design Navy Signature activé',
+          description: 'Vos pages QR affichent le nouveau design immédiatement.',
+        })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  const themes = [
+    {
+      id: 'classic' as const,
+      title: 'Navy Signature',
+      desc: 'Design historique — sombre, turquoise & photos',
+      preview: (
+        <div className="relative h-24 w-full overflow-hidden rounded-lg bg-[#0B1424]" aria-hidden>
+          <div className="absolute left-2 top-2 h-10 w-[65%] rounded-md bg-[#16223A] ring-1 ring-white/10" />
+          <div className="absolute right-2 top-2 h-4 w-10 rounded-full bg-[#06B6D4]" />
+          <div className="absolute bottom-2 left-2 h-6 w-9 rounded-md bg-[#06B6D4]" />
+          <div className="absolute bottom-2 left-[52px] h-6 w-9 rounded-md bg-[#16223A] ring-1 ring-white/10" />
+          <div className="absolute bottom-2 left-[88px] h-6 w-9 rounded-md bg-[#16223A] ring-1 ring-white/10" />
+        </div>
+      ),
+    },
+    {
+      id: 'mint' as const,
+      title: 'Travel Mint (nouveau)',
+      desc: 'Design moderne — vert menthe, façon OTA',
+      preview: (
+        <div className="relative h-24 w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#C7E8D8] to-white" aria-hidden>
+          <div className="absolute left-2 top-2 h-11 w-[65%] rounded-lg bg-[#10B981]/85" />
+          <div className="absolute right-2 top-2 size-6 rounded-full bg-white shadow" />
+          <div className="absolute bottom-6 left-2 h-6 w-14 rounded-xl bg-white shadow-sm ring-1 ring-black/5" />
+          <div className="absolute bottom-6 left-[68px] h-6 w-14 rounded-xl bg-white shadow-sm ring-1 ring-black/5" />
+          <div className="absolute bottom-2 left-2 h-4 w-16 rounded-full bg-[#111318]" />
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <div className="rounded-xl bg-white p-4 shadow-sm">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
+        <QrCode className="size-4 text-[#2F3EA8]" /> Design des pages QR
+      </h2>
+      <p className="mt-1 text-xs text-[#1A1A1A]/60">
+        Choisissez le design que vos clients voient en scannant le QR code. Le changement est appliqué immédiatement.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {themes.map((th) => {
+          const active = current === th.id
+          return (
+            <button
+              key={th.id}
+              onClick={() => pick(th.id)}
+              disabled={saving !== null}
+              className={cn(
+                'relative rounded-xl p-3 text-left ring-1 transition disabled:opacity-60',
+                active
+                  ? 'bg-[#2F3EA8]/[0.06] ring-2 ring-[#2F3EA8]'
+                  : 'bg-white ring-[#1D2B64]/15 hover:ring-[#2F3EA8]/40',
+              )}
+              aria-pressed={active}
+            >
+              {th.preview}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1D2B64]">{th.title}</p>
+                  <p className="truncate text-[11px] text-[#1A1A1A]/55">{th.desc}</p>
+                </div>
+                {active ? (
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#2F3EA8] text-white">
+                    <Check className="size-3.5" />
+                  </span>
+                ) : saving === th.id ? (
+                  <Loader2 className="size-5 shrink-0 animate-spin text-[#2F3EA8]" />
+                ) : (
+                  <span className="size-6 shrink-0 rounded-full ring-1 ring-[#1D2B64]/25" />
+                )}
+              </div>
+              {active && (
+                <span className="absolute right-3 top-3 rounded-full bg-[#2F3EA8] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">
+                  Actif
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function BannerTab() {
   const { toast } = useToast()
   const [settings, setSettings] = useState<HotelSettings | null>(null)
@@ -4091,6 +5147,9 @@ function BannerTab() {
 
   return (
     <div className="space-y-4">
+      {/* Design des pages QR — choix Ancien / Nouveau (immédiat, sans bouton) */}
+      <QrThemePicker settings={settings} onSaved={setSettings} />
+
       <div className="rounded-xl bg-white p-4 shadow-sm">
         <h2 className="flex items-center gap-2 text-sm font-bold text-[#1D2B64]">
           <ImageIcon className="size-4 text-[#2F3EA8]" /> Bannières des pages QR
