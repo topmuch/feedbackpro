@@ -26,7 +26,7 @@ import {
   Sun, Moon, BellRing, Mic, Square, X,
   Check, CheckCircle2, CalendarCheck, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
-  Zap, Luggage, Plane, Wine, ReceiptText, Handshake, BadgePercent, BedDouble,
+  Zap, Luggage, Plane, Wine, Waves, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer,
   Home, Search, Wifi, Car, ConciergeBell, MapPin,
   Copy, KeyRound, Compass,
@@ -790,6 +790,15 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [config, setConfig] = useState<HotelConfig | null>(null)
+  // Cache local (par token QR) — le splash affiche le LOGO et le nom de
+  // l'hôtel INSTANTANÉMENT dès l'ouverture du QR, pendant que la config
+  // fraîche se charge en arrière-plan (visites répétées, réseau lent).
+  const [cachedConfig] = useState<HotelConfig | null>(() => {
+    try {
+      const raw = typeof window === 'undefined' ? null : localStorage.getItem(`hotel_cfg_${qrToken}`)
+      return raw ? (JSON.parse(raw) as HotelConfig) : null
+    } catch { return null }
+  })
   const [location, setLocation] = useState<HotelLocationInfo | null>(null)
   const [flashAlerts, setFlashAlerts] = useState<HotelFlashAlert[]>([])
   const [view, setView] = useState<RoomView>('home')
@@ -862,6 +871,10 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       const json = await res.json()
       if (json?.ok && json.data) {
         setConfig(json.data.hotel ?? null)
+        // Mémorise la config → splash instantané (logo réel) aux prochaines ouvertures
+        if (json.data.hotel) {
+          try { localStorage.setItem(`hotel_cfg_${qrToken}`, JSON.stringify(json.data.hotel)) } catch { /* ignore */ }
+        }
         setLocation(json.data.location ?? null)
         setFlashAlerts(json.data.activeFlashAlerts ?? [])
         // Voix Aminata — message d'accueil contextuel multilingue,
@@ -886,17 +899,20 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   }, [fetchConfig])
 
   if (loading) {
-    // Splash d'introduction — bannière floue + logo de l'hôtel pendant le chargement
+    // Splash d'introduction — bannière floue + logo de l'hôtel pendant le
+    // chargement. Le cache local affiche le logo RÉEL dès la première frame
+    // (sinon initiale élégante en attendant la config fraîche).
+    const splashConfig = cachedConfig ?? config
     return (
       <div
         className={cn(
           'dash-rounded min-h-screen',
-          config?.qrTheme === 'mint'
+          splashConfig?.qrTheme === 'mint'
             ? 'bg-gradient-to-b from-[#C7E8D8] via-[#EAF6EF] to-white'
             : 'bg-[#0B1424]',
         )}
       >
-        <HotelSplash config={config} mint={config?.qrTheme === 'mint'} phase="hold" />
+        <HotelSplash config={splashConfig} mint={splashConfig?.qrTheme === 'mint'} phase="hold" />
       </div>
     )
   }
@@ -1003,11 +1019,18 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             </div>
           )}
 
-          {/* Mode-specific content */}
+          {/* Mode-specific content — la bulle IA flottante ouvre Aminata
+              depuis TOUS les lieux (chambre, table restaurant, transat, spa) */}
           {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} lang={lang} view={view} setView={setView} />}
-          {loc === 'restaurant' && <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />}
-          {(loc === 'pool' || loc === 'bar') && <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />}
-          {loc === 'spa' && <SpaMode config={config} location={location} qrToken={qrToken} />}
+          {loc === 'restaurant' && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
+          {(loc === 'pool' || loc === 'bar') && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
+          {loc === 'spa' && (view === 'ai_concierge'
+            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            : <SpaMode config={config} location={location} qrToken={qrToken} />)}
         </main>
 
         {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence */}
@@ -1110,18 +1133,32 @@ function LocationHero({ loc, hotelName, title, subtitle, checkOut, heroSources, 
   heroSources: string[]
   bannerUrl?: string | null
 }) {
-  const { p } = useContext(HotelThemeCtx)
-  void loc
   // Bannière personnalisée (onglet Bannière du dashboard) en priorité,
   // avec chaîne de secours vers les photos Unsplash par défaut.
   const sources = bannerUrl ? [bannerUrl, ...heroSources] : heroSources
+  // Icône contextuelle du lieu — badge doré signature premium
+  const LocIcon = loc === 'restaurant' ? UtensilsCrossed
+    : loc === 'pool' ? Waves
+    : loc === 'bar' ? Wine
+    : loc === 'spa' ? Sparkles
+    : BedDouble
   return (
-    <div className="relative overflow-hidden rounded-3xl shadow-xl">
-      <SmartImg sources={sources} alt={hotelName} className="h-48 w-full" />
-      <div className={cn('absolute inset-0 bg-gradient-to-t', p.overlayFrom)} />
+    <div className="relative overflow-hidden rounded-[28px] shadow-xl ring-1 ring-black/5">
+      {/* GRANDE image pleine largeur — format premium 4:3, une à la fois */}
+      <SmartImg sources={sources} alt={hotelName} className="aspect-[4/3] w-full" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+      {/* Badges posés sur l'image : hôtel (doré) + note (blanche) */}
+      <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+          <LocIcon className="size-3" /> {hotelName}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-[#0C1F17] shadow-lg">
+          <Star className="size-3 fill-[#059669] text-[#059669]" /> {demoRating(`hero-${loc}-${hotelName}`).toFixed(1)}
+        </span>
+      </div>
       <div className="absolute bottom-4 left-4 right-4">
-        <p className="text-xl font-extrabold text-white drop-shadow-lg">{title}</p>
-        <p className="text-xs font-medium text-white/85 drop-shadow">{subtitle}</p>
+        <p className="text-xl font-extrabold leading-tight text-white drop-shadow-lg">{title}</p>
+        <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{subtitle}</p>
         {checkOut && (
           <p className="mt-0.5 text-[10px] text-white/65">Séjour jusqu'au {new Date(checkOut).toLocaleDateString('fr-FR')}</p>
         )}
@@ -3301,10 +3338,20 @@ function RestaurantMode({ config, location, qrToken, lang }: {
         loc="restaurant"
         hotelName={config.name}
         title={`Table ${location.ref}`}
-        subtitle={`${config.name} — Restaurant`}
+        subtitle={config.city ? `Cuisine locale · ${config.city}` : 'Cuisine locale & saveurs du chef'}
         heroSources={HERO_IMAGES.restaurant}
         bannerUrl={config.bannerRestaurantUrl}
       />
+      {/* Flash du jour — harmonisé avec l'accueil chambre */}
+      {config.flashMessage && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
+          <Megaphone className="size-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">{t('flashOfDay')}</p>
+            <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
+          </div>
+        </div>
+      )}
       <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
         <button
@@ -3340,10 +3387,20 @@ function PoolMode({ config, location, qrToken, lang }: {
         loc={location.loc}
         hotelName={config.name}
         title={location.label ?? `Bar Piscine ${location.ref}`}
-        subtitle={config.name}
+        subtitle="Cocktails · Snacks · Rafraîchissements"
         heroSources={HERO_IMAGES.pool}
         bannerUrl={config.bannerPoolUrl}
       />
+      {/* Flash du jour — harmonisé avec l'accueil chambre */}
+      {config.flashMessage && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#F59E0B] to-[#F97316] px-4 py-3 text-white shadow-md">
+          <Megaphone className="size-6 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-90">{t('flashOfDay')}</p>
+            <p className="truncate text-xs font-bold leading-tight">{config.flashMessage}</p>
+          </div>
+        </div>
+      )}
       <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => {}} />
       <div className="flex gap-2">
         <button
