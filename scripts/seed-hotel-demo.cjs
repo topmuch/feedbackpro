@@ -344,6 +344,29 @@ async function main() {
     console.log(`✓ ${existingMinibar} produit(s) minibar existe(nt) déjà`)
   }
 
+  // --- Événements de l'hôtel ---
+  const existingEvents = await db.hotelEvent.count({ where: { hotelId } })
+  if (existingEvents === 0) {
+    const now = new Date()
+    const addDays = (d, h = 19, min = 0) => {
+      const dt = new Date(now.getTime() + d * 86400000)
+      dt.setHours(h, min, 0, 0)
+      return dt
+    }
+    const events = [
+      { title: 'Soirée Sénégalaise', description: 'Buffet traditionnel + musique live. Yassa, thieboudienne, mafé.', emoji: '🥁', category: 'party', location: 'Restaurant', eventDate: addDays(1), durationMin: 180, price: 15000, capacity: 60 },
+      { title: 'Concert Jazz au Bar', description: 'Trio jazz acoustique. Cocktail de bienvenue offert.', emoji: '🎷', category: 'concert', location: 'Bar', eventDate: addDays(2), durationMin: 120, price: 0, capacity: 40 },
+      { title: 'Yoga au Lever du Soleil', description: 'Séance de yoga douce au bord de la piscine. Tapis fournis.', emoji: '🧘', category: 'wellness', location: 'Piscine', eventDate: addDays(3, 7, 0), durationMin: 60, price: 5000, capacity: 20 },
+      { title: 'Dégustation de Vins', description: 'Découvrez 5 cépages africains commentés par notre sommelier.', emoji: '🍷', category: 'tasting', location: 'Salle de conf', eventDate: addDays(4), durationMin: 90, price: 20000, capacity: 25 },
+    ]
+    for (const ev of events) {
+      await db.hotelEvent.create({ data: { hotelId, ...ev } })
+    }
+    console.log(`✓ ${events.length} événements créés`)
+  } else {
+    console.log(`✓ ${existingEvents} événement(s) existe(nt) déjà`)
+  }
+
   console.log('✅ Seed HotelHub terminé')
 }
 

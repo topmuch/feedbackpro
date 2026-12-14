@@ -24,7 +24,7 @@ import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
-  Check, CheckCircle2, CalendarCheck, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
+  Check, CheckCircle2, CalendarCheck, CalendarHeart, CalendarPlus, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
   Zap, Luggage, Plane, Wine, Waves, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer, PackageOpen,
@@ -787,7 +787,7 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate' | 'lostfound'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate' | 'lostfound' | 'events'
 
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
@@ -1084,9 +1084,10 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               </button>
               <button
                 onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-bold text-white"
+                className="flex flex-[1.35] items-center justify-center gap-1.5 rounded-xl bg-[#DC2626] px-3 py-2.5 text-xs font-extrabold text-white shadow-[0_0_0_2px_rgba(255,255,255,0.15),0_4px_14px_rgba(220,38,38,0.5)] ring-2 ring-red-300/40 transition active:scale-95"
               >
-                <AlertTriangle className="size-4" /> {t('emergency')}
+                <span className="absolute inset-0 animate-pulse rounded-xl bg-red-500/30" aria-hidden />
+                <AlertTriangle className="relative size-4" /> {t('emergency')}
               </button>
             </div>
           </footer>
@@ -1698,6 +1699,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
+  if (view === 'events') return <EventsView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
   // Design « Travel Mint » — accueil entièrement repensé (layout maquette OTA)
   if (config.qrTheme === 'mint') {
@@ -1715,20 +1717,22 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   }
 
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
-  // Grille de services — ordre voulu par l'hôtelier :
-  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
-  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
+  // Grille de services — ordre optimisé par fréquence d'usage :
+  // Room Service → Minibar → Ménage/Spa → Restaurant → Conciergerie →
+  // Visiter la ville → Où suis-je ? → Signalement → Objets perdus →
+  // Mon séjour → Témoignage audio
   const services = [
-    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
     { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
-    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'events', label: 'Événements', desc: 'Soirées et activités' },
     { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
   ]
 
@@ -1873,20 +1877,22 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
         : t('roomAvailable')
 
   // Grille de services (traductions identiques à l'accueil classic)
-  // Grille de services — ordre voulu par l'hôtelier :
-  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
-  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
+  // Grille de services — ordre optimisé par fréquence d'usage :
+  // Room Service → Minibar → Ménage/Spa → Restaurant → Conciergerie →
+  // Visiter la ville → Où suis-je ? → Signalement → Objets perdus →
+  // Mon séjour → Témoignage audio
   const services = [
-    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
     { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
+    { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
-    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
+    { id: 'events', label: 'Événements', desc: 'Soirées et activités' },
     { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
   ]
 
@@ -1896,28 +1902,52 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
     ? `Le meilleur de ${config.city} pendant votre séjour`
     : `${t('room')} ${location.ref} · ${config.name}`
 
+  // Dégradé héro selon l'heure — matin / après-midi / soir / nuit
+  const hNow = new Date().getHours()
+  const heroGrad = hNow >= 5 && hNow < 12
+    ? { bg: 'bg-gradient-to-br from-amber-400 via-orange-400 to-yellow-300', text: 'text-white', isDark: false }
+    : hNow >= 12 && hNow < 18
+      ? { bg: 'bg-gradient-to-br from-sky-400 via-blue-400 to-cyan-300', text: 'text-white', isDark: false }
+      : hNow >= 18 && hNow < 22
+        ? { bg: 'bg-gradient-to-br from-violet-600 via-indigo-600 to-purple-700', text: 'text-white', isDark: true }
+        : { bg: 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800', text: 'text-white', isDark: true }
+
   return (
     <div className="space-y-4">
-      {/* Salutation XXL + cloche conciergerie (style maquette « Hi, Budiarti 👋 ») */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className={cn('text-[24px] font-extrabold leading-snug', p.textMain)}>
-            {greeting}{location.guestName ? `, ${location.guestName}` : ''} 👋
-          </h1>
-          <p className={cn('mt-0.5 truncate text-xs font-medium', p.textSoft)}>
-            {t('room')} {location.ref} · {config.name}
-          </p>
+      {/* Salutation XXL + cloche conciergerie — bannière dégradée selon l'heure */}
+      <div className={cn('relative overflow-hidden rounded-[28px] px-5 py-4 shadow-lg ring-1 ring-black/10', heroGrad.bg)}>
+        {/* Étoiles la nuit */}
+        {heroGrad.isDark && hNow >= 22 && (
+          <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden>
+            {[...Array(12)].map((_, i) => (
+              <span key={i} className="absolute rounded-full bg-white"
+                style={{
+                  left: `${(i * 37) % 90 + 5}%`,
+                  top: `${(i * 53) % 70 + 10}%`,
+                  width: i % 3 === 0 ? '2px' : '1.5px',
+                  height: i % 3 === 0 ? '2px' : '1.5px',
+                  opacity: 0.4 + (i % 5) * 0.12,
+                }} />
+            ))}
+          </div>
+        )}
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className={cn('text-[24px] font-extrabold leading-snug', heroGrad.text)}>
+              {greeting}{location.guestName ? `, ${location.guestName}` : ''} 👋
+            </h1>
+            <p className={cn('mt-0.5 truncate text-xs font-medium', heroGrad.text, 'opacity-80')}>
+              {t('room')} {location.ref} · {config.name}
+            </p>
+          </div>
+          <button
+            onClick={() => setView('concierge')}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-white shadow-md ring-1 ring-white/30 backdrop-blur transition active:scale-95"
+            aria-label="Notifications conciergerie"
+          >
+            <BellRing className="size-5" />
+          </button>
         </div>
-        <button
-          onClick={() => setView('concierge')}
-          className={cn(
-            'flex size-11 shrink-0 items-center justify-center rounded-full shadow-md ring-1 transition active:scale-95',
-            p.card,
-          )}
-          aria-label="Notifications conciergerie"
-        >
-          <BellRing className="size-5 text-[#10B981]" />
-        </button>
       </div>
 
       {/* Barre d'actions rapide — pill recherche + raccourcis ronds */}
@@ -2028,7 +2058,7 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
             <button
               key={s.id}
               onClick={() => { setView(s.id as RoomView); try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ } }}
-              className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+              className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-lg ring-1 ring-black/10 transition hover:shadow-2xl active:scale-[0.99]"
               aria-label={s.label}
             >
               <SmartImg
@@ -2043,7 +2073,7 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
                   <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
                   <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{s.desc}</p>
                 </div>
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition group-hover:translate-x-0.5">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition-transform duration-200 group-hover:translate-x-1 group-active:translate-x-2.5">
                   <ArrowRight className="size-5" />
                 </span>
               </div>
@@ -5722,6 +5752,107 @@ const NAV_DESTINATIONS: NavDestination[] = [
   { id: 'exit', label: 'Sortie', emoji: '🚪', walkMin: 2, hint: 'Sortie principale' },
 ]
 
+// ============================================================
+// HotelMapInteractive — Plan SVG de l'hôtel avec position client
+// ------------------------------------------------------------
+// Plan vue de dessus simplifié : réception, restaurant, piscine,
+// bar, spa, chambres, sortie. Le client (point bleu pulsant) est
+// positionné selon son QR code (chambre/restaurant/piscine).
+// Tap sur un POI → trace l'itinéraire (ligne pointillée animée).
+// ============================================================
+
+interface MapPoi { id: string; label: string; emoji: string; x: number; y: number; color: string }
+
+const MAP_POIS: MapPoi[] = [
+  { id: 'reception', label: 'Réception', emoji: '🛎️', x: 45, y: 155, color: '#06B6D4' },
+  { id: 'restaurant', label: 'Restaurant', emoji: '🍽️', x: 220, y: 155, color: '#F59E0B' },
+  { id: 'pool', label: 'Piscine', emoji: '🏊', x: 245, y: 55, color: '#0EA5E9' },
+  { id: 'bar', label: 'Bar', emoji: '🍹', x: 175, y: 100, color: '#8B5CF6' },
+  { id: 'spa', label: 'Spa', emoji: '💆', x: 55, y: 55, color: '#EC4899' },
+  { id: 'exit', label: 'Sortie', emoji: '🚪', x: 150, y: 180, color: '#10B981' },
+  { id: 'rooms', label: 'Chambres', emoji: '🛏️', x: 110, y: 55, color: '#6366F1' },
+]
+
+/** Position du client sur la carte selon le lieu scanné. */
+function clientPosFor(loc: string): { x: number; y: number } {
+  switch (loc) {
+    case 'restaurant': return { x: 220, y: 140 }
+    case 'pool': return { x: 245, y: 70 }
+    case 'bar': return { x: 175, y: 115 }
+    case 'spa': return { x: 55, y: 70 }
+    default: return { x: 110, y: 70 } // room
+  }
+}
+
+function HotelMapInteractive({ location, p }: { location: HotelLocationInfo; p: Palette }) {
+  const client = clientPosFor(location.loc)
+  const [selected, setSelected] = useState<string | null>(null)
+  const target = MAP_POIS.find((m) => m.id === selected)
+
+  // Construit un chemin L-simple du client vers le POI sélectionné
+  // (avec un coude midpoint pour un rendu « couloir » réaliste)
+  const pathD = target
+    ? `M ${client.x} ${client.y} L ${(client.x + target.x) / 2} ${client.y} L ${(client.x + target.x) / 2} ${target.y} L ${target.x} ${target.y}`
+    : null
+
+  return (
+    <div className={cn('overflow-hidden rounded-3xl p-3', p.card)}>
+      <div className="mb-2 flex items-center justify-between">
+        <p className={cn('text-xs font-bold', p.textMain)}>Plan de l&apos;hôtel</p>
+        <span className={cn('text-[10px]', p.textSoft)}>Touchez un lieu</span>
+      </div>
+      <svg viewBox="0 0 300 200" className="w-full touch-manipulation" style={{ maxHeight: 240 }}>
+        {/* Bâtiment — contour */}
+        <rect x="10" y="10" width="280" height="180" rx="12" fill="none" stroke="currentColor" strokeWidth="1.5" className={p.textFaint} opacity={0.3} />
+        {/* Couloir central */}
+        <line x1="10" y1="100" x2="290" y2="100" stroke="currentColor" strokeWidth="1" strokeDasharray="4 3" className={p.textFaint} opacity={0.2} />
+        <line x1="150" y1="10" x2="150" y2="190" stroke="currentColor" strokeWidth="1" strokeDasharray="4 3" className={p.textFaint} opacity={0.2} />
+
+        {/* Itinéraire tracé si un POI est sélectionné */}
+        {pathD && (
+          <path d={pathD} fill="none" stroke="#06B6D4" strokeWidth="3" strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" opacity={0.8}>
+            <animate attributeName="stroke-dashoffset" from="0" to="-20" dur="0.8s" repeatCount="indefinite" />
+          </path>
+        )}
+
+        {/* POIs */}
+        {MAP_POIS.map((poi) => {
+          const isSel = selected === poi.id
+          return (
+            <g key={poi.id} onClick={() => setSelected(isSel ? null : poi.id)} style={{ cursor: 'pointer' }}>
+              <circle cx={poi.x} cy={poi.y} r={isSel ? 14 : 11} fill={poi.color} opacity={isSel ? 1 : 0.85} stroke="white" strokeWidth={2} />
+              {isSel && <circle cx={poi.x} cy={poi.y} r={18} fill="none" stroke={poi.color} strokeWidth={2} opacity={0.4} />}
+              <text x={poi.x} y={poi.y + 1} textAnchor="middle" dominantBaseline="central" fontSize={11}>{poi.emoji}</text>
+              <text x={poi.x} y={poi.y + 22} textAnchor="middle" fontSize={7} fontWeight={700} fill="currentColor" className={p.textSoft}>{poi.label}</text>
+            </g>
+          )
+        })}
+
+        {/* Position client — point bleu pulsant */}
+        <g>
+          <circle cx={client.x} cy={client.y} r={8} fill="#3B82F6" opacity={0.25}>
+            <animate attributeName="r" values="8;16;8" dur="2s" repeatCount="indefinite" />
+            <animate attributeName="opacity" values="0.25;0;0.25" dur="2s" repeatCount="indefinite" />
+          </circle>
+          <circle cx={client.x} cy={client.y} r={6} fill="#3B82F6" stroke="white" strokeWidth={2} />
+          <text x={client.x} y={client.y + 1} textAnchor="middle" dominantBaseline="central" fontSize={8} fill="white" fontWeight={800}>●</text>
+        </g>
+      </svg>
+
+      {/* Bouton itinéraire */}
+      {target && (
+        <div className={cn('mt-2 flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
+          <Navigation className="size-4 shrink-0 text-[#06B6D4]" />
+          <p className={cn('flex-1 text-xs font-bold', p.textMain)}>
+            Itinéraire vers {target.label}
+          </p>
+          <span className={cn('text-[10px]', p.textSoft)}>~{Math.max(1, Math.round(Math.hypot(target.x - client.x, target.y - client.y) / 25))} min</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function NavigationView({ config, location, onBack, onGoTourism }: {
   config: HotelConfig
   location: HotelLocationInfo
@@ -5768,6 +5899,9 @@ function NavigationView({ config, location, onBack, onGoTourism }: {
           <p className={cn('text-[10px]', p.textSoft)}>Trouvez votre chemin dans l'hôtel</p>
         </div>
       </div>
+
+      {/* Plan interactif SVG — position client + POIs + itinéraire */}
+      <HotelMapInteractive location={location} p={p} />
 
       {/* Boussole + position hôtel */}
       <div className={cn('flex items-center gap-4 rounded-3xl p-4', p.card)}>
@@ -5845,6 +5979,216 @@ function NavigationView({ config, location, onBack, onGoTourism }: {
       >
         <Navigation className="size-4" /> Retour à l&apos;hôtel (itinéraire GPS)
       </button>
+    </div>
+  )
+}
+
+// ============================================================
+// EventsView — Événements de l'hôtel (soirées, concerts, yoga…)
+// ------------------------------------------------------------
+// Liste les événements à venir + bouton « Je participe » qui
+// incrémente/décrémente le compteur. Lien d'ajout au calendrier
+// (Google Calendar) pour chaque événement.
+// ============================================================
+
+interface HotelEventItem {
+  id: string
+  title: string
+  description: string | null
+  emoji: string
+  category: string
+  location: string | null
+  eventDate: string
+  durationMin: number
+  price: number
+  capacity: number
+  participantCount: number
+  isParticipating: boolean
+  spotsLeft: number
+}
+
+const EVENT_CATEGORY_LABELS: Record<string, string> = {
+  party: 'Soirée', concert: 'Concert', wellness: 'Bien-être', tasting: 'Dégustation', general: 'Événement',
+}
+
+function EventsView({ qrToken, location, onBack }: {
+  qrToken: string
+  location: HotelLocationInfo
+  onBack: () => void
+}) {
+  const { p } = useContext(HotelThemeCtx)
+  const [events, setEvents] = useState<HotelEventItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [toggling, setToggling] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/hotel/events?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok && Array.isArray(json.data?.events)) {
+        setEvents(json.data.events)
+      }
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [qrToken])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/hotel/events?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+        const json = await res.json()
+        if (!cancelled && json?.ok && Array.isArray(json.data?.events)) {
+          setEvents(json.data.events)
+        }
+      } catch { /* ignore */ }
+      if (!cancelled) setLoading(false)
+    }
+    load()
+    return () => { cancelled = true }
+  }, [qrToken])
+
+  const toggleParticipation = async (ev: HotelEventItem) => {
+    setToggling(ev.id)
+    try {
+      const res = await fetch(`/api/hotel/events/${ev.id}/participate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qrToken, guestName: location.guestName }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setEvents((prev) => prev.map((e) =>
+          e.id === ev.id
+            ? { ...e, isParticipating: json.data.isParticipating, participantCount: json.data.participantCount, spotsLeft: Math.max(0, e.capacity - json.data.participantCount) }
+            : e
+        ))
+      }
+    } catch { /* ignore */ }
+    setToggling(null)
+  }
+
+  // Lien Google Calendar pour un événement
+  const gcalUrl = (ev: HotelEventItem) => {
+    const start = new Date(ev.eventDate)
+    const end = new Date(start.getTime() + ev.durationMin * 60000)
+    const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: `${ev.emoji} ${ev.title}`,
+      dates: `${fmt(start)}/${fmt(end)}`,
+      details: ev.description ?? '',
+      location: ev.location ?? '',
+    })
+    return `https://calendar.google.com/calendar/render?${params.toString()}`
+  }
+
+  const fmtDate = (iso: string) => {
+    const d = new Date(iso)
+    return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' +
+      d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+      <div className="flex items-center gap-2">
+        <CalendarHeart className="size-6 text-[#EC4899]" />
+        <div>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Événements</h2>
+          <p className={cn('text-[10px]', p.textSoft)}>Soirées, concerts et activités de l'hôtel</p>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className={cn('rounded-2xl p-6 text-center text-xs', p.card)}>
+          <Loader2 className="mx-auto size-5 animate-spin" />
+        </div>
+      ) : events.length === 0 ? (
+        <div className={cn('rounded-2xl p-6 text-center', p.card)}>
+          <p className="text-3xl mb-2">📅</p>
+          <p className={cn('text-sm font-bold', p.textMain)}>Aucun événement à venir</p>
+          <p className={cn('mt-1 text-[10px]', p.textSoft)}>Revenez plus tard — l'hôtel programme régulièrement des activités.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {events.map((ev) => {
+            const isFull = ev.spotsLeft === 0 && !ev.isParticipating
+            return (
+              <div key={ev.id} className={cn('overflow-hidden rounded-3xl shadow-md ring-1 ring-black/5', p.card)}>
+                {/* Bandeau emoji + catégorie */}
+                <div className="flex items-center justify-between bg-gradient-to-r from-[#EC4899]/15 to-[#8B5CF6]/15 px-4 py-2.5">
+                  <span className="text-2xl">{ev.emoji}</span>
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#EC4899]">
+                    {EVENT_CATEGORY_LABELS[ev.category] ?? ev.category}
+                  </span>
+                </div>
+                <div className="p-4">
+                  <h3 className={cn('text-base font-extrabold leading-tight', p.textMain)}>{ev.title}</h3>
+                  {ev.description && (
+                    <p className={cn('mt-1 text-[11px] leading-snug', p.textSoft)}>{ev.description}</p>
+                  )}
+                  <div className={cn('mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px]', p.textSoft)}>
+                    <span className="flex items-center gap-1"><Clock className="size-3" /> {fmtDate(ev.eventDate)}</span>
+                    {ev.location && <span className="flex items-center gap-1"><MapPin className="size-3" /> {ev.location}</span>}
+                    {ev.price > 0 ? (
+                      <span className="flex items-center gap-1"><ReceiptText className="size-3" /> {ev.price.toLocaleString('fr-FR')} FCFA</span>
+                    ) : (
+                      <span className="flex items-center gap-1 font-bold text-[#10B981]"><ReceiptText className="size-3" /> Gratuit</span>
+                    )}
+                  </div>
+                  {/* Compteurs */}
+                  <div className="mt-2 flex items-center gap-3 text-[10px]">
+                    <span className={cn('flex items-center gap-1', p.textSoft)}>
+                      <Users className="size-3" /> {ev.participantCount}/{ev.capacity} participants
+                    </span>
+                    {ev.spotsLeft > 0 && !ev.isParticipating && (
+                      <span className="font-bold text-[#F59E0B]">{ev.spotsLeft} place{ev.spotsLeft > 1 ? 's' : ''} restante{ev.spotsLeft > 1 ? 's' : ''}</span>
+                    )}
+                  </div>
+                  {/* Actions */}
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      onClick={() => toggleParticipation(ev)}
+                      disabled={toggling === ev.id || isFull}
+                      className={cn(
+                        'flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition active:scale-95',
+                        ev.isParticipating
+                          ? 'bg-[#10B981] text-white'
+                          : isFull
+                            ? cn('cursor-not-allowed opacity-50', p.card)
+                            : 'bg-[#EC4899] text-white',
+                      )}
+                    >
+                      {toggling === ev.id ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : ev.isParticipating ? (
+                        <><Check className="size-4" /> Je participe</>
+                      ) : isFull ? (
+                        'Complet'
+                      ) : (
+                        <><Plus className="size-4" /> Je participe</>
+                      )}
+                    </button>
+                    <a
+                      href={gcalUrl(ev)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl transition active:scale-95', p.cardSoft)}
+                      title="Ajouter à mon calendrier"
+                      aria-label="Ajouter à mon calendrier"
+                    >
+                      <CalendarPlus className="size-4" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

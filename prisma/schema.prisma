@@ -3192,3 +3192,40 @@ model HotelFlashAlert {
   @@index([isActive])
   @@index([type])
 }
+
+// --- Événements de l'hôtel (soirées thème, concerts, yoga, dégustation) ---
+model HotelEvent {
+  id              String   @id @default(cuid())
+  hotelId         String
+  title           String
+  description     String?
+  emoji           String   @default("🎉")
+  category        String   @default("general")   // general | party | concert | wellness | tasting
+  location        String?                         // "Bar", "Piscine", "Salle de conf"
+  eventDate       DateTime
+  durationMin     Int      @default(120)
+  price           Int      @default(0)            // 0 = gratuit
+  capacity        Int      @default(50)
+  participantCount Int     @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([eventDate])
+  @@index([isActive])
+}
+
+// --- Participation d'un client à un événement ---
+model HotelEventParticipation {
+  id          String   @id @default(cuid())
+  eventId     String
+  hotelId     String
+  qrToken     String
+  guestName   String?
+  createdAt   DateTime @default(now())
+
+  @@unique([eventId, qrToken])
+  @@index([eventId])
+  @@index([hotelId])
+}
