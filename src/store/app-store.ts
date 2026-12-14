@@ -9,7 +9,7 @@
 
 import { create } from "zustand"
 
-export type View = "loading" | "landing" | "demo" | "auth" | "auth-admin" | "sector-select" | "dashboard" | "admin" | "scan" | "airport" | "airport-staff" | "airport-ops" | "airline" | "vip" | "vip-table" | "vip-staff" | "city" | "city-scan" | "city-staff" | "hotel" | "hotel-scan" | "onboarding-tenant"
+export type View = "loading" | "landing" | "demo" | "auth" | "auth-admin" | "sector-select" | "dashboard" | "admin" | "scan" | "airport" | "airport-staff" | "airport-ops" | "airline" | "vip" | "vip-table" | "vip-staff" | "city" | "city-scan" | "city-staff" | "hotel" | "hotel-scan" | "hotel-staff" | "onboarding-tenant"
 
 /** Établissement (Pro) tel que renvoyé par /api/auth/me et les routes de session */
 export type ProData = {
@@ -70,6 +70,12 @@ type AppState = {
   cityPlateToken: string | null
   /** Tag staff ville (?cityStaff=<tag>) — pour le PWA agents municipaux */
   cityStaffTag: string | null
+  /**
+   * Hôtellerie Connectée — PWA employés (?hotelStaff=1&hotelId=<id>).
+   * hotelStaffHotelId contient l'id de l'hôtel (User.id du tenant)
+   * passé dans l'URL pour récupérer la liste du staff.
+   */
+  hotelStaffHotelId: string | null
   session: SessionData | null
   booted: boolean
   /** Pré-remplissage du formulaire de connexion (comptes de démo) */
@@ -107,6 +113,9 @@ type AppState = {
   /** Ouvre le PWA Staff Ville (?cityStaff=<tag>) */
   openCityStaff: (tag: string) => void
   closeCityStaff: () => void
+  /** Hôtellerie Connectée — Ouvre la PWA employés (?hotelStaff=1&hotelId=<id>) */
+  openHotelStaff: (hotelId: string) => void
+  closeHotelStaff: () => void
   setSession: (s: SessionData | null) => void
   refreshSession: () => Promise<void>
   logout: () => Promise<void>
@@ -157,6 +166,8 @@ function deriveView(scanToken: string | null, airportTag: string | null, staffTa
     if (params.get("cityStaff")) return "city-staff"
     // HotelHub — QR code contextuel (chambre/restaurant/piscine)
     if (params.get("hotel")) return "hotel-scan"
+    // HotelHub — PWA employés (?hotelStaff=1&hotelId=<id>)
+    if (params.get("hotelStaff")) return "hotel-staff"
   }
   // TENANT-3 — Vérifie localStorage EN PREMIER (avant !session) car
   // refreshSession/boot peuvent écraser justRegistered. Le flag
@@ -263,6 +274,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   vipStaffTag: null,
   cityPlateToken: null,
   cityStaffTag: null,
+  hotelStaffHotelId: null,
   session: null,
   booted: false,
   prefillLogin: null,
@@ -484,6 +496,34 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const url = new URL(window.location.href)
       url.searchParams.delete("cityStaff")
+      window.history.replaceState({}, "", url.toString())
+    } catch {
+      /* ignore */
+    }
+    set({ view: deriveView(get().scanToken, get().airportTag, get().staffTag, get().vipTableToken, get().vipStaffTag, get().session, get().justRegistered, get().vipQrType) })
+  },
+
+  // Hôtellerie Connectée — Ouvre la PWA employés (?hotelStaff=1&hotelId=<id>)
+  // hotelId est l'identifiant du tenant hôtel (User.id). La PWA se charge
+  // ensuite de récupérer la liste du staff via /api/hotel/staff-list.
+  openHotelStaff: (hotelId) => {
+    set({ hotelStaffHotelId: hotelId, view: "hotel-staff" })
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set("hotelStaff", "1")
+      if (hotelId) url.searchParams.set("hotelId", hotelId)
+      window.history.pushState({}, "", url.toString())
+    } catch {
+      /* ignore */
+    }
+  },
+
+  closeHotelStaff: () => {
+    set({ hotelStaffHotelId: null })
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.delete("hotelStaff")
+      url.searchParams.delete("hotelId")
       window.history.replaceState({}, "", url.toString())
     } catch {
       /* ignore */

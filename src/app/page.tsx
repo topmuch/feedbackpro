@@ -46,6 +46,7 @@ const VipTableScan = nextDynamic(() => import("@/components/feedbackpro/vip-tabl
 const VipStaffView = nextDynamic(() => import("@/components/feedbackpro/vip-staff-view").then(m => ({ default: m.VipStaffView })), { loading: LoadingFallback })
 const HotelDashboard = nextDynamic(() => import("@/components/feedbackpro/hotel-dashboard"), { loading: LoadingFallback })
 const HotelScanView = nextDynamic(() => import("@/components/feedbackpro/hotel-scan-view").then(m => ({ default: m.HotelScanView })), { loading: LoadingFallback })
+const HotelStaffView = nextDynamic(() => import("@/components/feedbackpro/hotel-staff-view").then(m => ({ default: m.HotelStaffView })), { loading: LoadingFallback })
 
 /**
  * Vues qui doivent afficher le pied de page global (AppFooter).
@@ -105,6 +106,7 @@ export default function Home() {
   const openVipStaff = useAppStore((s) => s.openVipStaff)
   const openCityScan = useAppStore((s) => s.openCityScan)
   const openCityStaff = useAppStore((s) => s.openCityStaff)
+  const openHotelStaff = useAppStore((s) => s.openHotelStaff)
   const setAuthMode = useAppStore((s) => s.setAuthMode)
   const setView = useAppStore((s) => s.setView)
 
@@ -234,6 +236,14 @@ export default function Home() {
     // Ville Connectée — Staff municipal : ?cityStaff=<tag>
     const cityStaffTag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityStaff") : null
     if (cityStaffTag) openCityStaff(cityStaffTag)
+    // Hôtellerie Connectée — PWA employés : ?hotelStaff=1&hotelId=<id>
+    if (typeof window !== "undefined") {
+      const hotelStaffFlag = new URLSearchParams(window.location.search).get("hotelStaff")
+      if (hotelStaffFlag) {
+        const hotelIdFromUrl = new URLSearchParams(window.location.search).get("hotelId") ?? ""
+        openHotelStaff(hotelIdFromUrl)
+      }
+    }
     refreshSession().then(() => {
       try {
         const chemin = window.location.pathname
@@ -260,7 +270,7 @@ export default function Home() {
         /* ignore */
       }
     })
-  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, refreshSession, setAuthMode, setView])
+  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, openHotelStaff, refreshSession, setAuthMode, setView])
 
   // Bouton retour navigateur : resynchronise le token de scan ou le tag aéroport/staff
   useEffect(() => {
@@ -281,6 +291,14 @@ export default function Home() {
       if (cptok) openCityScan(cptok)
       const cstag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("cityStaff") : null
       if (cstag) openCityStaff(cstag)
+      // Hôtellerie Connectée — PWA employés : resync ?hotelStaff=1
+      if (typeof window !== "undefined") {
+        const hotelStaffFlag = new URLSearchParams(window.location.search).get("hotelStaff")
+        if (hotelStaffFlag) {
+          const hotelIdFromUrl = new URLSearchParams(window.location.search).get("hotelId") ?? ""
+          openHotelStaff(hotelIdFromUrl)
+        }
+      }
       // SECTOR_SELECT — re-sync de la vue selon le pathname au retour
       // navigateur (secteurs, login, admin-login, accueil).
       try {
@@ -301,7 +319,7 @@ export default function Home() {
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, scanToken, airportTag])
+  }, [openScan, openAirport, openStaff, openVipTable, openVipGlobal, openVipStaff, openCityScan, openCityStaff, openHotelStaff, scanToken, airportTag])
 
   // ---------- Écran de chargement initial ----------
   if (!booted || view === "loading") {
@@ -400,6 +418,22 @@ export default function Home() {
         </main>
       )
     }
+  }
+
+  // ---------- HotelHub — PWA employés (?hotelStaff=1&hotelId=<id>) ----------
+  // Page mobile-first pour le staff hôtelier : login PIN, liste des
+  // tâches assignées (demandes + incidents), annonces vocales FR,
+  // prise en charge / résolu. Voir src/components/feedbackpro/hotel-staff-view.tsx.
+  // NB : le composant gère lui-même son cycle (login → tâches → logout),
+  // sans onExit — la déconnexion revenait à l'écran de login pour
+  // permettre à un autre employé de prendre le relais sur le même téléphone.
+  if (view === "hotel-staff") {
+    const hid = useAppStore.getState().hotelStaffHotelId ?? (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("hotelId") ?? "" : "")
+    return (
+      <main className="min-h-screen bg-background">
+        <HotelStaffView hotelId={hid || undefined} />
+      </main>
+    )
   }
 
   // ---------- QR_ROUTING — Vue Nathalie (client salon VIP) ----------
