@@ -661,9 +661,9 @@ export default function HotelDashboard() {
         // (> 25 000 FCFA) : la réception est invitée à valider humainement.
         const hv = newOrders.find((o) => o.total > 25000)
         if (hv) {
-          speak(`Attention, commande élevée. ${hv.locRef}. Montant ${hv.total} francs CFA.`)
+          speak(`Attention, commande élevée. ${LOC_LABELS[hv.loc] ?? hv.loc} ${hv.locRef}. Montant ${hv.total} francs CFA.`)
         } else {
-          speak(`Nouvelle commande. ${newOrders[0].locRef}.`)
+          speak(`Nouvelle commande de la ${LOC_LABELS[newOrders[0].loc] ?? newOrders[0].loc} ${newOrders[0].locRef}.`)
         }
       }
       if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }

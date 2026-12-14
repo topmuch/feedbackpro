@@ -142,15 +142,23 @@ export default function HotelWallboardKitchen() {
         if (!firstPollRef.current) {
           for (const o of orders) {
             const prev = prevStatusesRef.current.get(o.id)
+            const locLabel = `${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef}`
+            const items = parseItems(o.items)
+            const itemsTxt = items.length > 0
+              ? items.slice(0, 3).map(i => `${i.qty > 1 ? `${i.qty} ` : ''}${i.name}`).join(', ')
+              : ''
             if (!prev && o.status === 'pending') {
-              // Nouvelle commande
+              // Nouvelle commande — détail avec chambre + plats
               playDing()
-              announce(`Nouvelle commande. ${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef}.`)
+              announce(`Nouvelle commande de la ${locLabel}.${itemsTxt ? ` ${itemsTxt}.` : ''}`)
             } else if (prev === 'pending' && o.status === 'preparing') {
-              announce(`Commande ${o.orderRef} en préparation.`)
+              announce(`Commande ${locLabel} en préparation.${itemsTxt ? ` ${itemsTxt}.` : ''}`)
             } else if (prev === 'preparing' && o.status === 'ready') {
               playDing()
-              announce(`Commande ${o.orderRef} prête à servir.`)
+              announce(`Commande ${locLabel} prête à servir.${itemsTxt ? ` ${itemsTxt}.` : ''}`)
+            } else if (prev && prev !== 'cancelled' && o.status === 'cancelled') {
+              playDing()
+              announce(`Commande ${locLabel} annulée.`)
             }
           }
         }

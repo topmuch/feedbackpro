@@ -264,15 +264,15 @@ function SignKPI({
   sub: string
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg bg-[#2F3EA8] px-2.5 py-2 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
-      {Arrow && <Arrow className="size-5 shrink-0 text-white lg:hidden" strokeWidth={3} aria-hidden />}
-      <div className="min-w-0 flex-1 text-center">
-        <p className="truncate text-[10px] font-extrabold uppercase tracking-[0.08em] text-white sm:text-[11px]">{label}</p>
-        <p className="truncate text-[8px] font-semibold uppercase tracking-wider text-white/55">{sub}</p>
+    <div className="flex flex-col items-center gap-0.5 rounded-lg bg-[#2F3EA8] px-1 py-1.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20 sm:flex-row sm:items-center sm:gap-2 sm:px-2.5 sm:py-2">
+      {Arrow && <Arrow className="hidden size-5 shrink-0 text-white lg:block" strokeWidth={3} aria-hidden />}
+      <div className="min-w-0 text-center sm:flex-1 sm:text-center">
+        <p className="truncate text-[8px] font-extrabold uppercase tracking-[0.04em] text-white sm:text-[11px] sm:tracking-[0.08em]">{label}</p>
+        <p className="hidden truncate text-[8px] font-semibold uppercase tracking-wider text-white/55 sm:block">{sub}</p>
       </div>
-      <span className="flex size-9 shrink-0 flex-col items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15">
-        <Icon className="size-3 text-white/60" strokeWidth={2.5} aria-hidden />
-        <span className="text-sm font-black leading-none text-white">{value}</span>
+      <span className="flex size-7 shrink-0 flex-col items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15 sm:size-9">
+        <Icon className="hidden size-3 text-white/60 sm:block" strokeWidth={2.5} aria-hidden />
+        <span className="text-xs font-black leading-none text-white sm:text-sm">{value}</span>
       </span>
     </div>
   )
@@ -497,28 +497,28 @@ export default function HotelWallboardAdmin() {
       )}
 
       {/* ================= Header ================= */}
-      <header className="border-b border-[#131C4E]/10 bg-white/85 px-4 py-3 backdrop-blur sm:px-6">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+      <header className="border-b border-[#131C4E]/10 bg-white/85 px-3 py-2 backdrop-blur sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             {/* Panneau-titre façon « DEPARTURES » */}
-            <div className="flex min-w-0 items-center gap-3 rounded-lg bg-[#2F3EA8] px-3 py-2 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
-              <ArrowUpRight className="size-6 shrink-0 text-white sm:size-7" strokeWidth={3} aria-hidden />
+            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-[#2F3EA8] px-2 py-1.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20 sm:px-3 sm:py-2 sm:gap-3">
+              <ArrowUpRight className="size-5 shrink-0 text-white sm:size-7" strokeWidth={3} aria-hidden />
               <div className="min-w-0 text-center">
-                <h1 className="truncate text-sm font-extrabold uppercase tracking-[0.18em] text-white sm:text-lg">
+                <h1 className="truncate text-xs font-extrabold uppercase tracking-[0.12em] text-white sm:text-lg sm:tracking-[0.18em]">
                   Supervision Hôtelière
                 </h1>
-                <p className="truncate text-[9px] font-bold uppercase tracking-[0.25em] text-white/60 sm:text-[10px]">
+                <p className="truncate text-[8px] font-bold uppercase tracking-[0.2em] text-white/60 sm:text-[10px] sm:tracking-[0.25em]">
                   HotelHub · Wallboard Admin
                 </p>
               </div>
-              <IconSquare icon={LayoutDashboard} className="size-10 sm:size-11" />
+              <IconSquare icon={LayoutDashboard} className="hidden sm:flex size-11" />
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <div className="text-right">
-              <p className="text-2xl font-black tabular-nums tracking-wider text-[#1D2B64] sm:text-3xl">{clock.toLocaleTimeString('fr-FR')}</p>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#1D2B64]/55">
+              <p className="text-lg font-black tabular-nums tracking-wider text-[#1D2B64] sm:text-3xl">{clock.toLocaleTimeString('fr-FR')}</p>
+              <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#1D2B64]/55 sm:text-[10px] sm:tracking-[0.2em]">
                 {clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}
               </p>
             </div>
@@ -547,8 +547,8 @@ export default function HotelWallboardAdmin() {
       </header>
 
       {/* ================= Bandeau KPI — panneaux directionnels ================= */}
-      <div className="border-b border-[#131C4E]/10 bg-white/55 px-4 py-3 sm:px-6">
-        <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+      <div className="border-b border-[#131C4E]/10 bg-white/55 px-2 py-2 sm:px-6 sm:py-3">
+        <div className="mx-auto grid max-w-[1600px] grid-cols-4 gap-1.5 sm:gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
           <SignKPI arrow={ArrowUp} icon={UtensilsCrossed} label="Commandes" value={data?.pendingOrders ?? 0} sub="en attente" />
           <SignKPI arrow={ArrowDownRight} icon={UtensilsCrossed} label="Préparation" value={data?.preparingOrders ?? 0} sub="en cuisine" />
           <SignKPI arrow={ArrowRight} icon={Bell} label="Demandes" value={data?.activeRequests ?? 0} sub="actives" />
@@ -561,7 +561,7 @@ export default function HotelWallboardAdmin() {
       </div>
 
       {/* ================= Grille principale ================= */}
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-5 p-4 sm:p-6 lg:grid-cols-2">
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-3 p-2 sm:gap-5 sm:p-6 lg:grid-cols-2">
         {/* ---------- Colonne gauche ---------- */}
         <div className="space-y-5">
           {/* Notifications client (appels serveur / barman / réception / urgence) */}

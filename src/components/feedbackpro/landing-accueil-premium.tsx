@@ -23,8 +23,8 @@
 //   8. CTA FINAL : dégradé subtil bleu sur blanc.
 //   9. FOOTER complet : logo + 4 colonnes + barre copyright.
 //
-// Design : blanc #FFFFFF, alternance #FAFAFA, bleu #0D4FA5 pour les
-// bandeaux et stats. Accent royal blue #0D4FA5 (CTA primaires) + bleu
+// Design : blanc #FFFFFF, alternance #FAFAFA, bleu #7C3AED pour les
+// bandeaux et stats. Accent royal blue #7C3AED (CTA primaires) + bleu
 // #0026A3 (accents secondaires). Titres en Playfair Display (serif),
 // corps en Inter. Mockups 100 % CSS (divs + gradients + bordures),
 // aucune image externe hormis le logo BrandMark. Animations scroll
@@ -86,13 +86,13 @@ type NavTarget =
 
 const FH_CSS = `
 .fh-root {
-  --gold: #0D4FA5;
+  --gold: #7C3AED;
   --gold-light: #3A78C9;
-  --gold-deep: #0A3D82;
-  --blue: #0D4FA5;
+  --gold-deep: #5B21B6;
+  --blue: #7C3AED;
   --blue-soft: #E8F0FC;
-  --anthracite: #0D4FA5;
-  --anthracite-soft: #0A3D82;
+  --anthracite: #7C3AED;
+  --anthracite-soft: #5B21B6;
   --ink: #1A1A1A;
   --ink-soft: #4A4A4A;
   --paper: #FFFFFF;
@@ -579,8 +579,8 @@ const FH_CSS = `
   position: relative;
 }
 .fh-hero-split-screen.fh-dark {
-  background: linear-gradient(180deg, #0D4FA5 0%, #0A3D82 100%);
-  border-color: #0A3D82;
+  background: linear-gradient(180deg, #7C3AED 0%, #5B21B6 100%);
+  border-color: #5B21B6;
 }
 
 /* Mini airport wallboard (top) */
@@ -1037,10 +1037,10 @@ const FH_CSS = `
 /* ============================================ */
 .fh-mock-airport {
   width: 100%;
-  background: linear-gradient(180deg, #0D4FA5 0%, #0A3D82 100%);
+  background: linear-gradient(180deg, #7C3AED 0%, #5B21B6 100%);
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid #0A3D82;
+  border: 1px solid #5B21B6;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
 }
 .fh-mock-airport-head {
@@ -1145,7 +1145,7 @@ const FH_CSS = `
 /* ============================================ */
 .fh-mock-vip {
   width: 100%;
-  background: linear-gradient(160deg, #0D4FA5 0%, #0A3D82 100%);
+  background: linear-gradient(160deg, #7C3AED 0%, #5B21B6 100%);
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(13, 79, 165, 0.3);
@@ -1653,7 +1653,7 @@ const FH_CSS = `
 /* FOOTER                                       */
 /* ============================================ */
 .fh-footer {
-  background: #0D4FA5;
+  background: #7C3AED;
   color: rgba(255, 255, 255, 0.85);
   padding: 4.5rem 1.5rem 2rem;
 }
@@ -1686,7 +1686,7 @@ const FH_CSS = `
   align-items: center;
   gap: 0.5rem;
   font-size: 0.78rem;
-  color: #A8C5E8;
+  color: #DDD6FE;
   font-weight: 600;
 }
 .fh-footer-status::before {
@@ -1700,7 +1700,7 @@ const FH_CSS = `
   font-size: 0.72rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #A8C5E8;
+  color: #DDD6FE;
   margin-bottom: 1.25rem;
   font-weight: 600;
 }
@@ -1745,7 +1745,7 @@ const FH_CSS = `
   text-decoration: none;
   margin-left: 1.25rem;
 }
-.fh-footer-bottom a:hover { color: #A8C5E8; }
+.fh-footer-bottom a:hover { color: #DDD6FE; }
 
 /* ============================================ */
 /* RESPONSIVE                                   */
@@ -2138,7 +2138,7 @@ function HeroSplitMockup() {
       <div className="fh-hero-split-screen fh-dark">
         <div className="fh-hero-mini-airport-head">
           <span className="fh-hero-mini-airport-title">
-            <Plane size={12} color="#0D4FA5" />
+            <Plane size={12} color="#7C3AED" />
             Wallboard Ops · AIBD
           </span>
           <span className="fh-hero-mini-airport-live">LIVE</span>
@@ -2233,7 +2233,7 @@ function VilleMockup() {
     <div className="fh-mock-ville" aria-hidden="true">
       <div className="fh-mock-ville-head">
         <div className="fh-mock-ville-head-left">
-          <Building2 size={16} color="#0D4FA5" />
+          <Building2 size={16} color="#7C3AED" />
           <span className="fh-mock-ville-head-name">Mairie de Dakar</span>
         </div>
         <span className="fh-mock-ville-head-tag">53 communes</span>
@@ -2262,7 +2262,7 @@ function AirportMockup() {
     <div className="fh-mock-airport" aria-hidden="true">
       <div className="fh-mock-airport-head">
         <span className="fh-mock-airport-title">
-          <Plane size={14} color="#0D4FA5" />
+          <Plane size={14} color="#7C3AED" />
           Wallboard Ops · AIBD
         </span>
         <span className="fh-mock-airport-live">LIVE</span>
@@ -2294,7 +2294,7 @@ function AirportMockup() {
         </div>
         <div className="fh-mock-airport-row">
           <span>
-            <span className="fh-mock-airport-row-dot" style={{ background: "#0D4FA5" }} />
+            <span className="fh-mock-airport-row-dot" style={{ background: "#7C3AED" }} />
             Tapis 4 · Bagages lents
           </span>
           <span className="fh-mock-airport-row-status fh-warn">WARN</span>
@@ -2400,7 +2400,7 @@ function AirlineMockup() {
     <div className="fh-mock-airline" aria-hidden="true">
       <div className="fh-mock-airline-head">
         <span className="fh-mock-airline-title">
-          <Plane size={14} color="#0D4FA5" />
+          <Plane size={14} color="#7C3AED" />
           Litiges bagages · Live
         </span>
         <span className="fh-mock-airline-count">4 ouverts</span>
