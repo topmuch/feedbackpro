@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
 
   const query = b.query.trim()
 
+  // Tente d'abord le SDK z-ai (web_search), puis fallback Google Search URL
   try {
     const ZAI = (await import('z-ai-web-dev-sdk')).default
     const zai = await ZAI.create()
@@ -76,10 +77,44 @@ export async function POST(req: NextRequest) {
       }))
       .filter((r) => r.url || r.title || r.snippet)
 
-    return ok({ results, count: results.length })
+    if (results.length > 0) {
+      return ok({ results, count: results.length })
+    }
+    // Si web_search a retourné 0 résultats, on tombe sur le fallback ci-dessous
+    throw new Error('web_search returned 0 results')
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[hotel/competitor-search] web_search error:', message)
-    return fail(`Recherche indisponible: ${message}`, 500)
+
+    // --- Fallback : on génère des liens de recherche directs ---
+    // Le SDK z-ai n'est pas joignable en production Coolify. On renvoie
+    // des liens cliquables (Google, Booking, TripAdvisor) pour que
+    // l'hôtelier puisse faire sa veille manuellement.
+    const encodedQuery = encodeURIComponent(query)
+    const fallbackResults = [
+      {
+        title: `Rechercher « ${query} » sur Google`,
+        url: `https://www.google.com/search?q=${encodedQuery}`,
+        snippet: 'Ouvrez Google pour voir les prix et avis des concurrents.',
+        hostName: 'google.com',
+        date: '',
+      },
+      {
+        title: `Comparer les prix sur Booking.com`,
+        url: `https://www.booking.com/searchresults.html?ss=${encodedQuery}`,
+        snippet: 'Booking.com — comparer les tarifs des hôtels concurrents.',
+        hostName: 'booking.com',
+        date: '',
+      },
+      {
+        title: `Avis et classement sur TripAdvisor`,
+        url: `https://www.tripadvisor.com/Search?q=${encodedQuery}`,
+        snippet: 'TripAdvisor — avis clients et positionnement concurrentiel.',
+        hostName: 'tripadvisor.com',
+        date: '',
+      },
+    ]
+
+    return ok({ results: fallbackResults, count: fallbackResults.length, fallback: true })
   }
 }

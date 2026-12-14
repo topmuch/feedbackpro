@@ -942,7 +942,7 @@ export default function HotelDashboard() {
       {/* Sidebar — style admin « Key » : logo + raccourcis + navigation libellés,
           repliable en rail d'icônes sur desktop (railCollapsed), drawer sur mobile */}
       <aside className={cn(
-        'fixed inset-y-0 left-0 z-50 flex shrink-0 transform flex-col bg-gradient-to-b from-[#2F3EA8] to-[#1E2A8C] transition-[width,transform] duration-200 lg:relative lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-50 flex shrink-0 transform flex-col bg-gradient-to-b from-[#1A0B2E] via-[#2D1B4E] to-[#1A0B2E] transition-[width,transform] duration-200 lg:relative lg:translate-x-0',
         railCollapsed ? 'lg:w-[78px]' : 'lg:w-[264px]',
         'w-[264px]',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
@@ -1031,7 +1031,7 @@ export default function HotelDashboard() {
                     )}
                   </>
                 )
-                const activeCls = 'relative bg-[#232F85] text-white after:absolute after:left-0 after:top-1/2 after:h-6 after:w-1 after:-translate-y-1/2 after:rounded-r-full after:bg-white'
+                const activeCls = 'relative bg-gradient-to-r from-[#7C3AED]/40 to-[#A855F7]/20 text-white ring-1 ring-[#A855F7]/40 after:absolute after:left-0 after:top-1/2 after:h-6 after:w-1 after:-translate-y-1/2 after:rounded-r-full after:bg-[#A855F7]'
                 const idleCls = 'text-white/60 hover:bg-white/10 hover:text-white'
                 if (wallboardLink) {
                   return (
@@ -4015,13 +4015,49 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [form, setForm] = useState({ name: '', category: 'drink', price: '', description: '' })
+  const [form, setForm] = useState({ name: '', category: 'drink', price: '', description: '', photoUrl: '' })
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [uploadingPhoto, setUploadingPhoto] = useState(false)
 
   const CAT_LABELS: Record<string, string> = Object.fromEntries(MINIBAR_CATEGORIES.map((c) => [c.id, c.label]))
 
   const openAdd = () => {
-    setForm({ name: '', category: 'drink', price: '', description: '' })
+    setForm({ name: '', category: 'drink', price: '', description: '', photoUrl: '' })
+    setEditingId(null)
     setModalOpen(true)
+  }
+
+  const openEdit = (it: HotelMinibarItem) => {
+    setForm({
+      name: it.name,
+      category: it.category,
+      price: String(it.price),
+      description: it.description ?? '',
+      photoUrl: it.photoUrl ?? '',
+    })
+    setEditingId(it.id)
+    setModalOpen(true)
+  }
+
+  // Upload photo → POST /api/hotel/upload (multipart)
+  const handlePhotoUpload = async (file: File) => {
+    setUploadingPhoto(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const json = await res.json()
+      if (json?.ok && json.data?.url) {
+        setForm((f) => ({ ...f, photoUrl: json.data.url }))
+        toast({ title: 'Photo ajoutée' })
+      } else {
+        toast({ title: 'Erreur upload', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau upload', variant: 'destructive' })
+    } finally {
+      setUploadingPhoto(false)
+    }
   }
 
   const handleSave = async () => {
@@ -4036,24 +4072,44 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
     }
     setSaving(true)
     try {
-      const res = await fetch('/api/hotel/minibar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          category: form.category,
-          price,
-          description: form.description.trim() || null,
-          sortOrder: items.length,
-        }),
-      })
-      const json = await res.json()
-      if (json?.ok) {
-        toast({ title: 'Produit ajouté au minibar' })
-        setModalOpen(false)
-        onRefresh()
+      const payload = {
+        name: form.name.trim(),
+        category: form.category,
+        price,
+        description: form.description.trim() || null,
+        photoUrl: form.photoUrl.trim() || null,
+      }
+      if (editingId) {
+        // Édition → PATCH
+        const res = await fetch(`/api/hotel/minibar/${editingId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Produit modifié' })
+          setModalOpen(false)
+          setEditingId(null)
+          onRefresh()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
       } else {
-        toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        // Création → POST
+        const res = await fetch('/api/hotel/minibar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, sortOrder: items.length }),
+        })
+        const json = await res.json()
+        if (json?.ok) {
+          toast({ title: 'Produit ajouté au minibar' })
+          setModalOpen(false)
+          onRefresh()
+        } else {
+          toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+        }
       }
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
@@ -4138,6 +4194,15 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="h-7 px-2 text-[10px] text-[#2F3EA8]"
+                    onClick={() => openEdit(it)}
+                    title="Modifier"
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
                     className="h-7 px-2 text-[10px] text-[#0D4FA5]"
                     onClick={() => toggleAvailable(it)}
                     disabled={busyId === it.id}
@@ -4150,6 +4215,9 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
                   </Button>
                 </div>
               </div>
+              {it.photoUrl && (
+                <img src={it.photoUrl} alt={it.name} className="mt-2 h-20 w-full rounded-lg object-cover" />
+              )}
               {it.description && <p className="mt-2 line-clamp-2 text-[11px] text-[#1A1A1A]/55">{it.description}</p>}
               <p className={cn('mt-2 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold', it.isAvailable ? 'bg-[#059669]/10 text-[#059669]' : 'bg-[#1A1A1A]/8 text-[#1A1A1A]/50')}>
                 {it.isAvailable ? 'Disponible en chambre' : 'Indisponible'}
@@ -4160,10 +4228,10 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
       )}
 
       {/* Formulaire ajout produit */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen} onOpenChange={(v) => { setModalOpen(v); if (!v) setEditingId(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-[#1D2B64]">Ajouter un produit minibar</DialogTitle>
+            <DialogTitle className="text-[#1D2B64]">{editingId ? 'Modifier le produit' : 'Ajouter un produit minibar'}</DialogTitle>
             <DialogDescription>Le produit apparaît dans la rubrique « Minibar » du QR de la chambre.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -4193,12 +4261,42 @@ function MinibarTab({ items, onRefresh }: { items: HotelMinibarItem[]; onRefresh
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
               <Textarea className="mt-1" rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Ex : Bouteille fraîche, marque locale…" />
             </div>
+            {/* Photo du produit */}
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo du produit</Label>
+              <div className="mt-1 flex items-center gap-3">
+                {form.photoUrl ? (
+                  <img src={form.photoUrl} alt="Aperçu" className="size-16 rounded-lg object-cover" />
+                ) : (
+                  <div className="flex size-16 items-center justify-center rounded-lg bg-[#EAE5DC]">
+                    <Wine className="size-6 text-[#1A1A1A]/30" />
+                  </div>
+                )}
+                <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#EAE5DC] px-3 py-2 text-xs font-bold text-[#1A1A1A]/70 transition hover:bg-[#DDD8CE]">
+                  {uploadingPhoto ? <Loader2 className="size-3.5 animate-spin" /> : <ImagePlus className="size-3.5" />}
+                  {form.photoUrl ? 'Changer' : 'Téléverser'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) handlePhotoUpload(f)
+                    }}
+                  />
+                </label>
+                {form.photoUrl && (
+                  <button onClick={() => setForm((f) => ({ ...f, photoUrl: '' }))} className="text-xs text-[#DC2626]">Retirer</button>
+                )}
+              </div>
+            </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
+            <Button variant="outline" onClick={() => { setModalOpen(false); setEditingId(null) }}>Annuler</Button>
             <Button className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={handleSave} disabled={saving}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-              Ajouter
+              {editingId ? 'Enregistrer' : 'Ajouter'}
             </Button>
           </DialogFooter>
         </DialogContent>

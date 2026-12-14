@@ -2268,12 +2268,14 @@ function DepartureAssistantCard({ qrToken, location, p, refresh }: {
         type === 'late' ? time
           : type === 'transfer' ? flightTime
             : undefined
+      // Map local action id → API type ('late' → 'late_checkout')
+      const apiType = type === 'late' ? 'late_checkout' : type
       const res = await fetch('/api/hotel/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrToken,
-          type,
+          type: apiType,
           details,
           preferredTime,
           guestName: location.guestName ?? undefined,
@@ -2432,6 +2434,11 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   // Déclaration de consommation : itemId → qty
   const [consumed, setConsumed] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
+  // Onglet actif : consommation ou inventaire
+  const [tab, setTab] = useState<'consume' | 'inventory'>('consume')
+  // Inventaire : itemId → 'present' | 'missing' | null (non coché)
+  const [inventory, setInventory] = useState<Record<string, 'present' | 'missing'>>({})
+  const [invBusy, setInvBusy] = useState(false)
   // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
   const [minibarFavs, setMinibarFavs] = useState<Set<string>>(new Set())
   const toggleMinibarFav = (id: string) => {
@@ -2525,6 +2532,44 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
     }
   }
 
+  // Soumettre l'inventaire (items manquants → signalement à la réception)
+  const submitInventory = async () => {
+    const missing = items.filter((i) => inventory[i.id] === 'missing')
+    const present = items.filter((i) => inventory[i.id] === 'present')
+    if (missing.length === 0 && present.length === 0) {
+      toast({ title: 'Cochez les produits', description: 'Indiquez ce qui est présent ou manquant.' })
+      return
+    }
+    setInvBusy(true)
+    try {
+      const details = missing.length > 0
+        ? `Inventaire minibar — MANQUANTS : ${missing.map((i) => i.name).join(', ')}${present.length > 0 ? ` | PRÉSENTS : ${present.map((i) => i.name).join(', ')}` : ''}`
+        : `Inventaire minibar — tous les produits cochés présents (${present.length}/${items.length})`
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'other',
+          details,
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Inventaire envoyé', description: `Réf ${json.data.request?.requestRef ?? ''} — la réception vérifie.` })
+        try { parler('Inventaire envoyé à la réception. Merci.') } catch { /* ignore */ }
+        setInventory({})
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setInvBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
@@ -2547,6 +2592,70 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         </div>
       ) : (
         <>
+          {/* Onglets : Consommation / Inventaire */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setTab('consume')}
+              className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', tab === 'consume' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
+            >
+              🥤 Consommation
+            </button>
+            <button
+              onClick={() => setTab('inventory')}
+              className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', tab === 'inventory' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
+            >
+              📋 Inventaire
+            </button>
+          </div>
+
+          {tab === 'inventory' ? (
+            /* --- Onglet Inventaire : le client compare le frigo --- */
+            <div className="space-y-3">
+              <div className={cn('rounded-2xl p-3', p.card)}>
+                <p className={cn('text-xs font-bold', p.textMain)}>Vérifiez le contenu du minibar</p>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Cochez les produits présents ou manquants. L&apos;inventaire est envoyé à la réception pour vérification.</p>
+              </div>
+              {items.map((i) => {
+                const state = inventory[i.id]
+                return (
+                  <div key={i.id} className={cn('flex items-center gap-3 rounded-2xl p-3', p.card)}>
+                    {i.photoUrl ? (
+                      <img src={i.photoUrl} alt={i.name} className="size-12 shrink-0 rounded-lg object-cover" />
+                    ) : (
+                      <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-[#06B6D4]/10 text-xl">🥤</span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className={cn('truncate text-sm font-bold', p.textMain)}>{i.name}</p>
+                      <p className={cn('text-[10px]', p.textSoft)}>{formatFCFA(i.price)}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        onClick={() => setInventory((prev) => ({ ...prev, [i.id]: state === 'present' ? undefined : 'present' }))}
+                        className={cn('flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition', state === 'present' ? 'bg-[#10B981] text-white' : cn(p.cardSoft, p.textSoft))}
+                      >
+                        <Check className="size-3" /> Présent
+                      </button>
+                      <button
+                        onClick={() => setInventory((prev) => ({ ...prev, [i.id]: state === 'missing' ? undefined : 'missing' }))}
+                        className={cn('flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold transition', state === 'missing' ? 'bg-[#DC2626] text-white' : cn(p.cardSoft, p.textSoft))}
+                      >
+                        <X className="size-3" /> Manquant
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+              <button
+                onClick={submitInventory}
+                disabled={invBusy}
+                className={cn('flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition active:scale-95', p.btnTurquoise, 'text-white')}
+              >
+                {invBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                Envoyer l&apos;inventaire à la réception
+              </button>
+            </div>
+          ) : (
+            <>
           {/* Catalogue produits — GRANDES CARTES IMAGE une à une (style premium) */}
           <div className="space-y-5">
             {items.map((i) => (
@@ -2632,6 +2741,8 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
                 Total minibar : {formatFCFA(minibarTotal)}
               </p>
             </div>
+          )}
+          </>
           )}
         </>
       )}

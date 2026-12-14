@@ -56,9 +56,12 @@ export async function GET(req: NextRequest) {
   const location = await db.hotelLocation.findUnique({ where: { qrToken: qrToken.trim() } })
   if (!location) return fail('Emplacement introuvable', 404)
 
-  const now = new Date()
+  // On montre les événements depuis le début du jour (pas depuis "maintenant")
+  // — un événement à 19h reste visible même si on consulte à 20h.
+  const startOfToday = new Date()
+  startOfToday.setHours(0, 0, 0, 0)
   const events = await db.hotelEvent.findMany({
-    where: { hotelId: location.hotelId, isActive: true, eventDate: { gte: now } },
+    where: { hotelId: location.hotelId, isActive: true, eventDate: { gte: startOfToday } },
     orderBy: { eventDate: 'asc' },
     take: 20,
   })
