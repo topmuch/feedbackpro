@@ -1424,18 +1424,27 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
         <ArrowLeft className="size-4" /> {t('back')}
       </Button>
 
-      {/* Bandeau restaurant */}
-      <div className="overflow-hidden rounded-3xl shadow-lg">
-        <div className="relative">
-          <SmartImg sources={roomCardImageSources('restaurant')} alt={t('bookRestaurant')} className="h-28 w-full" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#2F3EA8]/90 to-[#1E2A8C]/70" />
-          <div className="absolute inset-0 flex items-center gap-2 px-4">
-            <UtensilsCrossed className="size-6 text-white" />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white">{t('reserveATable')}</p>
-              <p className="truncate text-[10px] text-white/85">{config.name}</p>
-            </div>
-          </div>
+      {/* Héro restaurant — GRANDE image pleine largeur (format premium) */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-xl ring-1 ring-black/5">
+        <SmartImg
+          sources={roomCardImageSources('restaurant')}
+          alt={t('bookRestaurant')}
+          className="aspect-[4/3] w-full"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+        <div className="absolute left-3 top-3 flex max-w-[80%] flex-wrap gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-extrabold text-white shadow-lg">
+            <UtensilsCrossed className="size-3" /> {config.name}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-extrabold text-[#0C1F17] shadow-lg">
+            <Star className="size-3 fill-[#059669] text-[#059669]" /> {demoRating('restaurant-hero').toFixed(1)}
+          </span>
+        </div>
+        <div className="absolute bottom-4 left-4 right-4">
+          <p className="text-xl font-extrabold leading-tight text-white drop-shadow-lg">{t('reserveATable')}</p>
+          <p className="mt-0.5 text-[11px] font-medium text-white/85">
+            {config.city ? `Cuisine locale · ${config.city}` : 'Cuisine locale & saveurs du chef'}
+          </p>
         </div>
       </div>
 
@@ -1761,8 +1770,8 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
         <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
       )}
 
-      {/* Services grid — grandes photos réelles */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
+      <div className="space-y-4">
         {services.map((s) => (
           <button
             key={s.id}
@@ -1770,15 +1779,24 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
               setView(s.id as RoomView)
               try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ }
             }}
-            className={cn(
-              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
-              p.card,
-            )}
+            className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+            aria-label={s.label}
           >
-            <SmartImg sources={roomCardImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-            <div className="flex flex-1 flex-col justify-center gap-0.5 px-2 py-2.5">
-              <span className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{s.label}</span>
-              <span className={cn('text-[10px] leading-tight', p.textSoft)}>{s.desc}</span>
+            <SmartImg
+              sources={roomCardImageSources(s.id)}
+              alt={s.label}
+              className="aspect-[4/3] w-full"
+              imgClassName="transition duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+                <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{s.desc}</p>
+              </div>
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition group-hover:translate-x-0.5">
+                <ArrowRight className="size-5" />
+              </span>
             </div>
           </button>
         ))}
@@ -1988,26 +2006,32 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
       <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
       <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
 
-      {/* Tous les services — grille photo arrondie 28px (format maquette) */}
+      {/* Tous les services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
       <section aria-label="Tous les services">
         <h2 className={cn('text-lg font-extrabold', p.textMain)}>Tous les services</h2>
-        <div className="mt-2 grid grid-cols-2 gap-3">
+        <div className="mt-2 space-y-4">
           {services.map((s) => (
             <button
               key={s.id}
               onClick={() => { setView(s.id as RoomView); try { parler(`Vous avez choisi ${s.label}.`) } catch { /* ignore */ } }}
-              className="group flex flex-col overflow-hidden rounded-[28px] text-center shadow-sm ring-1 ring-black/5 transition hover:shadow-md active:scale-[0.98]"
+              className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
               aria-label={s.label}
             >
               <SmartImg
                 sources={roomCardImageSources(s.id)}
                 alt={s.label}
                 className="aspect-[4/3] w-full"
-                imgClassName="transition duration-300 group-hover:scale-105"
+                imgClassName="transition duration-500 group-hover:scale-[1.04]"
               />
-              <div className="flex flex-1 flex-col justify-center gap-0.5 px-2 py-2.5">
-                <span className={cn('text-[13px] font-bold leading-tight', p.textMain)}>{s.label}</span>
-                <span className={cn('text-[10px] leading-tight', p.textSoft)}>{s.desc}</span>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+              <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-white/85 drop-shadow">{s.desc}</p>
+                </div>
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-[#0C1F17] shadow-lg transition group-hover:translate-x-0.5">
+                  <ArrowRight className="size-5" />
+                </span>
               </div>
             </button>
           ))}
@@ -4021,7 +4045,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         </span>
       </button>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-4">
         {SERVICE_REQUEST_TYPES.map((s) => (
           <button
             key={s.id}
@@ -4029,13 +4053,28 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
               setSelectedType(s.id)
               try { parler(s.voice) } catch { /* ignore */ }
             }}
-            className={cn(
-              'group flex flex-col overflow-hidden rounded-3xl text-center shadow-sm transition hover:shadow-md active:scale-[0.98]',
-              p.card,
-            )}
+            className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
+            aria-label={s.label}
+            aria-pressed={selectedType === s.id}
           >
-            <SmartImg sources={serviceImageSources(s.id)} alt={s.label} className="aspect-[4/3] w-full" imgClassName="transition duration-300 group-hover:scale-105" />
-            <span className={cn('px-2 py-2.5 text-xs font-bold leading-tight', p.textMain)}>{s.label}</span>
+            <SmartImg
+              sources={serviceImageSources(s.id)}
+              alt={s.label}
+              className="aspect-[4/3] w-full"
+              imgClassName="transition duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
+              <p className="text-lg font-extrabold leading-tight text-white drop-shadow-lg">{s.label}</p>
+              <span
+                className={cn(
+                  'flex size-11 shrink-0 items-center justify-center rounded-full shadow-lg transition',
+                  selectedType === s.id ? 'bg-[#059669] text-white' : 'bg-white text-[#0C1F17]',
+                )}
+              >
+                {selectedType === s.id ? <Check className="size-5" /> : <ArrowRight className="size-5" />}
+              </span>
+            </div>
           </button>
         ))}
       </div>
@@ -4469,21 +4508,35 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
       <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
         <div>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Type de problème</label>
-          <div className="mt-2 grid grid-cols-2 gap-3">
+          <div className="mt-2 space-y-4">
             {INCIDENT_TYPES.map((t) => (
               <button
                 key={t.id}
                 onClick={() => { setType(t.id); try { parler(`Vous signalez ${t.label}`) } catch { /* ignore */ } }}
                 className={cn(
-                  'relative flex items-end overflow-hidden rounded-3xl shadow-sm transition',
-                  type === t.id ? 'ring-2 ring-[#F87171]' : '',
+                  'group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md transition active:scale-[0.99]',
+                  type === t.id ? 'ring-2 ring-[#F87171]' : 'ring-1 ring-black/5',
                 )}
+                aria-pressed={type === t.id}
               >
-                <SmartImg sources={incidentImageSources(t.id)} alt={t.label} className="h-20 w-full" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-                <span className={cn('absolute bottom-1.5 left-2 right-2 text-left text-[11px] font-bold leading-tight text-white', type === t.id && 'text-[#F87171]')}>
-                  {t.label}
-                </span>
+                <SmartImg
+                  sources={incidentImageSources(t.id)}
+                  alt={t.label}
+                  className="h-36 w-full"
+                  imgClassName="transition duration-500 group-hover:scale-[1.04]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                  <p className="text-base font-extrabold leading-tight text-white drop-shadow-lg">{t.label}</p>
+                  <span
+                    className={cn(
+                      'flex size-10 shrink-0 items-center justify-center rounded-full shadow-lg transition',
+                      type === t.id ? 'bg-[#F87171] text-white' : 'bg-white text-[#0C1F17]',
+                    )}
+                  >
+                    {type === t.id ? <Check className="size-5" /> : <ArrowRight className="size-5" />}
+                  </span>
+                </div>
               </button>
             ))}
           </div>
