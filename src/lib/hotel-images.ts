@@ -183,6 +183,8 @@ export const ROOM_CARD_IMAGES: Record<string, string[]> = {
   navigate: [IMG_NAVIGATION, '/uploads/hotel/navigation.jpg', U('photo-1469474968028-56623f02e42e'), U('photo-1566073771259-6a8506099945')],
   // Objets perdus — valise/papestock du voyageur (déclaration via QR)
   lostfound: [U('photo-1553062407-98eeb64c6a62'), U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
+  // Événements de l'hôtel — soirées thème, concerts, yoga, dégustation
+  events: [U('photo-1519671482749-fd09be7ccebf'), U('photo-1492684223066-81342ee5ff30'), U('photo-1530103862676-de8c9debad1d')],
 }
 
 export function roomCardImageSources(id: string): string[] {

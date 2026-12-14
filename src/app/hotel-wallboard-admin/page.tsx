@@ -225,7 +225,7 @@ function IconSquare({ icon: Icon, className }: { icon: React.ElementType; classN
 function SignPanel({
   arrow: Arrow, icon: Icon, label, count, alert,
 }: {
-  arrow: React.ElementType
+  arrow: React.ElementType | null
   icon: React.ElementType
   label: string
   count?: number
@@ -236,7 +236,7 @@ function SignPanel({
       'flex items-center gap-3 rounded-lg px-3 py-2.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20',
       alert ? 'bg-[#3D4EC9]' : 'bg-[#2F3EA8]',
     )}>
-      <Arrow className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />
+      {Arrow && <Arrow className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />}
       <div className="min-w-0 flex-1 text-center">
         <span className="text-sm font-extrabold uppercase tracking-[0.18em] text-white sm:text-base">{label}</span>
       </div>
