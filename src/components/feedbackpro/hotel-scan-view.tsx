@@ -24,7 +24,7 @@ import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
   Sun, Moon, BellRing, Mic, Square, X,
-  Check, CheckCircle2, CalendarCheck, Siren, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
+  Check, CheckCircle2, CalendarCheck, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
   Zap, Luggage, Plane, Wine, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer,
@@ -175,10 +175,8 @@ const MENU_CAT_LABELS: Record<string, string> = {
 const SERVICE_REQUEST_TYPES = [
   { id: 'housekeeping', label: 'Ménage / Linge', voice: 'Demande de ménage ou de linge. Indiquez ce dont vous avez besoin.' },
   { id: 'spa', label: 'Réservation Spa', voice: 'Réservation spa. Quel soin souhaitez-vous ?' },
-  { id: 'restaurant_booking', label: 'Réservation Restaurant', voice: 'Réservation au restaurant. Pour combien de personnes et à quelle heure ?' },
   { id: 'wakeup', label: 'Réveil', voice: 'Réveil. À quelle heure souhaitez-vous être réveillé ?' },
   { id: 'laundry', label: 'Blanchisserie', voice: 'Service de blanchisserie. Indiquez les vêtements.' },
-  { id: 'concierge', label: 'Conciergerie', voice: 'Demande à la conciergerie. Que puis-je faire pour vous ?' },
 ]
 
 const INCIDENT_TYPES = [
@@ -784,7 +782,7 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'stay' | 'orders' | 'ai_concierge' | 'navigate'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate'
 
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
@@ -1019,7 +1017,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               {([
                 { id: 'home', icon: Home, label: 'Accueil' },
                 { id: 'services', icon: ConciergeBell, label: 'Services' },
-                { id: 'stay', icon: ReceiptText, label: 'Mon séjour' },
+                { id: 'orders', icon: ReceiptText, label: 'Mon séjour' },
                 { id: 'concierge', icon: MessageCircle, label: 'Conciergerie' },
               ] as const).map((tab) => {
                 const active = view === tab.id
@@ -1066,16 +1064,18 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           </footer>
         )}
 
-        {/* Bouton SOS flottant — visible sur TOUS les écrans, pulsation légère */}
-        <button
-          onClick={() => { setContactTarget('emergency'); try { parler('Urgence. Souhaitez-vous appeler ou envoyer une alerte ?') } catch { /* ignore */ } }}
-          className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-[#DC2626] text-white shadow-xl transition active:scale-95"
-          aria-label="SOS — Urgence"
-        >
-          <span className="absolute inset-0 animate-pulse rounded-full bg-[#DC2626]/40" aria-hidden />
-          <Siren className="relative size-5" />
-          <span className="relative text-[9px] font-extrabold tracking-widest">SOS</span>
-        </button>
+        {/* Bulle flottante — Assistant IA Aminata (remplace le SOS) */}
+        {view !== 'ai_concierge' && (
+          <button
+            onClick={() => { setView('ai_concierge'); try { parler('Assistant Aminata. Posez-moi vos questions sur votre séjour.') } catch { /* ignore */ } }}
+            className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#047857] text-white shadow-xl transition active:scale-95"
+            aria-label="Assistant IA — Aminata"
+          >
+            <span className="absolute inset-0 animate-pulse rounded-full bg-[#10B981]/40" aria-hidden />
+            <Sparkles className="relative size-5" />
+            <span className="relative text-[9px] font-extrabold tracking-widest">IA</span>
+          </button>
+        )}
 
         {/* Dialogue : Appeler ou envoyer une notification (wallboard) */}
         {contactTarget && (
@@ -1561,14 +1561,6 @@ function requestStatusInfo(status: string): { label: string; color: string; bg: 
   return { label: 'En attente', color: '#0E7490', bg: '#CFFAFE' }
 }
 
-const STAY_TYPE_LABELS: Record<string, string> = {
-  housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Restaurant',
-  concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
-  dnd: 'Ne pas déranger', dnd_off: 'DND désactivé', other: 'Autre',
-  late_checkout: 'Départ tardif', luggage: 'Bagages', transfer: 'Transfert taxi',
-  minibar_restock: 'Réassort minibar', partner_booking: 'Partenaire local',
-}
-
 const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: 'En attente', preparing: 'En préparation', ready: 'Prête',
   served: 'Servie', cancelled: 'Annulée',
@@ -1657,10 +1649,9 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'incidents') return <IncidentReport qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'feedback') return <FeedbackForm qrToken={qrToken} location={location} config={config} onBack={() => setView('home')} />
   if (view === 'tourism') return <TourismView qrToken={qrToken} config={config} onBack={() => setView('home')} />
-  if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} onBack={() => setView('home')} />
+  if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
-  if (view === 'stay') return <StayView qrToken={qrToken} location={location} config={config} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
@@ -1675,8 +1666,6 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
         lang={lang}
         weather={weather}
         greeting={greeting}
-        stay={stay}
-        refresh={refresh}
         setView={setView}
       />
     )
@@ -1691,9 +1680,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
     { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'stay', label: 'Mon séjour', desc: 'Suivi & récap dépenses' },
-    { id: 'orders', label: 'Mes commandes & demandes', desc: 'Historique et dépenses' },
-    { id: 'ai_concierge', label: 'Assistant IA', desc: 'Posez vos questions à Aminata' },
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
     { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
@@ -1757,19 +1744,6 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
         <WifiCard network={config.wifiNetwork} password={config.wifiPassword ?? null} toast={toast} />
       )}
 
-      {/* Commande Express — dernière commande / habitudes en 1 clic */}
-      <ExpressOrderCard stay={stay} qrToken={qrToken} p={p} />
-
-      {/* Statut de chambre en direct & préférence de passage (ménage) */}
-      {location.loc === 'room' && (
-        <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
-      )}
-
-      {/* Assistant bagages & départ anticipé */}
-      {location.loc === 'room' && (
-        <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
-      )}
-
       {/* Services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
       <div className="space-y-4">
         {services.map((s) => (
@@ -1816,15 +1790,13 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
 // grille de services arrondie 28px.
 // ============================================================
 
-function MintHome({ config, location, qrToken, lang, weather, greeting, stay, refresh, setView }: {
+function MintHome({ config, location, qrToken, lang, weather, greeting, setView }: {
   config: HotelConfig
   location: HotelLocationInfo
   qrToken: string
   lang: HotelLang
   weather: { temperature: number; label: string; advice: string } | null
   greeting: string
-  stay: StayData | null
-  refresh: () => Promise<void>
   setView: (v: RoomView) => void
 }) {
   const { p } = useContext(HotelThemeCtx)
@@ -1863,9 +1835,7 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
     { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'stay', label: 'Mon séjour', desc: 'Suivi & récap dépenses' },
-    { id: 'orders', label: 'Mes commandes & demandes', desc: 'Historique et dépenses' },
-    { id: 'ai_concierge', label: 'Assistant IA', desc: 'Posez vos questions à Aminata' },
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
     { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
@@ -2001,11 +1971,6 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
         </section>
       )}
 
-      {/* Cartes séjour — réutilisées (palette mint appliquée automatiquement) */}
-      <ExpressOrderCard stay={stay} qrToken={qrToken} p={p} />
-      <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
-      <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
-
       {/* Tous les services — GRANDES IMAGES pleine largeur, une à une (format premium) */}
       <section aria-label="Tous les services">
         <h2 className={cn('text-lg font-extrabold', p.textMain)}>Tous les services</h2>
@@ -2037,139 +2002,6 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, stay, re
           ))}
         </div>
       </section>
-    </div>
-  )
-}
-
-// ============================================================
-// Commande Express — « Recommander en 1 clic » (anti-friction)
-// ------------------------------------------------------------
-// Le client retrouve sa dernière commande et ses articles les
-// plus commandés du séjour, et relance en un clic — sans
-// reparcourir le menu. Booste les petites commandes fréquentes.
-// ============================================================
-
-function ExpressOrderCard({ stay, qrToken, p }: {
-  stay: StayData | null
-  qrToken: string
-  p: Palette
-}) {
-  const { toast } = useToast()
-  const [busy, setBusy] = useState(false)
-  const [addedId, setAddedId] = useState<string | null>(null)
-
-  const lastOrder = stay?.lastOrder ?? null
-  const billedOrders = (stay?.orders ?? []).filter((o) => o.status !== 'cancelled' && o.channel !== 'minibar')
-
-  // Habitudes du séjour : articles les plus commandés (top 4)
-  const habits = useMemo(() => {
-    const map = new Map<string, { name: string; price: number; qty: number; itemId: string | null }>()
-    for (const o of billedOrders) {
-      for (const it of o.items ?? []) {
-        const key = it.name
-        const cur = map.get(key) ?? { name: it.name, price: it.price, qty: 0, itemId: it.itemId }
-        cur.qty += it.qty
-        map.set(key, cur)
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.qty - a.qty).slice(0, 4)
-  }, [billedOrders])
-
-  if (!lastOrder && habits.length === 0) return null
-
-  const totalOf = (items: StayOrderItem[]) => items.reduce((s, i) => s + i.price * i.qty, 0)
-
-  const reorder = async (items: StayOrderItem[], label: string) => {
-    setBusy(true)
-    try {
-      const res = await fetch('/api/hotel/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          qrToken,
-          items: items.map((i) => ({ itemId: i.itemId, name: i.name, price: i.price, qty: i.qty })),
-          total: totalOf(items),
-          paymentMode: 'room',
-          channel: 'kitchen',
-          notes: 'Commande express (recommandation 1 clic)',
-        }),
-      })
-      const json = await res.json()
-      if (json?.ok) {
-        toast({ title: 'Commande express envoyée', description: `Réf ${json.data.order?.orderRef ?? ''}` })
-        try { parler(`Votre commande express a été envoyée en cuisine. ${label}`) } catch { /* ignore */ }
-      } else {
-        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
-      }
-    } catch {
-      toast({ title: 'Erreur réseau', variant: 'destructive' })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const quickAdd = async (item: { name: string; price: number; itemId: string | null }) => {
-    setAddedId(item.name)
-    setTimeout(() => setAddedId(null), 1400)
-    await reorder([{ itemId: item.itemId, name: item.name, price: item.price, qty: 1 }], `${item.name} en préparation.`)
-  }
-
-  return (
-    <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-      <div className="flex items-center gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/15">
-          <Zap className="size-5 text-[#06B6D4]" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className={cn('text-sm font-bold', p.textMain)}>Commande Express</p>
-          <p className={cn('text-[10px]', p.textSoft)}>Vos habitudes en 1 clic — sans reparcourir le menu</p>
-        </div>
-      </div>
-
-      {/* Recommander la dernière commande en 1 clic */}
-      {lastOrder && (
-        <div className={cn('mt-3 rounded-2xl border p-3', p.cardSoft)}>
-          <div className="flex items-center justify-between gap-2">
-            <p className={cn('text-[10px] font-extrabold uppercase tracking-wide', p.textSoft)}>Dernière commande · {lastOrder.orderRef}</p>
-            <span className="text-[10px] font-bold text-[#06B6D4]">{formatFCFA(lastOrder.total)}</span>
-          </div>
-          <p className={cn('mt-1 text-xs leading-snug', p.textMain)}>
-            {lastOrder.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}
-          </p>
-          <button
-            onClick={() => reorder(lastOrder.items, 'Identique à votre dernière commande.')}
-            disabled={busy}
-            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#0891B2] active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCcw className="size-4" />}
-            Recommander en 1 clic · {formatFCFA(lastOrder.total)}
-          </button>
-        </div>
-      )}
-
-      {/* Habitudes du séjour — articles les plus commandés */}
-      {habits.length > 0 && (
-        <div className="mt-3">
-          <p className={cn('mb-1.5 text-[10px] font-extrabold uppercase tracking-wide', p.textSoft)}>Vos favoris du séjour</p>
-          <div className="flex flex-wrap gap-1.5">
-            {habits.map((h) => (
-              <button
-                key={h.name}
-                onClick={() => quickAdd(h)}
-                disabled={busy}
-                className={cn(
-                  'flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-95 disabled:opacity-60',
-                  addedId === h.name ? 'bg-[#059669] text-white' : cn(p.chip, 'hover:opacity-80'),
-                )}
-                aria-label={`Recommander ${h.name}`}
-              >
-                {addedId === h.name ? <Check className="size-3" /> : <Plus className="size-3" />}
-                {h.name} · {formatFCFA(h.price)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -2723,208 +2555,6 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
             </div>
           )}
         </>
-      )}
-    </div>
-  )
-}
-
-// ============================================================
-// Mon séjour — historique, suivi en temps réel & reçu clair
-// ------------------------------------------------------------
-// Nouvel onglet : regroupe les commandes passées, les demandes
-// en cours (ménage, signalements, spa, restaurant, départ…) et
-// un récapitulatif lisible des dépenses.
-// ============================================================
-
-function StayView({ qrToken, location, config, stay, refresh, onBack }: {
-  qrToken: string
-  location: HotelLocationInfo
-  config: HotelConfig
-  stay: StayData | null
-  refresh: () => Promise<void>
-  onBack: () => void
-}) {
-  const { p } = useContext(HotelThemeCtx)
-
-  const orders = stay?.orders ?? []
-  const activeRequests = stay?.activeRequests ?? []
-  const pastRequests = (stay?.requests ?? []).filter((r) => r.status === 'resolved').slice(0, 6)
-  const incidents = stay?.incidents ?? []
-  const spa = stay?.spaBookings ?? []
-  const resto = stay?.restaurantBookings ?? []
-  const totals = stay?.totals ?? { totalSpent: 0, minibarSpent: 0, ordersCount: 0, requestsCount: 0 }
-
-  const roomCharge = orders.filter((o) => o.status !== 'cancelled' && o.paymentMode === 'room').reduce((s, o) => s + o.total, 0)
-  const onsiteCharge = orders.filter((o) => o.status !== 'cancelled' && o.paymentMode !== 'room').reduce((s, o) => s + o.total, 0)
-
-  if (!stay) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-3 py-12">
-        <Loader2 className="size-6 animate-spin text-[#06B6D4]" />
-        <p className={cn('text-sm', p.textSoft)}>Chargement de votre séjour...</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
-        <ArrowLeft className="size-4" /> Retour
-      </Button>
-      <div className="flex items-center gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#1D2B64]/10">
-          <ReceiptText className="size-5 text-[#1D2B64]" />
-        </span>
-        <div>
-          <h2 className={cn('text-lg font-bold', p.textMain)}>Mon séjour</h2>
-          <p className={cn('text-[10px]', p.textSoft)}>
-            {location.loc === 'room' ? `Chambre ${location.ref}` : location.ref} · {config.name}
-            {location.checkOut ? ` · départ le ${new Date(location.checkOut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}
-          </p>
-        </div>
-        <button onClick={() => refresh()} className={cn('ml-auto rounded-full p-2', p.chip)} aria-label="Rafraîchir">
-          <RefreshCcw className="size-4" />
-        </button>
-      </div>
-
-      {/* Reçu clair — récapitulatif des dépenses */}
-      <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-        <p className={cn('text-xs font-extrabold uppercase tracking-wide', p.textSoft)}>Récapitulatif des dépenses</p>
-        <p className="mt-2 text-2xl font-black text-[#06B6D4]">{formatFCFA(totals.totalSpent)}</p>
-        <p className={cn('text-[10px]', p.textSoft)}>{totals.ordersCount} commande{totals.ordersCount > 1 ? 's' : ''} + {totals.requestsCount} demande{totals.requestsCount > 1 ? 's' : ''} ce séjour</p>
-        <div className={cn('mt-3 space-y-1 border-t pt-2 text-[11px]', p.divider)}>
-          <div className="flex justify-between">
-            <span className={p.textSoft}>Porté sur la chambre {location.loc === 'room' ? `${location.ref}` : ''}</span>
-            <span className={cn('font-bold', p.textMain)}>{formatFCFA(roomCharge)}</span>
-          </div>
-          {onsiteCharge > 0 && (
-            <div className="flex justify-between">
-              <span className={p.textSoft}>Payé sur place</span>
-              <span className={cn('font-bold', p.textMain)}>{formatFCFA(onsiteCharge)}</span>
-            </div>
-          )}
-          {totals.minibarSpent > 0 && (
-            <div className="flex justify-between">
-              <span className={p.textSoft}>Dont minibar</span>
-              <span className={cn('font-bold', p.textMain)}>{formatFCFA(totals.minibarSpent)}</span>
-            </div>
-          )}
-        </div>
-        <p className={cn('mt-2 text-[9px]', p.textFaint)}>Reçu définitif remis à la réception au check-out. Une question ? {config.conciergePhone ?? config.phone ?? '—'}</p>
-      </div>
-
-      {/* Demandes en cours — suivi en temps réel */}
-      {activeRequests.length > 0 && (
-        <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-          <p className={cn('text-xs font-extrabold uppercase tracking-wide', p.textSoft)}>Demandes en cours</p>
-          <div className="mt-2 space-y-2">
-            {activeRequests.slice(0, 8).map((r) => {
-              const st = requestStatusInfo(r.status)
-              return (
-                <div key={r.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
-                  <div className="min-w-0 flex-1">
-                    <p className={cn('truncate text-xs font-bold', p.textMain)}>{STAY_TYPE_LABELS[r.type] ?? r.type}</p>
-                    {r.details && <p className={cn('truncate text-[10px]', p.textSoft)}>{r.details}</p>}
-                  </div>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase" style={{ color: st.color, backgroundColor: st.bg }}>
-                    {st.label}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Réservations spa / restaurant du séjour */}
-      {(spa.length > 0 || resto.length > 0) && (
-        <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-          <p className={cn('text-xs font-extrabold uppercase tracking-wide', p.textSoft)}>Mes réservations</p>
-          <div className="mt-2 space-y-1.5">
-            {resto.map((b) => (
-              <div key={b.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
-                <UtensilsCrossed className="size-4 shrink-0 text-[#F59E0B]" />
-                <div className="min-w-0 flex-1">
-                  <p className={cn('text-xs font-bold', p.textMain)}>Restaurant — {b.partySize} pers. · {b.preferredDate} {b.preferredTime}</p>
-                  <p className={cn('text-[10px]', p.textSoft)}>Réf {b.bookingRef}</p>
-                </div>
-              </div>
-            ))}
-            {spa.map((b) => (
-              <div key={b.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
-                <Sparkles className="size-4 shrink-0 text-[#A855F7]" />
-                <div className="min-w-0 flex-1">
-                  <p className={cn('text-xs font-bold', p.textMain)}>Spa {b.treatment} · {b.preferredDate} {b.preferredTime}</p>
-                  <p className={cn('text-[10px]', p.textSoft)}>Réf {b.bookingRef} · {formatFCFA(b.price)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Historique des commandes */}
-      <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-        <p className={cn('text-xs font-extrabold uppercase tracking-wide', p.textSoft)}>Mes commandes</p>
-        {orders.length === 0 ? (
-          <p className={cn('mt-2 text-sm', p.textFaint)}>Aucune commande pour l&apos;instant.</p>
-        ) : (
-          <div className="mt-2 space-y-2">
-            {orders.map((o) => (
-              <div key={o.id} className={cn('rounded-xl px-3 py-2', p.cardSoft)}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className={cn('text-xs font-bold', p.textMain)}>{o.orderRef}</span>
-                  <span className={cn('text-[9px] font-extrabold uppercase', o.status === 'cancelled' ? 'text-[#DC2626]' : 'text-[#047857]')}>
-                    {ORDER_STATUS_LABELS[o.status] ?? o.status}
-                  </span>
-                </div>
-                <p className={cn('mt-0.5 truncate text-[10px]', p.textSoft)}>
-                  {(o.items ?? []).map((i) => `${i.qty}× ${i.name}`).join(', ')}
-                  {o.channel === 'minibar' ? ' · minibar' : ''}
-                </p>
-                <div className="mt-0.5 flex items-center justify-between">
-                  <span className={cn('text-[9px]', p.textFaint)}>
-                    {new Date(o.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                    {o.paymentMode === 'room' ? ' · chambre' : ' · sur place'}
-                  </span>
-                  <span className="text-[11px] font-extrabold text-[#06B6D4]">{formatFCFA(o.total)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Historique demandes / signalements résolus */}
-      {(pastRequests.length > 0 || incidents.length > 0) && (
-        <div className={cn('rounded-3xl p-4 shadow-sm', p.card)}>
-          <p className={cn('text-xs font-extrabold uppercase tracking-wide', p.textSoft)}>Historique des demandes</p>
-          <div className="mt-2 space-y-1.5">
-            {pastRequests.map((r) => (
-              <div key={r.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-1.5', p.cardSoft)}>
-                <CheckCircle2 className="size-4 shrink-0 text-[#059669]" />
-                <span className={cn('min-w-0 flex-1 truncate text-[11px]', p.textMain)}>
-                  {STAY_TYPE_LABELS[r.type] ?? r.type} · Réf {r.requestRef}
-                </span>
-                <span className="shrink-0 text-[9px] text-[#047857] font-bold">Terminé</span>
-              </div>
-            ))}
-            {incidents.map((i) => {
-              const st = requestStatusInfo(i.status === 'resolved' ? 'resolved' : i.status === 'in_progress' ? 'in_progress' : 'pending')
-              return (
-                <div key={i.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-1.5', p.cardSoft)}>
-                  <ShieldCheck className="size-4 shrink-0 text-[#F87171]" />
-                  <span className={cn('min-w-0 flex-1 truncate text-[11px]', p.textMain)}>
-                    Signalement {i.incidentRef} {i.type !== 'other' ? `(${i.type})` : ''}
-                  </span>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase" style={{ color: st.color, backgroundColor: st.bg }}>
-                    {st.label}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
       )}
     </div>
   )
@@ -5153,7 +4783,7 @@ function TourismView({ qrToken, config, onBack }: { qrToken: string; config: Hot
 // Concierge Chat
 // ============================================================
 
-function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+function ConciergeChat({ qrToken, location, stay, refresh, onBack }: { qrToken: string; location: HotelLocationInfo; stay: StayData | null; refresh: () => Promise<void>; onBack: () => void }) {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const [messages, setMessages] = useState<Array<{ id: string; message: string; sender: string; createdAt: string }>>([])
@@ -5202,208 +4832,21 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
     }
   }
 
-  // --- État formulaires de départ ---
-  const [departForm, setDepartForm] = useState<'none' | 'late_checkout' | 'luggage' | 'taxi_transfer'>('none')
-  const [lateTime, setLateTime] = useState('')
-  const [lateReason, setLateReason] = useState('')
-  const [luggageCount, setLuggageCount] = useState('1')
-  const [luggageAction, setLuggageAction] = useState<'keep' | 'bring_up'>('keep')
-  const [luggageUntil, setLuggageUntil] = useState('')
-  const [taxiTime, setTaxiTime] = useState('')
-  const [taxiDest, setTaxiDest] = useState('')
-  const [taxiType, setTaxiType] = useState<'taxi' | 'airport' | 'station'>('taxi')
-  const [departSending, setDepartSending] = useState(false)
-
-  const submitDepartRequest = async () => {
-    let type = departForm
-    let details = ''
-    let preferredTime: string | undefined
-
-    if (type === 'late_checkout') {
-      if (!lateTime) { toast({ title: 'Heure requise' }); return }
-      details = `Départ tardif jusqu'à ${lateTime}${lateReason ? ` — Motif: ${lateReason}` : ''}`
-      preferredTime = lateTime
-    } else if (type === 'luggage') {
-      details = luggageAction === 'keep'
-        ? `Garder ${luggageCount} bagage(s)${luggageUntil ? ` jusqu'à ${luggageUntil}` : ''}`
-        : `Faire monter ${luggageCount} bagage(s) en chambre`
-    } else if (type === 'taxi_transfer') {
-      if (!taxiTime) { toast({ title: 'Heure requise' }); return }
-      const typeLabel = taxiType === 'airport' ? 'Aéroport' : taxiType === 'station' ? 'Gare' : 'Taxi'
-      details = `${typeLabel} pour ${taxiTime}${taxiDest ? ` → ${taxiDest}` : ''}`
-      preferredTime = taxiTime
-    }
-
-    setDepartSending(true)
-    try {
-      const res = await fetch('/api/hotel/requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrToken, type: type!, details, preferredTime }),
-      })
-      const json = await res.json()
-      if (json?.ok) {
-        const label = type === 'late_checkout' ? 'Départ tardif' : type === 'luggage' ? 'Bagages' : 'Transfert'
-        toast({ title: 'Demande envoyée', description: label })
-        try { parler(`${label} envoyé à la réception.`) } catch { /* ignore */ }
-        setDepartForm('none')
-        setLateTime(''); setLateReason('')
-        setLuggageCount('1'); setLuggageUntil('')
-        setTaxiTime(''); setTaxiDest('')
-      } else {
-        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
-      }
-    } catch {
-      toast({ title: 'Erreur réseau', variant: 'destructive' })
-    } finally {
-      setDepartSending(false)
-    }
-  }
-
   return (
-    <div className="flex h-[70vh] flex-col space-y-3">
+    <div className="flex min-h-[70vh] flex-col space-y-3">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold', p.textMain)}>Conciergerie</h2>
 
-      {/* Bloc "Préparer mon départ" — 3 actions avec formulaires détaillés */}
-      {departForm === 'none' ? (
-        <div className={cn('rounded-2xl p-4', p.card)}>
-          <p className={cn('mb-3 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Préparer mon départ</p>
-          <div className="space-y-2">
-            <button
-              onClick={() => setDepartForm('late_checkout')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🕐</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Départ tardif</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Vous voulez partir plus tard ? Choisissez l'heure et le motif.</p>
-              </div>
-            </button>
-            <button
-              onClick={() => setDepartForm('luggage')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🧳</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Bagages</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Garder vos valises jusqu'à quelques heures ou les faire monter en chambre.</p>
-              </div>
-            </button>
-            <button
-              onClick={() => setDepartForm('taxi_transfer')}
-              className={cn('flex w-full items-center gap-3 rounded-xl p-3 transition', p.cardSoft, 'hover:brightness-110')}
-            >
-              <span className="text-2xl">🚕</span>
-              <div className="text-left flex-1">
-                <p className={cn('text-sm font-bold', p.textMain)}>Transfert / Taxi</p>
-                <p className={cn('text-[10px]', p.textSoft)}>Réservez un taxi à l'heure exacte de votre vol ou train.</p>
-              </div>
-            </button>
-          </div>
-        </div>
-      ) : (
-        /* Formulaire détaillé selon le type */
-        <div className={cn('rounded-2xl p-4 space-y-3', p.card)}>
-          <button onClick={() => setDepartForm('none')} className={cn('flex items-center gap-1 text-xs', p.textSoft)}>
-            <ArrowLeft className="size-3" /> Retour aux options
-          </button>
-
-          {departForm === 'late_checkout' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🕐 Départ tardif</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Vous voulez partir plus tard ? Indiquez l'heure souhaitée et le motif.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure souhaitée *</label>
-                <input type="time" value={lateTime} onChange={(e) => setLateTime(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Motif (optionnel)</label>
-                <select value={lateReason} onChange={(e) => setLateReason(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)}>
-                  <option value="">— Choisir —</option>
-                  <option value="Vol en soirée">Vol en soirée</option>
-                  <option value="Réunion prolongée">Réunion prolongée</option>
-                  <option value="Loisir / visite">Loisir / visite</option>
-                  <option value="Autre">Autre</option>
-                </select>
-              </div>
-            </>
-          )}
-
-          {departForm === 'luggage' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🧳 Bagages</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Gardez vos valises à la réception ou faites-les monter en chambre.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Que souhaitez-vous ?</label>
-                <div className="mt-1 grid grid-cols-2 gap-2">
-                  <button onClick={() => setLuggageAction('keep')}
-                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'keep' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
-                    🏪 Garder à la réception
-                  </button>
-                  <button onClick={() => setLuggageAction('bring_up')}
-                    className={cn('rounded-xl p-3 text-xs font-bold transition', luggageAction === 'bring_up' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>
-                    📦 Faire monter en chambre
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Nombre de bagages</label>
-                <div className="mt-1 flex items-center gap-2">
-                  <button onClick={() => setLuggageCount(String(Math.max(1, parseInt(luggageCount) - 1)))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>−</button>
-                  <span className={cn('text-lg font-bold w-8 text-center', p.textMain)}>{luggageCount}</span>
-                  <button onClick={() => setLuggageCount(String(parseInt(luggageCount) + 1))} className={cn('size-8 rounded-lg', p.cardSoft, p.textMain)}>+</button>
-                </div>
-              </div>
-              {luggageAction === 'keep' && (
-                <div>
-                  <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Jusqu'à quelle heure ? (optionnel)</label>
-                  <input type="time" value={luggageUntil} onChange={(e) => setLuggageUntil(e.target.value)}
-                    className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-                </div>
-              )}
-            </>
-          )}
-
-          {departForm === 'taxi_transfer' && (
-            <>
-              <h3 className={cn('text-base font-bold flex items-center gap-2', p.textMain)}>🚕 Transfert / Taxi</h3>
-              <p className={cn('text-[11px]', p.textSoft)}>Réservez un transfert à l'heure exacte de votre vol ou train.</p>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Type de transfert</label>
-                <div className="mt-1 grid grid-cols-3 gap-2">
-                  <button onClick={() => setTaxiType('taxi')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'taxi' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚕 Taxi</button>
-                  <button onClick={() => setTaxiType('airport')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'airport' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>✈️ Aéroport</button>
-                  <button onClick={() => setTaxiType('station')}
-                    className={cn('rounded-xl p-2.5 text-[10px] font-bold transition', taxiType === 'station' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}>🚆 Gare</button>
-                </div>
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Heure de départ *</label>
-                <input type="time" value={taxiTime} onChange={(e) => setTaxiTime(e.target.value)}
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-              <div>
-                <label className={cn('text-[10px] font-bold uppercase', p.textSoft)}>Destination (optionnel)</label>
-                <input type="text" value={taxiDest} onChange={(e) => setTaxiDest(e.target.value)} placeholder="Ex: Aéroport AIBD, Gare de Dakar..."
-                  className={cn('mt-1 w-full rounded-xl border p-2.5 text-sm', p.cardSoft, p.textMain)} />
-              </div>
-            </>
-          )}
-
-          <Button onClick={submitDepartRequest} disabled={departSending}
-            className="w-full bg-[#06B6D4] py-3 text-sm font-bold text-white hover:bg-[#0891B2]">
-            {departSending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-            Envoyer la demande
-          </Button>
-        </div>
+      {/* Passage chambre — en direct (déplacé depuis l'accueil) */}
+      {location.loc === 'room' && (
+        <HousekeepingLiveCard stay={stay} qrToken={qrToken} p={p} refresh={refresh} />
       )}
+
+      {/* Préparer mon départ (déplacé depuis l'accueil) */}
+      <DepartureAssistantCard qrToken={qrToken} location={location} p={p} refresh={refresh} />
+
       <div className={cn('flex-1 space-y-2 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.length === 0 ? (
           <p className={cn('py-8 text-center text-sm', p.textFaint)}>Aucun message. Écrivez à la réception !</p>
@@ -5439,7 +4882,7 @@ function ConciergeChat({ qrToken, location, onBack }: { qrToken: string; locatio
 }
 
 // ============================================================
-// Avis vocal — Message (texte + voix) pour le prochain client
+// Témoignage audio — Message (texte + voix) pour le prochain client
 // ------------------------------------------------------------
 // Le client découvre un message laissé par le précédent client
 // dans la même chambre, puis peut laisser le sien — en TEXTE
@@ -5634,7 +5077,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
         <div className="rounded-3xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] p-8 text-center text-white shadow-lg">
-          <SmartImg sources={roomCardImageSources('capsule')} alt="Avis vocal" className="mx-auto h-32 w-32 rounded-3xl shadow-lg" />
+          <SmartImg sources={roomCardImageSources('capsule')} alt="Témoignage audio" className="mx-auto h-32 w-32 rounded-3xl shadow-lg" />
           <h2 className="mt-4 text-xl font-bold">Avis envoyé !</h2>
           <p className="mt-2 text-sm text-white/85">Merci ! Votre message sera publié après validation par l&apos;hôtel, puis découvert par le prochain client de la chambre {location.ref}.</p>
           <p className="mt-2 text-[10px] text-white/70">Modération automatique activée — aucun contenu inapproprié ne sera publié.</p>
@@ -5648,7 +5091,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
     return (
       <div className="space-y-4">
         <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un avis vocal</h2>
+        <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Laisser un témoignage audio</h2>
         <p className={cn('text-xs', p.textSoft)}>Le prochain client dans la chambre {location.ref} découvrira votre message à son arrivée. Enregistrez votre voix ou écrivez un message !</p>
         <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
           {/* Idées de prompts pour lancer l'enregistrement */}
@@ -5752,7 +5195,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}><ArrowLeft className="size-4" /> Retour</Button>
-      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Avis vocal</h2>
+      <h2 className={cn('text-lg font-bold text-[#A855F7]')}>Témoignage audio</h2>
 
       {/* Compteur d'avis publiés pour cette chambre */}
       {totalApproved > 0 && (
@@ -5791,7 +5234,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
           <SmartImg sources={roomCardImageSources('capsule')} alt="Aucun avis" className="h-32 w-full" />
           <div className="space-y-1 p-5">
             <p className={cn('text-sm font-semibold', p.textMain)}>Aucun message trouvé</p>
-            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser un avis vocal pour le prochain client !</p>
+            <p className={cn('text-xs', p.textSoft)}>Soyez le premier à laisser un témoignage audio pour le prochain client !</p>
           </div>
         </div>
       )}
@@ -5799,7 +5242,7 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
       {/* Leave a message button */}
       <button onClick={() => { setShowForm(true); try { parler('Laissez un message vocal ou écrit pour le prochain client de cette chambre.') } catch { /* ignore */ } }}
         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#A855F7] to-[#7C3AED] py-4 text-sm font-bold text-white shadow-md transition hover:shadow-lg">
-        <Mic className="size-4" /> Laisser un avis vocal pour le prochain client
+        <Mic className="size-4" /> Laisser un témoignage audio pour le prochain client
       </button>
     </div>
   )
