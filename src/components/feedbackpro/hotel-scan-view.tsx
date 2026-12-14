@@ -27,12 +27,13 @@ import {
   Check, CheckCircle2, CalendarCheck, Megaphone, Sparkles, Play, Pause, BellOff, Heart,
   Coffee, Music, CloudSun, Clock, CarTaxiFront, User, Users, UtensilsCrossed,
   Zap, Luggage, Plane, Wine, Waves, ReceiptText, Handshake, BadgePercent, BedDouble,
-  ShieldCheck, RefreshCcw, ExternalLink, Timer,
+  ShieldCheck, RefreshCcw, ExternalLink, Timer, PackageOpen,
   Home, Search, Wifi, Car, ConciergeBell, MapPin,
   Copy, KeyRound, Compass,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
@@ -625,22 +626,26 @@ function HotelSplash({ config, mint, phase, onEnter }: {
 
       {/* Contenu central */}
       <div className="relative flex flex-col items-center px-8 text-center">
-        {/* Logo — GRAND cercle glassmorphism (logo de l'hôtel ou initiale) */}
-        <div
-          className={cn(
-            'flex size-36 items-center justify-center overflow-hidden rounded-full shadow-2xl ring-2 backdrop-blur-md transition',
-            mint ? 'bg-white/85 ring-white/60' : 'bg-white/10 ring-white/30',
-          )}
-        >
-          {config?.logoUrl ? (
-            <img src={config.logoUrl} alt={`Logo ${config.name}`} className="size-full object-contain p-3" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
-          ) : null}
-          {!config?.logoUrl && (
-            <span className="text-5xl font-black" style={{ color: accent }}>
+        {/* Logo — affiché CARRÉMENT (sans cercle ni anneau), agrandi */}
+        {config?.logoUrl ? (
+          <img
+            src={config.logoUrl}
+            alt={`Logo ${config.name}`}
+            className="size-44 drop-shadow-2xl"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+        ) : (
+          <div
+            className={cn(
+              'flex size-44 items-center justify-center overflow-hidden shadow-2xl transition',
+              mint ? 'bg-white/85' : 'bg-white/10 backdrop-blur-md',
+            )}
+          >
+            <span className="text-7xl font-black" style={{ color: accent }}>
               {(config?.name || 'H').charAt(0).toUpperCase()}
             </span>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Nom de l'hôtel — bicolore comme la maquette (DT**Hotel**) */}
         <p
@@ -782,7 +787,7 @@ function WaveformPlayer({ src, className }: { src: string; className?: string })
 // ============================================================
 
 /** Vues du mode chambre — navigation par cartes (grille d'accueil). */
-type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate'
+type RoomView = 'home' | 'menu' | 'restaurant' | 'services' | 'incidents' | 'feedback' | 'tourism' | 'concierge' | 'capsule' | 'minibar' | 'orders' | 'ai_concierge' | 'navigate' | 'lostfound'
 
 
 export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: () => void }) {
@@ -1690,6 +1695,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
 
@@ -1722,6 +1728,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
     { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
   ]
 
@@ -1879,6 +1886,7 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
     { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
+    { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarez un objet égaré' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
   ]
 
@@ -4152,6 +4160,231 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
 // ============================================================
 // Incident Report — cartes avec VRAIES PHOTOS
 // ============================================================
+
+// ============================================================
+// LostItemView — « Objets perdus » — déclaration client via QR
+// ------------------------------------------------------------
+// Le voyageur déclare un objet égaré (objet*, description, lieu,
+// nom + contact pré-remplis depuis l'emplacement). La réception
+// reçoit la déclaration dans l'onglet « Objets perdus / trouvés »
+// avec badge visuel. Côté client : notification visuelle verte de
+// confirmation + toast + voix, et liste « Mes déclarations » avec
+// statut (À résoudre / Retrouvé & restitué).
+// ============================================================
+
+type GuestLostItem = {
+  id: string
+  itemName: string
+  description: string | null
+  location: string | null
+  status: string
+  createdAt: string
+}
+
+const GUEST_LOST_STATUS_INFO: Record<string, { label: string; cls: string }> = {
+  open: { label: 'Recherche en cours', cls: 'bg-[#F59E0B]/15 text-[#D97706]' },
+  returned: { label: 'Retrouvé & restitué', cls: 'bg-[#059669]/15 text-[#059669]' },
+  discarded: { label: 'Clôturé', cls: 'bg-[#1A1A1A]/10 text-[#1A1A1A]/50' },
+}
+
+function LostItemView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
+  const { p } = useContext(HotelThemeCtx)
+  const { toast } = useToast()
+  const defaultLocation = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
+  const [form, setForm] = useState({
+    itemName: '',
+    description: '',
+    location: defaultLocation,
+    guestName: location.guestName ?? '',
+    contact: location.guestPhone ?? '',
+  })
+  const [sending, setSending] = useState(false)
+  const [sentItem, setSentItem] = useState<GuestLostItem | null>(null)
+  const [mine, setMine] = useState<GuestLostItem[]>([])
+  const [loadingMine, setLoadingMine] = useState(true)
+
+  const fetchMine = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/hotel/lostfound?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok) setMine(json.data.items ?? [])
+    } catch { /* ignore */ }
+    setLoadingMine(false)
+  }, [qrToken])
+
+  useEffect(() => {
+    fetchMine()
+  }, [fetchMine])
+
+  const handleSubmit = async () => {
+    if (!form.itemName.trim()) {
+      toast({ title: 'Indiquez l\'objet perdu', description: 'Exemple : chargeur, bijou, livre…', variant: 'destructive' })
+      return
+    }
+    setSending(true)
+    try {
+      const res = await fetch('/api/hotel/lostfound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          kind: 'lost',
+          itemName: form.itemName.trim(),
+          description: form.description.trim() || undefined,
+          location: form.location.trim() || undefined,
+          guestName: form.guestName.trim() || undefined,
+          contact: form.contact.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        const item = json.data.item as GuestLostItem
+        setSentItem(item)
+        setForm((f) => ({ ...f, itemName: '', description: '' }))
+        try { parler('Votre déclaration a été transmise à la réception. Nous revenons vers vous rapidement.') } catch { /* ignore */ }
+        toast({ title: 'Déclaration transmise', description: 'La réception a été notifiée.' })
+        fetchMine()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
+        <ArrowLeft className="size-4" /> Retour
+      </Button>
+
+      {/* Héro — image + titre */}
+      <div className="relative overflow-hidden rounded-[28px] shadow-md ring-1 ring-black/5">
+        <SmartImg sources={roomCardImageSources('lostfound')} alt="Objets perdus" className="aspect-[4/3] w-full" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+        <div className="absolute bottom-4 left-4 right-4">
+          <p className="text-lg font-extrabold text-white drop-shadow-lg">Objets perdus</p>
+          <p className="mt-0.5 text-[11px] font-medium text-white/85">Déclarez un objet égaré — la réception s&apos;occupe du reste</p>
+        </div>
+      </div>
+
+      {/* NOTIFICATION VISUELLE — confirmation de déclaration */}
+      {sentItem && (
+        <div className="flex items-start gap-3 rounded-3xl bg-gradient-to-r from-[#059669] to-[#10B981] p-4 text-white shadow-lg" role="status">
+          <span className="mt-0.5 flex size-10 shrink-0 animate-pulse items-center justify-center rounded-full bg-white/20">
+            <CheckCircle2 className="size-6" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">Déclaration transmise à la réception</p>
+            <p className="mt-0.5 text-xs leading-snug text-white/90">
+              « {sentItem.itemName} » — l&apos;équipe recherche votre objet et vous contactera{sentItem.location ? ` (${sentItem.location})` : ''}.
+            </p>
+          </div>
+          <button
+            onClick={() => setSentItem(null)}
+            className="shrink-0 rounded-full p-1 transition hover:bg-white/20"
+            aria-label="Fermer la notification"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Formulaire de déclaration */}
+      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+        <p className={cn('text-sm font-bold', p.textMain)}>Déclarer un objet perdu</p>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Objet perdu *</label>
+          <Input
+            className="mt-1.5"
+            value={form.itemName}
+            onChange={(e) => setForm((f) => ({ ...f, itemName: e.target.value }))}
+            placeholder="Chargeur iPhone, bijou, livre…"
+            aria-label="Nom de l'objet perdu"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Où l'avez-vous vu pour la dernière fois ?</label>
+          <Input
+            className="mt-1.5"
+            value={form.location}
+            onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+            placeholder="Chambre, piscine, restaurant…"
+            aria-label="Lieu où l'objet a été égaré"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre nom</label>
+          <Input
+            className="mt-1.5"
+            value={form.guestName}
+            onChange={(e) => setForm((f) => ({ ...f, guestName: e.target.value }))}
+            placeholder="Nom du voyageur"
+            aria-label="Votre nom"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Contact (téléphone / email)</label>
+          <Input
+            className="mt-1.5"
+            value={form.contact}
+            onChange={(e) => setForm((f) => ({ ...f, contact: e.target.value }))}
+            placeholder="Pour vous prévenir dès que l'objet est retrouvé"
+            aria-label="Votre contact"
+          />
+        </div>
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description</label>
+          <Textarea
+            className="mt-1.5 min-h-[64px]"
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            placeholder="Couleur, marque, signes distinctifs…"
+            aria-label="Description de l'objet"
+          />
+        </div>
+        <Button
+          onClick={handleSubmit}
+          disabled={sending}
+          className="h-11 w-full bg-gradient-to-r from-[#059669] to-[#10B981] text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-[0.99]"
+        >
+          {sending ? <Loader2 className="size-4 animate-spin" /> : <PackageOpen className="size-4" />}
+          Déclarer l'objet perdu
+        </Button>
+        <p className={cn('text-center text-[10px] font-medium', p.textSoft)}>
+          La réception est notifiée immédiatement.
+        </p>
+      </div>
+
+      {/* Mes déclarations */}
+      {mine.length > 0 && (
+        <div className="space-y-2">
+          <p className={cn('text-sm font-bold', p.textMain)}>Mes déclarations</p>
+          {mine.map((it) => {
+            const st = GUEST_LOST_STATUS_INFO[it.status] ?? GUEST_LOST_STATUS_INFO.open
+            return (
+              <div key={it.id} className={cn('rounded-2xl p-3', p.cardSoft)}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className={cn('min-w-0 flex-1 truncate text-sm font-bold', p.textMain)}>{it.itemName}</p>
+                  <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-extrabold', st.cls)}>{st.label}</span>
+                </div>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>
+                  Déclaré le {new Date(it.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}
+                  {it.location ? ` · ${it.location}` : ''}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {loadingMine && (
+        <p className={cn('text-center text-xs', p.textSoft)}>Chargement de vos déclarations…</p>
+      )}
+    </div>
+  )
+}
 
 function IncidentReport({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { toast } = useToast()

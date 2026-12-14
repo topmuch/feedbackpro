@@ -339,6 +339,18 @@ function voiceNotifyEnabled(): boolean {
   try { return typeof window !== 'undefined' && localStorage.getItem('hotel_voice_notify') === '1' } catch { return false }
 }
 
+/** Ids des déclarations d'objets perdus (QR) déjà consultées par l'hôtelier — persisté. */
+function loadSeenLostIds(): Set<string> {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem('hotel_lost_seen') : null
+    return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
+  } catch { return new Set() }
+}
+
+function saveSeenLostIds(ids: Set<string>): void {
+  try { localStorage.setItem('hotel_lost_seen', JSON.stringify([...ids].slice(-500))) } catch { /* ignore */ }
+}
+
 const MENU_AVAILABLE_AT: Array<{ id: string; label: string }> = [
   { id: 'room', label: 'Room Service (chambre)' },
   { id: 'restaurant', label: 'Restaurant' },
@@ -537,6 +549,7 @@ export default function HotelDashboard() {
   const [staff, setStaff] = useState<HotelStaff[]>([])
   const [alerts, setAlerts] = useState<HotelAlert[]>([])
   const [capsules, setCapsules] = useState<HotelVoiceReview[]>([])
+  const [lostItems, setLostItems] = useState<LostItem[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -550,6 +563,13 @@ export default function HotelDashboard() {
   const seenAlertIds = useRef<Set<string>>(new Set())
   const seenCapsuleIds = useRef<Set<string>>(new Set())
   const firstLoad = useRef(true)
+
+  // Objets perdus déclarés par les clients (QR) — ids déjà vus (persistés)
+  const seenLostIdsRef = useRef<Set<string>>(loadSeenLostIds())
+  const lostFirstLoadRef = useRef(true)
+  const [lostSeenTick, setLostSeenTick] = useState(0)
+  // Ids des déclarations arrivées pendant cette session (chip « Nouveau » visible dans l'onglet)
+  const [recentLostIds, setRecentLostIds] = useState<Set<string>>(() => new Set())
 
   const playDing = useCallback(() => {
     if (!soundOn) return
@@ -588,7 +608,7 @@ export default function HotelDashboard() {
     let nextAlerts: HotelAlert[] = []
     let nextCapsules: HotelVoiceReview[] = []
     try {
-      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes, miniRes] = await Promise.all([
+      const [ordRes, reqRes, incRes, fbRes, menuRes, locRes, tourRes, staffRes, alertRes, capRes, miniRes, lostRes] = await Promise.all([
         fetch('/api/hotel/orders', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/requests', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/incidents', { cache: 'no-store' }).then((r) => r.json()),
@@ -600,6 +620,7 @@ export default function HotelDashboard() {
         fetch('/api/hotel/alerts', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/capsule', { cache: 'no-store' }).then((r) => r.json()),
         fetch('/api/hotel/minibar', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/hotel/lostfound', { cache: 'no-store' }).then((r) => r.json()),
       ])
       if (ordRes?.ok) { nextOrders = ordRes.data.orders ?? []; setOrders(nextOrders) }
       if (reqRes?.ok) { nextRequests = reqRes.data.requests ?? []; setRequests(nextRequests) }
@@ -612,6 +633,7 @@ export default function HotelDashboard() {
       if (alertRes?.ok) { nextAlerts = alertRes.data.alerts ?? []; setAlerts(nextAlerts) }
       if (capRes?.ok) { nextCapsules = capRes.data.capsules ?? []; setCapsules(nextCapsules) }
       if (miniRes?.ok) setMinibarItems(miniRes.data.items ?? [])
+      if (lostRes?.ok) setLostItems(lostRes.data.items ?? [])
     } catch (e) {
       console.error('[hotel-dashboard] fetch error:', e)
     } finally {
@@ -831,6 +853,56 @@ export default function HotelDashboard() {
   const newServerCallCount = alerts.filter((a) => (a.type === 'call_waiter' || a.type === 'call_barman') && a.status === 'new').length
   const unreadCapsuleCount = capsules.filter((c) => !c.isRead && (c.moderation ?? 'approved') !== 'rejected').length
 
+  // --- Objets perdus déclarés par les clients (QR) — NOTIFICATION VISUELLE ---
+  // Toast à chaque nouvelle déclaration + badge rouge pulsant sur l'onglet
+  // « Objets perdus / trouvés » jusqu'à ce que l'hôtelier l'ouvre.
+  useEffect(() => {
+    if (lostFirstLoadRef.current) {
+      lostFirstLoadRef.current = false
+      return
+    }
+    const newLost = lostItems.filter((i) => i.kind === 'lost' && i.status === 'open' && i.qrToken && !seenLostIdsRef.current.has(i.id))
+    if (newLost.length > 0) {
+      const first = newLost[0]
+      toast({
+        title: 'Objet perdu déclaré depuis un QR',
+        description: `${first.itemName}${first.location ? ` — ${first.location}` : ''}`,
+      })
+      setRecentLostIds((prev) => {
+        const next = new Set(prev)
+        for (const i of newLost) next.add(i.id)
+        return next
+      })
+    }
+  }, [lostItems, toast])
+
+  // Onglet ouvert → toutes les déclarations affichées sont marquées comme vues
+  useEffect(() => {
+    if (activeNav !== 'lostfound') return
+    if (lostItems.length === 0) return
+    let changed = false
+    for (const i of lostItems) {
+      if (!seenLostIdsRef.current.has(i.id)) {
+        seenLostIdsRef.current.add(i.id)
+        changed = true
+      }
+    }
+    if (changed) {
+      saveSeenLostIds(seenLostIdsRef.current)
+      setLostSeenTick((t) => t + 1)
+    }
+    // Nettoyer les ids « Nouveau » qui ne sont plus ouverts / présents
+    setRecentLostIds((prev) => {
+      const next = new Set([...prev].filter((id) => lostItems.some((x) => x.id === id && x.status === 'open')))
+      return next.size === prev.size ? prev : next
+    })
+  }, [activeNav, lostItems])
+
+  const newLostCount = useMemo(
+    () => lostItems.filter((i) => i.kind === 'lost' && i.status === 'open' && i.qrToken && !seenLostIdsRef.current.has(i.id)).length,
+    [lostItems, lostSeenTick],
+  )
+
   // --- Badges visuels des onglets (notifications en attente) ---
   // Toute commande / demande / signalement / alerte non traitée affiche un
   // compteur sur son onglet — visible aussi côté wallboard (Aminata).
@@ -840,7 +912,8 @@ export default function HotelDashboard() {
     incidents: stats.openIncidents > 0 ? { count: stats.openIncidents, color: '#DC2626' } : undefined,
     servercalls: newServerCallCount > 0 ? { count: newServerCallCount, color: '#059669' } : undefined,
     voicereviews: unreadCapsuleCount > 0 ? { count: unreadCapsuleCount, color: '#F59E0B' } : undefined,
-  }), [stats, newServerCallCount, unreadCapsuleCount])
+    lostfound: newLostCount > 0 ? { count: newLostCount, color: '#DC2626' } : undefined,
+  }), [stats, newServerCallCount, unreadCapsuleCount, newLostCount])
 
   return (
     // App-shell : hauteur = viewport (h-dvh) + overflow-hidden ⇒ seul <main> défile,
@@ -1169,7 +1242,7 @@ export default function HotelDashboard() {
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
-              {activeNav === 'lostfound' && <LostFoundTab />}
+              {activeNav === 'lostfound' && <LostFoundTab newGuestIds={recentLostIds} />}
               {activeNav === 'staff' && <StaffTab staff={staff} onRefresh={loadData} />}
               {activeNav === 'flashalerts' && <FlashAlertsTab />}
               {activeNav === 'veille' && <CompetitorWatchTab menuItems={menuItems} />}
@@ -2798,6 +2871,8 @@ type LostItem = {
   contact: string | null
   status: string
   handledBy: string | null
+  photoUrl?: string | null
+  qrToken?: string | null
   createdAt: string
   returnedAt: string | null
 }
@@ -2808,7 +2883,7 @@ const LOSTFOUND_STATUS_INFO: Record<string, { label: string; cls: string }> = {
   discarded: { label: 'Classé sans suite', cls: 'bg-[#1A1A1A]/10 text-[#1A1A1A]/50' },
 }
 
-function LostFoundTab() {
+function LostFoundTab({ newGuestIds }: { newGuestIds?: Set<string> }) {
   const { toast } = useToast()
   const [items, setItems] = useState<LostItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -3056,6 +3131,12 @@ function LostFoundTab() {
                   >
                     {i.kind === 'lost' ? 'Perdu' : 'Trouvé'}
                   </span>
+                  {i.qrToken && (
+                    <span className="rounded-full bg-[#06B6D4]/15 px-2.5 py-1 text-[10px] font-extrabold text-[#0891B2]">Via QR client</span>
+                  )}
+                  {newGuestIds?.has(i.id) && (
+                    <span className="animate-pulse rounded-full bg-[#DC2626] px-2.5 py-1 text-[10px] font-extrabold text-white">Nouveau</span>
+                  )}
                   <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-extrabold', st.cls)}>{st.label}</span>
                   <span className="ml-auto text-[10px] text-[#1A1A1A]/40">{timeAgo(i.createdAt)}</span>
                 </div>

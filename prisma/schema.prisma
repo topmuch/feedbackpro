@@ -3074,6 +3074,7 @@ model HotelLostItem {
   status      String   @default("open")       // open | returned | discarded
   handledBy   String?                         // membre du staff qui gère l'objet
   photoUrl    String?
+  qrToken     String?                         // QR source si déclaré par le client (PWA « Objets perdus »)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   returnedAt  DateTime?
@@ -3081,6 +3082,7 @@ model HotelLostItem {
   @@index([hotelId])
   @@index([status])
   @@index([kind])
+  @@index([qrToken])
 }
 
 // --- Capsule Temporelle — message pour le prochain client ---

@@ -132,6 +132,7 @@ const IMG_MENAGE = LOCAL('menage.jpg')                  // gouvernante + serviet
 const IMG_CONCIERGERIE = LOCAL('conciergerie.jpg')      // plaque "CONCIERGE"
 const IMG_MAINTENANCE = LOCAL('maintenance-hotel.jpg')  // maintenance technique
 const IMG_VISITER = LOCAL('visiter-la-ville.webp')      // découverte de la ville
+const IMG_NAVIGATION = LOCAL('navigation.webp')         // plan « Où suis-je ? » (fourni par l'hôtelier)
 const IMG_AVIS = LOCAL('avis.png')                      // "Votre avis nous intéresse"
 
 /* ─── Services de chambre (demandes) ──────────────────────────────────────── */
@@ -178,8 +179,10 @@ export const ROOM_CARD_IMAGES: Record<string, string[]> = {
   // Mon séjour — récapitulatif & suivi (carte d'accueil id='orders' + historique)
   orders: ['/uploads/hotel/sejour.jpg', U('photo-1611892440504-42a792e24d32'), U('photo-1631049307264-da0ec9d70304')],
   stay: ['/uploads/hotel/sejour.jpg', U('photo-1611892440504-42a792e24d32'), U('photo-1631049307264-da0ec9d70304')],
-  // Où suis-je ? (Navigation) — boussole + plan à la conciergerie
-  navigate: ['/uploads/hotel/navigation.jpg', U('photo-1469474968028-56623f02e42e'), U('photo-1566073771259-6a8506099945')],
+  // Où suis-je ? (Navigation) — plan fourni par l'hôtelier + boussole
+  navigate: [IMG_NAVIGATION, '/uploads/hotel/navigation.jpg', U('photo-1469474968028-56623f02e42e'), U('photo-1566073771259-6a8506099945')],
+  // Objets perdus — valise/papestock du voyageur (déclaration via QR)
+  lostfound: [U('photo-1553062407-98eeb64c6a62'), U('photo-1566073771259-6a8506099945'), U('photo-1540541338287-41700207dee6')],
 }
 
 export function roomCardImageSources(id: string): string[] {
