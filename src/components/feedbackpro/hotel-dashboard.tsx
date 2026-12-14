@@ -217,6 +217,7 @@ type HotelTouristPlace = {
 
 type HotelStaff = {
   id: string
+  hotelId: string
   name: string
   role: string
   email?: string | null
@@ -3860,16 +3861,16 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                 {/* QR code 200x200 sur fond sombre — cliquable */}
                 <div className="flex justify-center py-3">
                   <a href={scanUrl} target="_blank" rel="noopener noreferrer" className="group block">
-                    <div className="relative rounded-2xl bg-white p-3 transition group-hover:shadow-xl group-hover:ring-2 group-hover:ring-[#2F3EA8]">
+                    <div className="relative rounded-3xl bg-white p-3 transition group-hover:shadow-xl group-hover:ring-2 group-hover:ring-[#7C3AED]">
                       <img
                         src={qrUrl}
                         alt={`QR ${loc.ref} — cliquez pour ouvrir`}
                         width={180}
                         height={180}
-                        className="rounded-lg"
+                        className="rounded-2xl"
                       />
-                      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-[#2F3EA8]/0 opacity-0 transition group-hover:bg-[#2F3EA8]/10 group-hover:opacity-100">
-                        <ExternalLink className="size-8 text-[#2F3EA8]" />
+                      <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-[#7C3AED]/0 opacity-0 transition group-hover:bg-[#7C3AED]/10 group-hover:opacity-100">
+                        <ExternalLink className="size-8 text-[#7C3AED]" />
                       </div>
                     </div>
                   </a>
@@ -4688,6 +4689,8 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
   const [accessTarget, setAccessTarget] = useState<HotelStaff | null>(null)
   const [accessForm, setAccessForm] = useState({ email: '', password: '' })
   const [accessSaving, setAccessSaving] = useState(false)
+  // QR PWA staff — modal affichant le QR code d'accès à la PWA employé
+  const [qrStaff, setQrStaff] = useState<HotelStaff | null>(null)
 
   const ROLE_LABELS: Record<string, string> = Object.fromEntries(STAFF_ROLES.map((r) => [r.id, r.label]))
 
@@ -4833,11 +4836,12 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
               <th className="px-3 py-2 text-left text-[10px] font-bold uppercase text-[#1D2B64]">Téléphone</th>
               <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#1D2B64]">Statut</th>
               <th className="px-3 py-2 text-right text-[10px] font-bold uppercase text-[#1D2B64]">Actions</th>
+              <th className="px-3 py-2 text-center text-[10px] font-bold uppercase text-[#1D2B64]">PWA</th>
             </tr>
           </thead>
           <tbody>
             {staff.length === 0 ? (
-              <tr><td colSpan={6} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff. Cliquez sur « Ajouter » pour créer votre premier membre.</td></tr>
+              <tr><td colSpan={7} className="py-8 text-center text-xs text-[#1A1A1A]/40">Aucun staff. Cliquez sur « Ajouter » pour créer votre premier membre.</td></tr>
             ) : (
               staff.map((s) => (
                 <tr key={s.id} className={cn('border-t border-[#EAE5DC]/50', !s.active && 'opacity-60')}>
@@ -4878,6 +4882,15 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
                         <Trash2 className="size-3" /> Supprimer
                       </Button>
                     </div>
+                  </td>
+                  <td className="px-3 py-2.5 text-center">
+                    <button
+                      onClick={() => setQrStaff(s)}
+                      className="inline-flex size-8 items-center justify-center rounded-lg bg-[#7C3AED]/10 text-[#7C3AED] transition hover:bg-[#7C3AED]/20"
+                      title="QR code PWA employé"
+                    >
+                      <QrCode className="size-4" />
+                    </button>
                   </td>
                 </tr>
               ))
@@ -5037,6 +5050,57 @@ function StaffTab({ staff, onRefresh }: { staff: HotelStaff[]; onRefresh: () => 
               <Trash2 className="size-4" /> Supprimer
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* QR code PWA employé — scanner pour accéder à la PWA staff */}
+      <Dialog open={!!qrStaff} onOpenChange={(v) => !v && setQrStaff(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-center text-[#7C3AED]">QR PWA — {qrStaff?.name}</DialogTitle>
+            <DialogDescription className="text-center">
+              {ROLE_LABELS[qrStaff?.role ?? ''] ?? qrStaff?.role}. Le membre scanne ce QR avec son téléphone pour accéder à sa PWA employé et saisir son PIN.
+            </DialogDescription>
+          </DialogHeader>
+          {qrStaff && (() => {
+            const pwaUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://feedback.qrbags.com'}/hotel-staff?hotelId=${qrStaff.hotelId}&staffId=${qrStaff.id}`
+            const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(pwaUrl)}`
+            return (
+              <div className="flex flex-col items-center gap-3">
+                {/* QR code — bordures rondes harmonisées */}
+                <div className="rounded-3xl bg-white p-4 shadow-lg ring-1 ring-[#7C3AED]/15">
+                  <img src={qrImg} alt={`QR PWA ${qrStaff.name}`} width={200} height={200} className="rounded-2xl" />
+                </div>
+                <div className="w-full rounded-xl bg-[#F3EFFA] p-2 text-center">
+                  <p className="text-[10px] font-bold text-[#7C3AED]">PIN : {qrStaff.pin ?? 'Non défini'}</p>
+                  <p className="mt-0.5 text-[9px] text-[#2D1B4E]/60">Le membre saisit ce code PIN après avoir scanné le QR.</p>
+                </div>
+                <div className="flex w-full gap-2">
+                  <button
+                    onClick={() => { navigator.clipboard?.writeText(pwaUrl); toast({ title: 'Lien copié' }) }}
+                    className="flex-1 rounded-xl bg-[#EAE5DC] py-2 text-[10px] font-bold text-[#1A1A1A]/70 transition hover:bg-[#DDD8CE]"
+                  >
+                    Copier le lien
+                  </button>
+                  <a
+                    href={qrImg.replace('size=240x240', 'size=500x500')}
+                    download={`qr-pwa-${qrStaff.name.replace(/\s/g, '-').toLowerCase()}.png`}
+                    className="flex-1 rounded-xl bg-[#7C3AED] py-2 text-center text-[10px] font-bold text-white transition hover:bg-[#6D28D9]"
+                  >
+                    Télécharger
+                  </a>
+                </div>
+                <a
+                  href={pwaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#7C3AED]/30 py-2 text-[10px] font-bold text-[#7C3AED] transition hover:bg-[#7C3AED]/5"
+                >
+                  <ExternalLink className="size-3" /> Ouvrir la PWA
+                </a>
+              </div>
+            )
+          })()}
         </DialogContent>
       </Dialog>
     </div>

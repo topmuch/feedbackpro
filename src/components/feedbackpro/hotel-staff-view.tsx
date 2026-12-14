@@ -288,7 +288,14 @@ export function HotelStaffView({
         }
         const list: StaffMember[] = Array.isArray(json.data?.staff) ? json.data.staff : []
         setStaffList(list)
-        if (list.length > 0 && !selectedStaffId) {
+        // Auto-select : si ?staffId=<id> dans l'URL, pré-sélectionner ce membre
+        const urlStaffId = typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('staffId')
+          : null
+        const match = urlStaffId ? list.find((s) => s.id === urlStaffId) : null
+        if (match) {
+          setSelectedStaffId(match.id)
+        } else if (list.length > 0 && !selectedStaffId) {
           setSelectedStaffId(list[0].id)
         }
       })
