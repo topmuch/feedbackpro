@@ -2714,6 +2714,14 @@ model Hotel {
   bannerRestaurantUrl String?                     // bannière QR restaurant
   bannerPoolUrl       String?                     // bannière QR piscine / bar
   flashMessage        String?                     // "Flash du jour" affiché sur la PWA client (ex: Happy Hour)
+  // --- Horaires des services (pour l'IA Concierge + affichage PWA) ---
+  breakfastHours      String?                     // "7h00 - 10h30"
+  restaurantHours     String?                     // "12h00 - 14h30 / 19h00 - 22h30"
+  roomServiceHours    String?                     // "6h00 - 23h00"
+  barHours            String?                     // "17h00 - 23h00"
+  poolHours           String?                     // "7h00 - 19h00"
+  spaHours            String?                     // "9h00 - 18h00 sur RDV"
+  receptionHours      String?                     // "24h/24"
   // --- SEO (référencement de la fiche / pages publiques de l'hôtel) ---
   seoTitle            String?                     // titre SEO (max ~60 caractères)
   seoDescription      String?                     // meta description SEO

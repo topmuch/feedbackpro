@@ -92,10 +92,33 @@ async function main() {
         primaryColor: '#06B6D4',
         accentColor: '#F87171',
         qrTheme: 'mint',
+        breakfastHours: '7h00 - 10h30',
+        restaurantHours: '12h00 - 14h30 / 19h00 - 22h30',
+        roomServiceHours: '6h00 - 23h00',
+        barHours: '17h00 - 23h00',
+        poolHours: '7h00 - 19h00',
+        spaHours: '9h00 - 18h00 sur RDV',
+        receptionHours: '24h/24',
       },
     })
     console.log('✓ Hôtel créé :', hotel.name)
   } else {
+    // Met à jour les horaires si non renseignés
+    if (!hotel.breakfastHours) {
+      hotel = await db.hotel.update({
+        where: { id: hotel.id },
+        data: {
+          breakfastHours: '7h00 - 10h30',
+          restaurantHours: '12h00 - 14h30 / 19h00 - 22h30',
+          roomServiceHours: '6h00 - 23h00',
+          barHours: '17h00 - 23h00',
+          poolHours: '7h00 - 19h00',
+          spaHours: '9h00 - 18h00 sur RDV',
+          receptionHours: '24h/24',
+        },
+      })
+      console.log('✓ Horaires services ajoutés')
+    }
     console.log('✓ Hôtel existe :', hotel.name)
   }
 

@@ -23,8 +23,36 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const url = new URL(req.url)
   const qrToken = url.searchParams.get('qrToken')
-  if (!qrToken || qrToken.trim().length === 0) return fail('qrToken requis', 400)
 
+  // --- Mode dashboard (staff) : retourne TOUS les événements ---
+  if (!qrToken || qrToken.trim().length === 0) {
+    const ctx = await requireHotelStaff(req)
+    if (!ctx) return fail('qrToken ou authentification requis', 400)
+    const all = await db.hotelEvent.findMany({
+      where: { hotelId: ctx.hotelId },
+      orderBy: { eventDate: 'desc' },
+      take: 100,
+    })
+    return ok({
+      events: all.map((e) => ({
+        id: e.id,
+        title: e.title,
+        description: e.description,
+        emoji: e.emoji,
+        category: e.category,
+        location: e.location,
+        eventDate: e.eventDate.toISOString(),
+        durationMin: e.durationMin,
+        price: e.price,
+        capacity: e.capacity,
+        participantCount: e.participantCount,
+        isActive: e.isActive,
+        spotsLeft: Math.max(0, e.capacity - e.participantCount),
+      })),
+    })
+  }
+
+  // --- Mode public (PWA client via qrToken) : événements à venir ---
   const location = await db.hotelLocation.findUnique({ where: { qrToken: qrToken.trim() } })
   if (!location) return fail('Emplacement introuvable', 404)
 

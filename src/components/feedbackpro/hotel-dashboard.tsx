@@ -22,7 +22,7 @@ import {
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines, ConciergeBell, PackageOpen,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
   Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
-  Zap, Wifi, TrendingUp,
+  Zap, Wifi, TrendingUp, CalendarHeart, CalendarPlus, Users as UsersIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -270,6 +270,13 @@ type HotelSettings = {
   qrTheme: string // design des pages QR : classic | mint
   wifiNetwork: string | null
   wifiPassword: string | null
+  breakfastHours: string | null
+  restaurantHours: string | null
+  roomServiceHours: string | null
+  barHours: string | null
+  poolHours: string | null
+  spaHours: string | null
+  receptionHours: string | null
 }
 
 type HotelFlashAlert = {
@@ -434,7 +441,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'servercalls' | 'incidents' | 'feedback' | 'voicereviews'
-  | 'menu' | 'minibar' | 'banner' | 'qrcodes' | 'tourism' | 'lostfound' | 'staff' | 'settings'
+  | 'menu' | 'minibar' | 'events' | 'banner' | 'qrcodes' | 'tourism' | 'lostfound' | 'staff' | 'settings'
   | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts' | 'veille'
 
 // Special nav items that open in a new tab (external wallboard pages)
@@ -466,6 +473,7 @@ const NAV_SECTIONS = [
     items: [
       { id: 'menu' as NavId, label: 'Menu', short: 'Menu', icon: ShoppingBag },
       { id: 'minibar' as NavId, label: 'Minibar', short: 'Minibar', icon: Wine },
+      { id: 'events' as NavId, label: 'Événements', short: 'Événements', icon: CalendarHeart },
       { id: 'banner' as NavId, label: 'Bannière', short: 'Bannière', icon: ImageIcon },
       { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
@@ -1239,6 +1247,7 @@ export default function HotelDashboard() {
               {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} onRefresh={loadData} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'minibar' && <MinibarTab items={minibarItems} onRefresh={loadData} />}
+              {activeNav === 'events' && <EventsTab />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
@@ -5901,6 +5910,7 @@ function SettingsTab() {
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
     wifiNetwork: '', wifiPassword: '',
+    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -5924,6 +5934,13 @@ function SettingsTab() {
           seoKeywords: h.seoKeywords ?? '',
           wifiNetwork: h.wifiNetwork ?? '',
           wifiPassword: h.wifiPassword ?? '',
+          breakfastHours: h.breakfastHours ?? '',
+          restaurantHours: h.restaurantHours ?? '',
+          roomServiceHours: h.roomServiceHours ?? '',
+          barHours: h.barHours ?? '',
+          poolHours: h.poolHours ?? '',
+          spaHours: h.spaHours ?? '',
+          receptionHours: h.receptionHours ?? '',
         })
       }
     } catch { /* ignore */ }
@@ -5984,6 +6001,13 @@ function SettingsTab() {
           seoKeywords: form.seoKeywords.trim() || null,
           wifiNetwork: form.wifiNetwork.trim() || null,
           wifiPassword: form.wifiPassword.trim() || null,
+          breakfastHours: form.breakfastHours.trim() || null,
+          restaurantHours: form.restaurantHours.trim() || null,
+          roomServiceHours: form.roomServiceHours.trim() || null,
+          barHours: form.barHours.trim() || null,
+          poolHours: form.poolHours.trim() || null,
+          spaHours: form.spaHours.trim() || null,
+          receptionHours: form.receptionHours.trim() || null,
         }),
       })
       const json = await res.json()
@@ -6053,6 +6077,44 @@ function SettingsTab() {
             <div>
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Mot de passe</Label>
               <Input className="mt-1" value={form.wifiPassword} onChange={(e) => setForm((f) => ({ ...f, wifiPassword: e.target.value }))} placeholder="••••••••" />
+            </div>
+          </div>
+        </div>
+
+        {/* Horaires des services — utilisés par l'IA Concierge */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            <Clock className="size-3.5" /> Horaires des services
+          </p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">L&apos;IA Concierge « Aminata » utilise ces horaires pour répondre aux questions des clients (« À quelle heure est le petit-déjeuner ? » etc.).</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Petit-déjeuner</Label>
+              <Input className="mt-1" value={form.breakfastHours} onChange={(e) => setForm((f) => ({ ...f, breakfastHours: e.target.value }))} placeholder="7h00 - 10h30" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Restaurant</Label>
+              <Input className="mt-1" value={form.restaurantHours} onChange={(e) => setForm((f) => ({ ...f, restaurantHours: e.target.value }))} placeholder="12h00 - 14h30 / 19h00 - 22h30" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Room service</Label>
+              <Input className="mt-1" value={form.roomServiceHours} onChange={(e) => setForm((f) => ({ ...f, roomServiceHours: e.target.value }))} placeholder="6h00 - 23h00" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Bar</Label>
+              <Input className="mt-1" value={form.barHours} onChange={(e) => setForm((f) => ({ ...f, barHours: e.target.value }))} placeholder="17h00 - 23h00" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Piscine</Label>
+              <Input className="mt-1" value={form.poolHours} onChange={(e) => setForm((f) => ({ ...f, poolHours: e.target.value }))} placeholder="7h00 - 19h00" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Spa</Label>
+              <Input className="mt-1" value={form.spaHours} onChange={(e) => setForm((f) => ({ ...f, spaHours: e.target.value }))} placeholder="9h00 - 18h00 sur RDV" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Réception</Label>
+              <Input className="mt-1" value={form.receptionHours} onChange={(e) => setForm((f) => ({ ...f, receptionHours: e.target.value }))} placeholder="24h/24" />
             </div>
           </div>
         </div>
@@ -6151,6 +6213,268 @@ function SettingsTab() {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+// ============================================================
+// EventsTab — Gestion des événements de l'hôtel (CRUD)
+// ============================================================
+
+interface DashboardEvent {
+  id: string
+  title: string
+  description: string | null
+  emoji: string
+  category: string
+  location: string | null
+  eventDate: string
+  durationMin: number
+  price: number
+  capacity: number
+  participantCount: number
+  isActive: boolean
+  spotsLeft: number
+}
+
+const EVENT_CATEGORIES = [
+  { value: 'party', label: 'Soirée' },
+  { value: 'concert', label: 'Concert' },
+  { value: 'wellness', label: 'Bien-être' },
+  { value: 'tasting', label: 'Dégustation' },
+  { value: 'general', label: 'Général' },
+]
+
+function EventsTab() {
+  const { toast } = useToast()
+  const [events, setEvents] = useState<DashboardEvent[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<DashboardEvent | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({
+    title: '', description: '', emoji: '🎉', category: 'general', location: '',
+    eventDate: '', durationMin: 120, price: 0, capacity: 50,
+  })
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/events', { cache: 'no-store' })
+      const json = await res.json()
+      if (json?.ok && Array.isArray(json.data?.events)) {
+        setEvents(json.data.events)
+      }
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      try {
+        const res = await fetch('/api/hotel/events', { cache: 'no-store' })
+        const json = await res.json()
+        if (!cancelled && json?.ok && Array.isArray(json.data?.events)) {
+          setEvents(json.data.events)
+        }
+      } catch { /* ignore */ }
+      if (!cancelled) setLoading(false)
+    }
+    run()
+    return () => { cancelled = true }
+  }, [])
+
+  const resetForm = () => {
+    setForm({ title: '', description: '', emoji: '🎉', category: 'general', location: '', eventDate: '', durationMin: 120, price: 0, capacity: 50 })
+    setEditing(null)
+    setShowForm(false)
+  }
+
+  const startEdit = (ev: DashboardEvent) => {
+    const d = new Date(ev.eventDate)
+    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    setForm({
+      title: ev.title, description: ev.description ?? '', emoji: ev.emoji, category: ev.category,
+      location: ev.location ?? '', eventDate: local, durationMin: ev.durationMin, price: ev.price, capacity: ev.capacity,
+    })
+    setEditing(ev)
+    setShowForm(true)
+  }
+
+  const handleSave = async () => {
+    if (form.title.trim().length < 2) { toast({ title: 'Titre requis' }); return }
+    if (!form.eventDate) { toast({ title: 'Date requise' }); return }
+    setSaving(true)
+    try {
+      const payload = {
+        title: form.title.trim(),
+        description: form.description.trim() || null,
+        emoji: form.emoji.trim() || '🎉',
+        category: form.category,
+        location: form.location.trim() || null,
+        eventDate: new Date(form.eventDate).toISOString(),
+        durationMin: Number(form.durationMin) || 120,
+        price: Number(form.price) || 0,
+        capacity: Number(form.capacity) || 50,
+      }
+      if (editing) {
+        const res = await fetch(`/api/hotel/events/${editing.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) toast({ title: 'Événement modifié' })
+        else toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      } else {
+        const res = await fetch('/api/hotel/events', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        })
+        const json = await res.json()
+        if (json?.ok) toast({ title: 'Événement créé' })
+        else toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+      resetForm()
+      load()
+    } catch { toast({ title: 'Erreur réseau', variant: 'destructive' }) }
+    setSaving(false)
+  }
+
+  const handleDelete = async (ev: DashboardEvent) => {
+    if (!confirm(`Supprimer « ${ev.title} » ?`)) return
+    try {
+      await fetch(`/api/hotel/events/${ev.id}`, { method: 'DELETE' })
+      toast({ title: 'Événement supprimé' })
+      load()
+    } catch { toast({ title: 'Erreur', variant: 'destructive' }) }
+  }
+
+  const toggleActive = async (ev: DashboardEvent) => {
+    try {
+      await fetch(`/api/hotel/events/${ev.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !ev.isActive }),
+      })
+      load()
+    } catch { /* ignore */ }
+  }
+
+  const fmtDate = (iso: string) => {
+    const d = new Date(iso)
+    return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' +
+      d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#1A1A1A]">
+            <CalendarHeart className="size-5 text-[#EC4899]" /> Événements de l&apos;hôtel
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/50">Créez et gérez les événements affichés sur l&apos;application client (soirées, concerts, yoga, dégustations).</p>
+        </div>
+        <Button onClick={() => { resetForm(); setShowForm(true) }} size="sm" className="gap-1.5">
+          <Plus className="size-4" /> Nouvel événement
+        </Button>
+      </div>
+
+      {showForm && (
+        <div className="rounded-xl border border-[#EAE5DC] bg-white p-4 shadow-sm">
+          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            {editing ? 'Modifier l\'événement' : 'Nouvel événement'}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Titre</Label>
+              <Input className="mt-1" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} placeholder="Soirée Sénégalaise" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Emoji</Label>
+              <Input className="mt-1" value={form.emoji} onChange={(e) => setForm((f) => ({ ...f, emoji: e.target.value }))} placeholder="🎉" maxLength={4} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie</Label>
+              <select className="mt-1 w-full rounded-lg border border-[#EAE5DC] px-3 py-2 text-sm" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>
+                {EVENT_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description</Label>
+              <Textarea className="mt-1" rows={2} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Buffet traditionnel + musique live" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Lieu</Label>
+              <Input className="mt-1" value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} placeholder="Restaurant / Bar / Piscine" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Date & heure</Label>
+              <Input className="mt-1" type="datetime-local" value={form.eventDate} onChange={(e) => setForm((f) => ({ ...f, eventDate: e.target.value }))} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Durée (min)</Label>
+              <Input className="mt-1" type="number" value={form.durationMin} onChange={(e) => setForm((f) => ({ ...f, durationMin: Number(e.target.value) }))} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Prix (FCFA, 0 = gratuit)</Label>
+              <Input className="mt-1" type="number" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: Number(e.target.value) }))} />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Capacité</Label>
+              <Input className="mt-1" type="number" value={form.capacity} onChange={(e) => setForm((f) => ({ ...f, capacity: Number(e.target.value) }))} />
+            </div>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button onClick={handleSave} disabled={saving} size="sm">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editing ? 'Modifier' : 'Créer'}
+            </Button>
+            <Button onClick={resetForm} variant="outline" size="sm">Annuler</Button>
+          </div>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="size-6 animate-spin text-[#1A1A1A]/30" />
+        </div>
+      ) : events.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#EAE5DC] p-8 text-center">
+          <CalendarHeart className="mx-auto size-8 text-[#1A1A1A]/20" />
+          <p className="mt-2 text-sm font-semibold text-[#1A1A1A]/60">Aucun événement</p>
+          <p className="text-xs text-[#1A1A1A]/40">Cliquez sur « Nouvel événement » pour commencer.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {events.map((ev) => {
+            const isPast = new Date(ev.eventDate) < new Date()
+            return (
+              <div key={ev.id} className={cn('flex items-center gap-3 rounded-xl border p-3', ev.isActive ? 'border-[#EAE5DC] bg-white' : 'border-[#EAE5DC]/50 bg-[#F8F6F2] opacity-60')}>
+                <span className="text-2xl">{ev.emoji}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#1A1A1A]">{ev.title}</p>
+                  <p className="truncate text-[10px] text-[#1A1A1A]/50">
+                    {fmtDate(ev.eventDate)} · {ev.location ?? '—'} · {ev.price > 0 ? `${ev.price.toLocaleString('fr-FR')} FCFA` : 'Gratuit'}
+                  </p>
+                  <p className="text-[10px] text-[#1A1A1A]/40">
+                    <UsersIcon className="inline size-3" /> {ev.participantCount}/{ev.capacity} participants
+                    {isPast && ' · passé'}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button onClick={() => toggleActive(ev)} title={ev.isActive ? 'Désactiver' : 'Activer'} className="rounded-lg p-1.5 text-[#1A1A1A]/40 hover:bg-[#EAE5DC]">
+                    <ToggleLeft className={cn('size-4', ev.isActive && 'text-[#10B981]')} />
+                  </button>
+                  <button onClick={() => startEdit(ev)} title="Modifier" className="rounded-lg p-1.5 text-[#1A1A1A]/40 hover:bg-[#EAE5DC]">
+                    <Pencil className="size-4" />
+                  </button>
+                  <button onClick={() => handleDelete(ev)} title="Supprimer" className="rounded-lg p-1.5 text-red-500/60 hover:bg-red-50">
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

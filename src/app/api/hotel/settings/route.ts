@@ -50,6 +50,13 @@ function serializeHotel(h: {
   seoKeywords: string | null
   wifiNetwork: string | null
   wifiPassword: string | null
+  breakfastHours: string | null
+  restaurantHours: string | null
+  roomServiceHours: string | null
+  barHours: string | null
+  poolHours: string | null
+  spaHours: string | null
+  receptionHours: string | null
 }) {
   return {
     id: h.id,
@@ -77,6 +84,13 @@ function serializeHotel(h: {
     seoKeywords: h.seoKeywords,
     wifiNetwork: h.wifiNetwork,
     wifiPassword: h.wifiPassword,
+    breakfastHours: h.breakfastHours,
+    restaurantHours: h.restaurantHours,
+    roomServiceHours: h.roomServiceHours,
+    barHours: h.barHours,
+    poolHours: h.poolHours,
+    spaHours: h.spaHours,
+    receptionHours: h.receptionHours,
   }
 }
 
@@ -131,6 +145,14 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.seoKeywords === 'string') data.seoKeywords = b.seoKeywords.trim().slice(0, 500) || null
   if (typeof b.wifiNetwork === 'string') data.wifiNetwork = b.wifiNetwork.trim().slice(0, 80) || null
   if (typeof b.wifiPassword === 'string') data.wifiPassword = b.wifiPassword.trim().slice(0, 80) || null
+  // Horaires des services
+  if (typeof b.breakfastHours === 'string') data.breakfastHours = b.breakfastHours.trim().slice(0, 80) || null
+  if (typeof b.restaurantHours === 'string') data.restaurantHours = b.restaurantHours.trim().slice(0, 80) || null
+  if (typeof b.roomServiceHours === 'string') data.roomServiceHours = b.roomServiceHours.trim().slice(0, 80) || null
+  if (typeof b.barHours === 'string') data.barHours = b.barHours.trim().slice(0, 80) || null
+  if (typeof b.poolHours === 'string') data.poolHours = b.poolHours.trim().slice(0, 80) || null
+  if (typeof b.spaHours === 'string') data.spaHours = b.spaHours.trim().slice(0, 80) || null
+  if (typeof b.receptionHours === 'string') data.receptionHours = b.receptionHours.trim().slice(0, 80) || null
 
   if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
 
