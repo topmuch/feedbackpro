@@ -45,6 +45,7 @@ async function callModel(
   messages: ChatMessage[],
   timeoutMs: number,
   maxTokens: number,
+  jsonMode?: boolean,
 ): Promise<OpenRouterResult | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -63,6 +64,7 @@ async function callModel(
         messages,
         max_tokens: maxTokens,
         temperature: 0.6,
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
       signal: controller.signal,
     })
@@ -109,15 +111,16 @@ async function callModel(
  */
 export async function openrouterChat(
   messages: ChatMessage[],
-  opts?: { timeoutMs?: number; maxTokens?: number },
+  opts?: { timeoutMs?: number; maxTokens?: number; jsonMode?: boolean },
 ): Promise<OpenRouterResult | null> {
   if (!hasOpenRouter()) return null
 
   const timeoutMs = opts?.timeoutMs ?? 30_000
   const maxTokens = opts?.maxTokens ?? 1000 // assez large pour les modèles à raisonnement
+  const jsonMode = opts?.jsonMode ?? false
 
   for (const model of FREE_MODELS) {
-    const result = await callModel(model, messages, timeoutMs, maxTokens)
+    const result = await callModel(model, messages, timeoutMs, maxTokens, jsonMode)
     if (result) return result
   }
   console.error('[openrouter] tous les modèles gratuits ont échoué')

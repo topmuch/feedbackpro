@@ -34,7 +34,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ file
   const mimeType = MIME_BY_EXT[ext] ?? 'application/octet-stream'
 
   // Chercher le fichier dans les répertoires possibles
+  // /app/data/uploads = volume persistant Docker (survit aux rebuilds)
   const possiblePaths = [
+    '/app/data/uploads/' + file,
     path.join(process.cwd(), 'public', 'uploads', file),
     path.join(process.cwd(), '.next', 'standalone', 'public', 'uploads', file),
   ]

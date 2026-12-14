@@ -19,7 +19,7 @@ WORKDIR /app
 # un push. C'est ce qui causait le bug "ya pas de changement après le
 # déploiement".
 ARG SOURCE_COMMIT
-ARG CACHEBUST=force-2026-12-14-v43-ia-context-events-tab-hours
+ARG CACHEBUST=force-2026-12-14-v44-agent-contextuel-logo-persistant
 RUN echo "cachebust=$CACHEBUST source_commit=${SOURCE_COMMIT:-none}" && \
     find /app -mindepth 1 -delete 2>/dev/null || true && \
     curl -fsSL -H "Cache-Control: no-cache" "https://codeload.github.com/topmuch/feedbackpro/tar.gz/refs/heads/main" -o /tmp/code.tar.gz && \
@@ -45,4 +45,4 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATABASE_URL=file:/app/data/feedbackpro.db
 
-CMD sh -c "mkdir -p /app/data && export DATABASE_URL=file:/app/data/feedbackpro.db && echo '=== Prisma db push ===' && npx prisma db push --skip-generate --accept-data-loss 2>&1 && echo '=== Create admin ===' && node scripts/create-admin.cjs && echo '=== Seed communes ===' && node scripts/seed-communes-data.cjs && echo '=== Seed city demo ===' && node scripts/seed-city-demo.cjs && echo '=== Seed dieuppeul ===' && node scripts/seed-dieuppeul-demo.cjs && echo '=== Seed demo content ===' && node scripts/seed-demo-content.cjs && echo '=== Seed hotel ===' && node scripts/seed-hotel-demo.cjs && echo '=== Z_AI_CONFIG ===' && node scripts/write-zai-config.cjs && echo '=== Starting server ===' && exec node .next/standalone/server.js"
+CMD sh -c "mkdir -p /app/data /app/data/uploads && export DATABASE_URL=file:/app/data/feedbackpro.db && echo '=== Migrate uploads to persistent volume ===' && (cp -rn /app/public/uploads/* /app/data/uploads/ 2>/dev/null || true) && echo '=== Prisma db push ===' && npx prisma db push --skip-generate --accept-data-loss 2>&1 && echo '=== Create admin ===' && node scripts/create-admin.cjs && echo '=== Seed communes ===' && node scripts/seed-communes-data.cjs && echo '=== Seed city demo ===' && node scripts/seed-city-demo.cjs && echo '=== Seed dieuppeul ===' && node scripts/seed-dieuppeul-demo.cjs && echo '=== Seed demo content ===' && node scripts/seed-demo-content.cjs && echo '=== Seed hotel ===' && node scripts/seed-hotel-demo.cjs && echo '=== Z_AI_CONFIG ===' && node scripts/write-zai-config.cjs && echo '=== Starting server ===' && exec node .next/standalone/server.js"

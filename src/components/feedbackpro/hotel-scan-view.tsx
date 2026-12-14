@@ -1697,7 +1697,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
-  if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} setView={setView} currentPage={view} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
   if (view === 'events') return <EventsView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
@@ -5582,9 +5582,18 @@ function VoiceReviewView({ qrToken, location, onBack }: { qrToken: string; locat
 // chips de suggestions rapides, état de chargement pendant l'appel.
 // ============================================================
 
+interface AiSuggestion {
+  label: string
+  action: 'navigate' | 'call' | 'open_form'
+  target?: string
+  phone?: string
+  data?: string
+}
+
 interface AiMessage {
   role: 'user' | 'assistant'
   content: string
+  suggestions?: AiSuggestion[]
 }
 
 const AI_QUICK_SUGGESTIONS = [
@@ -5594,12 +5603,17 @@ const AI_QUICK_SUGGESTIONS = [
   'Le Wi-Fi ?',
 ]
 
-function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => void }) {
+function AIConciergeView({ qrToken, onBack, setView, currentPage }: { qrToken: string; onBack: () => void; setView: (v: RoomView) => void; currentPage: string }) {
   const { p } = useContext(HotelThemeCtx)
   const [messages, setMessages] = useState<AiMessage[]>([
     {
       role: 'assistant',
-      content: 'Bonjour 👋 Je suis Aminata, votre assistante virtuelle. Comment puis-je vous aider aujourd\'hui ?',
+      content: 'Bonjour 👋 Je suis Aminata, votre assistante IA. Posez-moi vos questions — je peux aussi vous ouvrir directement les services de l\'hôtel !',
+      suggestions: [
+        { label: '🍽️ Room Service', action: 'navigate', target: 'menu' },
+        { label: '📋 Mon séjour', action: 'navigate', target: 'orders' },
+        { label: '🎉 Événements', action: 'navigate', target: 'events' },
+      ],
     },
   ])
   const [input, setInput] = useState('')
@@ -5611,6 +5625,18 @@ function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => v
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [messages, loading])
+
+  // Exécute une action suggérée par l'IA (navigate, call, open_form)
+  const handleSuggestion = (sug: AiSuggestion) => {
+    if (sug.action === 'call' && (sug.phone || sug.data)) {
+      window.location.href = `tel:${sug.phone || sug.data}`
+      return
+    }
+    if ((sug.action === 'navigate' || sug.action === 'open_form') && sug.target) {
+      setView(sug.target as RoomView)
+      return
+    }
+  }
 
   const send = async (text: string) => {
     const trimmed = text.trim()
@@ -5628,14 +5654,23 @@ function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => v
       const res = await fetch('/api/hotel/ai-concierge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qrToken, message: trimmed, history }),
+        body: JSON.stringify({ qrToken, message: trimmed, history, page: currentPage }),
       })
       const json = await res.json()
-      const reply: string = json?.ok
-        ? (json.data?.response ?? 'Désolée, je n\'ai pas pu répondre.')
-        : (json?.error ?? 'Assistant indisponible pour le moment.')
-      setMessages([...newMessages, { role: 'assistant', content: reply }])
-      try { parler(reply) } catch { /* ignore */ }
+      if (json?.ok && json.data) {
+        const data = json.data as { response: string; suggestions?: AiSuggestion[]; action?: { type: string; target?: string; phone?: string } | null }
+        const reply = data.response || 'Désolée, je n\'ai pas pu répondre.'
+        const suggestions = Array.isArray(data.suggestions) ? data.suggestions : []
+        setMessages([...newMessages, { role: 'assistant', content: reply, suggestions }])
+        try { parler(reply) } catch { /* ignore */ }
+        // Auto-exécute l'action si l'IA en propose une (navigate uniquement, pas call auto)
+        if (data.action?.type === 'navigate' && data.action.target) {
+          setTimeout(() => setView(data.action!.target as RoomView), 1500)
+        }
+      } else {
+        const errMsg = json?.error ?? 'Assistant indisponible pour le moment.'
+        setMessages([...newMessages, { role: 'assistant', content: errMsg }])
+      }
     } catch {
       const errMsg = 'Connexion impossible. Vérifiez votre réseau et réessayez.'
       setMessages([...newMessages, { role: 'assistant', content: errMsg }])
@@ -5655,14 +5690,14 @@ function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => v
         </span>
         <div>
           <h2 className={cn('text-lg font-bold', p.textMain)}>Assistant IA</h2>
-          <p className={cn('text-[10px]', p.textSoft)}>Aminata — réponds à vos questions en français</p>
+          <p className={cn('text-[10px]', p.textSoft)}>Aminata — votre agente contextuelle</p>
         </div>
       </div>
 
       {/* Bulles de conversation */}
       <div ref={scrollRef} className={cn('flex-1 space-y-2.5 overflow-y-auto rounded-3xl p-3', p.card)}>
         {messages.map((m, i) => (
-          <div key={i} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+          <div key={i} className={cn('flex flex-col', m.role === 'user' ? 'items-end' : 'items-start')}>
             <div
               className={cn(
                 'max-w-[82%] rounded-2xl px-3.5 py-2 text-xs whitespace-pre-wrap break-words',
@@ -5673,6 +5708,25 @@ function AIConciergeView({ qrToken, onBack }: { qrToken: string; onBack: () => v
             >
               {m.content}
             </div>
+            {/* Boutons d'action suggérés par l'IA */}
+            {m.suggestions && m.suggestions.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {m.suggestions.map((sug, j) => (
+                  <button
+                    key={j}
+                    onClick={() => handleSuggestion(sug)}
+                    className={cn(
+                      'rounded-full px-3 py-1.5 text-[11px] font-bold transition active:scale-95',
+                      sug.action === 'call'
+                        ? 'bg-[#DC2626] text-white'
+                        : cn(p.chip, p.textMain),
+                    )}
+                  >
+                    {sug.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
         {loading && (

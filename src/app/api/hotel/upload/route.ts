@@ -121,12 +121,15 @@ export async function POST(req: NextRequest) {
     // Lire le buffer UNE FOIS (arrayBuffer ne peut être consommé qu'une fois)
     const buffer = Buffer.from(await file.arrayBuffer())
 
-    // En production (standalone), le serveur sert les fichiers statiques
-    // depuis .next/standalone/public/. En dev, depuis public/.
-    // On écrit dans les deux répertoires pour couvrir tous les cas.
+    // En production Docker (Coolify), /app/data est un VOLUME PERSISTANT
+    // qui survit aux rebuilds. On y stocke les uploads pour qu'ils ne
+    // soient pas effacés à chaque mise à jour (le Dockerfile fait
+    // `find /app -mindepth 1 -delete` puis re-télécharge le code).
+    // En dev local, on retombe sur public/uploads/.
     const dirs = [
-      path.join(process.cwd(), 'public', 'uploads'),
-      path.join(process.cwd(), '.next', 'standalone', 'public', 'uploads'),
+      '/app/data/uploads',                                    // production (persistant)
+      path.join(process.cwd(), 'public', 'uploads'),          // dev local
+      path.join(process.cwd(), '.next', 'standalone', 'public', 'uploads'), // standalone fallback
     ]
     for (const dir of dirs) {
       try {
