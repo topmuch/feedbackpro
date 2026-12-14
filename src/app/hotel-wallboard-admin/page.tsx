@@ -391,15 +391,23 @@ export default function HotelWallboardAdmin() {
           const newBookings = bookings.filter((b) => !seenBookingIdsRef.current.has(b.id))
           if (newOrders.length > 0) {
             playDing()
-            announce(`Nouvelle commande ${newOrders[0].orderRef}.`)
+            const o = newOrders[0]
+            const locTxt = `${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef}`.trim()
+            announce(`Nouvelle commande de la ${locTxt}.`)
           }
           if (newRequests.length > 0) {
             playDing()
-            announce(`Nouvelle demande ${newRequests[0].type}.`)
+            const r = newRequests[0]
+            const typeFr = REQUEST_TYPE_LABELS[r.type] ?? r.type
+            const locTxt = r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}`.trim() : ''
+            announce(`Nouvelle demande${locTxt ? ` de la ${locTxt}.` : ''} ${typeFr}.`)
           }
           if (newIncidents.length > 0) {
             playDing()
-            announce(`Nouveau signalement ${newIncidents[0].type}.`)
+            const i = newIncidents[0]
+            const typeFr = INCIDENT_TYPE_LABELS[i.type] ?? i.type
+            const locTxt = i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}`.trim() : ''
+            announce(`Nouveau signalement${locTxt ? ` de la ${locTxt}.` : ''} ${typeFr}.`)
           }
           if (newMessages.length > 0) {
             playDing()
@@ -408,7 +416,8 @@ export default function HotelWallboardAdmin() {
           if (newBookings.length > 0) {
             playDing()
             const bk = newBookings[0]
-            announce(`Nouvelle réservation restaurant : ${bk.guestName}, ${bk.partySize} couverts, ${bk.preferredTime}.`)
+            const roomTxt = bk.roomNumber ? ` Chambre ${bk.roomNumber}.` : ''
+            announce(`Nouvelle réservation restaurant : ${bk.guestName}, ${bk.partySize} couverts, ${bk.preferredTime}.${roomTxt}`)
           }
           if (newAlerts.length > 0) {
             playDing()

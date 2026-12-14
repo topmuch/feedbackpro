@@ -666,12 +666,25 @@ export default function HotelDashboard() {
           speak(`Nouvelle commande de la ${LOC_LABELS[newOrders[0].loc] ?? newOrders[0].loc} ${newOrders[0].locRef}.`)
         }
       }
-      if (newRequests.length > 0) { playDing(); speak(`Nouvelle demande. ${newRequests[0].type}.`) }
-      if (newIncidents.length > 0) { playDing(); speak(`Nouveau signalement. ${newIncidents[0].type}.`) }
+      if (newRequests.length > 0) {
+        playDing()
+        const r = newRequests[0]
+        const typeFr = REQUEST_TYPE_LABELS[r.type] ?? r.type
+        const locFr = r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}`.trim() : ''
+        speak(`Nouvelle demande${locFr ? ` de la ${locFr}.` : ''} ${typeFr}.`)
+      }
+      if (newIncidents.length > 0) {
+        playDing()
+        const i = newIncidents[0]
+        const typeFr = INCIDENT_TYPE_LABELS[i.type] ?? i.type
+        const locFr = i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}`.trim() : ''
+        speak(`Nouveau signalement${locFr ? ` de la ${locFr}.` : ''} ${typeFr}.`)
+      }
       if (newAlerts.length > 0) {
         playDing()
         const info = ALERT_TYPE_INFO[newAlerts[0].type]
-        speak(`Notification client. ${info?.label ?? newAlerts[0].type}. ${newAlerts[0].loc ?? ''} ${newAlerts[0].locRef ?? ''}.`)
+        const locFr = newAlerts[0].loc ? `${LOC_LABELS[newAlerts[0].loc] ?? newAlerts[0].loc} ${newAlerts[0].locRef ?? ''}`.trim() : ''
+        speak(`Notification client. ${info?.label ?? newAlerts[0].type}${locFr ? `. ${locFr}` : ''}.`)
       }
       // Nouveaux avis vocaux (capsules) — sonore si l'hôtelier a activé le
       // bouton « Notification » de l'onglet Avis vocal (persisté).

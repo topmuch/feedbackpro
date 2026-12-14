@@ -170,10 +170,22 @@ export async function POST(req: NextRequest) {
     preferredTime?: unknown
     guestName?: unknown
     guestPhone?: unknown
+    pin?: unknown
   }
 
   if (typeof b.qrToken !== 'string' || b.qrToken.trim().length === 0) {
     return fail('qrToken requis', 400)
+  }
+
+  // Vérifier le PIN si la chambre en a un (sécurité minibar/inventaire)
+  const location = await db.hotelLocation.findUnique({ where: { qrToken: b.qrToken.trim() } })
+  if (!location) return fail('Emplacement introuvable', 404)
+
+  if (location.loc === 'room' && location.roomPin) {
+    const pin = typeof b.pin === 'string' ? b.pin.trim().slice(0, 4) : ''
+    if (!pin || pin !== location.roomPin) {
+      return fail('Code PIN requis', 403, { needPin: true })
+    }
   }
 
   if (typeof b.type !== 'string' || !VALID_TYPES.has(b.type)) {
@@ -200,12 +212,7 @@ export async function POST(req: NextRequest) {
       ? b.guestPhone.trim().slice(0, 30)
       : null
 
-  const location = await db.hotelLocation.findUnique({
-    where: { qrToken: b.qrToken.trim() },
-  })
-  if (!location) {
-    return fail('Emplacement introuvable pour ce qrToken', 404)
-  }
+  // location déjà récupéré + vérifié ci-dessus (PIN check)
 
   const requestRef = await genUniqueRequestRef()
   if (!requestRef) {

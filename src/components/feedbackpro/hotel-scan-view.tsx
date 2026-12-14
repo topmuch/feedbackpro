@@ -2436,11 +2436,15 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   // Déclaration de consommation : itemId → qty
   const [consumed, setConsumed] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
-  // Onglet actif : consommation ou inventaire
-  const [tab, setTab] = useState<'consume' | 'inventory'>('consume')
+  // Onglet actif : consommation, inventaire, ou consommés
+  const [tab, setTab] = useState<'consume' | 'inventory' | 'consumed'>('consume')
   // Inventaire : itemId → 'present' | 'missing' | null (non coché)
   const [inventory, setInventory] = useState<Record<string, 'present' | 'missing'>>({})
   const [invBusy, setInvBusy] = useState(false)
+  // PIN code : requis pour consommation + inventaire (sécurité chambre)
+  const [pinPrompt, setPinPrompt] = useState<null | 'consume' | 'inventory'>(null)
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState(false)
   // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
   const [minibarFavs, setMinibarFavs] = useState<Set<string>>(new Set())
   const toggleMinibarFav = (id: string) => {
@@ -2465,8 +2469,16 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
     })
   }
 
-  const declare = async () => {
+  const declare = () => {
     if (!hasDeclaration) return
+    setPinPrompt('consume')
+    setPinInput('')
+    setPinError(false)
+  }
+
+  // Soumet la consommation avec le PIN (appelé après saisie du PIN)
+  const declareWithPin = async () => {
+    if (pinInput.length !== 4) { setPinError(true); return }
     setBusy(true)
     try {
       const lines = items
@@ -2481,6 +2493,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
           total: declareTotal,
           paymentMode: 'room',
           channel: 'minibar',
+          pin: pinInput,
           notes: 'Déclaration minibar par le client (facturée au check-out)',
           guestName: location.guestName ?? undefined,
         }),
@@ -2490,7 +2503,10 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         toast({ title: 'Consommation déclarée', description: `Ajouté à votre chambre · ${formatFCFA(declareTotal)}` })
         try { parler('Consommation enregistrée. Elle sera ajoutée à votre note de séjour, merci.') } catch { /* ignore */ }
         setConsumed({})
+        setPinPrompt(null)
         await refresh()
+      } else if (json?.needPin) {
+        setPinError(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
@@ -2534,16 +2550,26 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
     }
   }
 
-  // Soumettre l'inventaire (items manquants → signalement à la réception)
-  const submitInventory = async () => {
+  // Soumettre l'inventaire — exige le PIN d'abord
+  const submitInventory = () => {
     const missing = items.filter((i) => inventory[i.id] === 'missing')
     const present = items.filter((i) => inventory[i.id] === 'present')
     if (missing.length === 0 && present.length === 0) {
       toast({ title: 'Cochez les produits', description: 'Indiquez ce qui est présent ou manquant.' })
       return
     }
+    setPinPrompt('inventory')
+    setPinInput('')
+    setPinError(false)
+  }
+
+  // Soumet l'inventaire avec le PIN (appelé après saisie)
+  const submitInventoryWithPin = async () => {
+    if (pinInput.length !== 4) { setPinError(true); return }
     setInvBusy(true)
     try {
+      const missing = items.filter((i) => inventory[i.id] === 'missing')
+      const present = items.filter((i) => inventory[i.id] === 'present')
       const details = missing.length > 0
         ? `Inventaire minibar — MANQUANTS : ${missing.map((i) => i.name).join(', ')}${present.length > 0 ? ` | PRÉSENTS : ${present.map((i) => i.name).join(', ')}` : ''}`
         : `Inventaire minibar — tous les produits cochés présents (${present.length}/${items.length})`
@@ -2554,6 +2580,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
           qrToken,
           type: 'other',
           details,
+          pin: pinInput,
           guestName: location.guestName ?? undefined,
         }),
       })
@@ -2562,6 +2589,9 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         toast({ title: 'Inventaire envoyé', description: `Réf ${json.data.request?.requestRef ?? ''} — la réception vérifie.` })
         try { parler('Inventaire envoyé à la réception. Merci.') } catch { /* ignore */ }
         setInventory({})
+        setPinPrompt(null)
+      } else if (json?.needPin) {
+        setPinError(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
@@ -2594,19 +2624,25 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         </div>
       ) : (
         <>
-          {/* Onglets : Consommation / Inventaire */}
+          {/* Onglets : Consommation / Inventaire / Produits consommés */}
           <div className="flex gap-2">
             <button
               onClick={() => setTab('consume')}
-              className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', tab === 'consume' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
+              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'consume' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
             >
               🥤 Consommation
             </button>
             <button
               onClick={() => setTab('inventory')}
-              className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', tab === 'inventory' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
+              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'inventory' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
             >
               📋 Inventaire
+            </button>
+            <button
+              onClick={() => setTab('consumed')}
+              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'consumed' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
+            >
+              🧾 Consommés
             </button>
           </div>
 
@@ -2655,6 +2691,41 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
                 {invBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
                 Envoyer l&apos;inventaire à la réception
               </button>
+            </div>
+          ) : tab === 'consumed' ? (
+            /* --- Onglet Produits consommés : historique du séjour --- */
+            <div className="space-y-3">
+              <div className={cn('rounded-2xl p-3', p.card)}>
+                <p className={cn('text-xs font-bold', p.textMain)}>Vos consommations minibar du séjour</p>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Total : {formatFCFA(minibarTotal)} — facturé au check-out</p>
+              </div>
+              {minibarOrders.length === 0 ? (
+                <div className={cn('rounded-2xl p-6 text-center', p.card)}>
+                  <p className="text-3xl mb-2">🧾</p>
+                  <p className={cn('text-sm font-bold', p.textMain)}>Aucune consommation pour le moment</p>
+                  <p className={cn('mt-1 text-[10px]', p.textSoft)}>Déclarez vos consommations dans l&apos;onglet « Consommation ».</p>
+                </div>
+              ) : (
+                minibarOrders.map((o) => (
+                  <div key={o.id} className={cn('rounded-2xl p-3', p.card)}>
+                    <div className="flex items-center justify-between">
+                      <span className={cn('text-[10px] font-bold', p.textSoft)}>{o.orderRef}</span>
+                      <span className={cn('text-xs font-extrabold', p.textMain)}>{formatFCFA(o.total)}</span>
+                    </div>
+                    <div className={cn('mt-1.5 space-y-1')}>
+                      {(o.items ?? []).map((it, j) => (
+                        <div key={j} className={cn('flex items-center justify-between text-[11px]', p.textSoft)}>
+                          <span>{it.qty > 1 ? `${it.qty}× ` : ''}{it.name}</span>
+                          <span>{formatFCFA(it.price * (it.qty ?? 1))}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className={cn('mt-1.5 text-[9px]', p.textFaint)}>
+                      {new Date(o.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} · {o.status === 'served' ? 'servie' : o.status === 'ready' ? 'prête' : o.status}
+                    </p>
+                  </div>
+                ))
+              )}
             </div>
           ) : (
             <>
@@ -2747,6 +2818,52 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
           </>
           )}
         </>
+      )}
+
+      {/* Modal PIN — requis pour consommation + inventaire */}
+      {pinPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setPinPrompt(null)}>
+          <div className={cn('mx-4 w-full max-w-xs rounded-3xl p-5 shadow-2xl', p.card)} onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 text-center">
+              <span className="mb-2 inline-flex size-12 items-center justify-center rounded-full bg-[#A855F7]/15">
+                <KeyRound className="size-6 text-[#A855F7]" />
+              </span>
+              <h3 className={cn('text-sm font-bold', p.textMain)}>Code PIN chambre</h3>
+              <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>
+                {pinPrompt === 'consume' ? 'Saisissez votre PIN pour valider la consommation.' : 'Saisissez votre PIN pour valider l\'inventaire.'}
+              </p>
+            </div>
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={4}
+              autoFocus
+              value={pinInput}
+              onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4)); setPinError(false) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { void (pinPrompt === 'consume' ? declareWithPin() : submitInventoryWithPin()) } }}
+              className={cn('w-full rounded-xl border px-4 py-3 text-center text-2xl font-black tracking-[0.5em]', p.input, pinError && 'border-[#DC2626]')}
+              placeholder="••••"
+            />
+            {pinError && (
+              <p className="mt-1.5 text-center text-[10px] font-bold text-[#DC2626]">PIN incorrect. Réessayez.</p>
+            )}
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => setPinPrompt(null)}
+                className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold', p.btnOutline)}
+              >
+                Annuler
+              </button>
+              <button
+                onClick={() => { void (pinPrompt === 'consume' ? declareWithPin() : submitInventoryWithPin()) }}
+                disabled={pinInput.length !== 4 || busy || invBusy}
+                className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50', p.btnTurquoise, 'text-white')}
+              >
+                {(busy || invBusy) ? <Loader2 className="mx-auto size-4 animate-spin" /> : 'Valider'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
