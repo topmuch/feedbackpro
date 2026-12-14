@@ -929,7 +929,7 @@ export default function HotelDashboard() {
     // mobile (aside fixed) et le backdrop fixed ne sont pas affectés par le clip.
     // .dash-rounded restaure les arrondis (voir globals.css) pour ce dashboard uniquement.
     // .hotel-dark active le mode sombre (tokens + couleurs réinterprétées, voir globals.css).
-    <div className={cn('dash-rounded flex h-dvh overflow-hidden bg-[#EEF1F8]', darkMode && 'hotel-dark')}>
+    <div className={cn('hotel-dashboard-root dash-rounded flex h-dvh overflow-hidden bg-[#F3EFFA]', darkMode && 'hotel-dark')}>
       {/* Backdrop mobile — ferme le rail */}
       {sidebarOpen && (
         <button
@@ -1144,9 +1144,9 @@ export default function HotelDashboard() {
               onClick={toggleDarkMode}
               title={darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'}
               aria-label={darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#EEF1F8]"
+              className="flex size-9 items-center justify-center rounded-full transition hover:bg-[#A855F7]/10"
             >
-              {darkMode ? <Sun className="size-4 text-[#F59E0B]" /> : <Moon className="size-4 text-[#1D2B64]" />}
+              {darkMode ? <Sun className="size-4 text-[#F59E0B]" /> : <Moon className="size-4 text-[#7C3AED]" />}
             </button>
             <button
               onClick={() => setActiveNav('overview')}

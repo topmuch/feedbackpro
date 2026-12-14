@@ -870,3 +870,89 @@ body {
 .vip-dark .border-\[\#efe7e0\] { border-color: rgba(201, 169, 97, 0.18) !important; }
 /* Gradient décoratif du filet sidebar : invisible sur fond sombre */
 .vip-dark .via-white\/10 { --tw-gradient-via: rgba(201, 169, 97, 0.12) !important; }
+
+/* ============================================================
+   HÔTEL — Violet Premium Dark Mode (.hotel-dark)
+   ------------------------------------------------------------
+   Quand .hotel-dark est sur le root du dashboard, les couleurs
+   claires sont remplacées par des teintes violet sombre luxueux.
+   Palette : #0F0820 (page) / #1E1235 (cards) / #E8DFF5 (texte)
+              #A855F7 (accent violet) / #2D1B4E (buttons)
+   ============================================================ */
+
+/* --- Page background --- */
+.hotel-dark { background-color: #0F0820 !important; }
+.hotel-dark .bg-\[\#EEF1F8\] { background-color: #0F0820 !important; }
+.hotel-dark .bg-\[\#F8F6F2\] { background-color: #1A0B2E !important; }
+.hotel-dark .bg-\[\#F5F3EE\] { background-color: #1A0B2E !important; }
+
+/* --- Cards : white → dark violet --- */
+.hotel-dark .bg-white { background-color: #1E1235 !important; }
+.hotel-dark .bg-white\/80 { background-color: rgba(30, 18, 53, 0.82) !important; }
+.hotel-dark .bg-white\/85 { background-color: rgba(30, 18, 53, 0.85) !important; }
+.hotel-dark .bg-white\/90 { background-color: rgba(30, 18, 53, 0.9) !important; }
+.hotel-dark .bg-white\/95 { background-color: rgba(30, 18, 53, 0.95) !important; }
+.hotel-dark .bg-white\/55 { background-color: rgba(30, 18, 53, 0.55) !important; }
+
+/* --- Soft backgrounds --- */
+.hotel-dark .bg-\[\#EAE5DC\] { background-color: rgba(168, 85, 247, 0.12) !important; }
+.hotel-dark .bg-\[\#EAE5DC\]\/50 { background-color: rgba(168, 85, 247, 0.08) !important; }
+.hotel-dark .bg-\[\#F8F6F2\]\/50 { background-color: rgba(168, 85, 247, 0.06) !important; }
+.hotel-dark .bg-\[\#0C1F17\]\/\[0\.04\] { background-color: rgba(168, 85, 247, 0.06) !important; }
+.hotel-dark .bg-\[\#0C1F17\]\/\[0\.06\] { background-color: rgba(168, 85, 247, 0.08) !important; }
+.hotel-dark .bg-\[\#0C1F17\]\/\[0\.08\] { background-color: rgba(168, 85, 247, 0.1) !important; }
+
+/* --- Text : dark → light violet --- */
+.hotel-dark .text-\[\#1D2B64\] { color: #E8DFF5 !important; }
+.hotel-dark .text-\[\#1D2B64\]\/55 { color: rgba(232, 223, 245, 0.55) !important; }
+.hotel-dark .text-\[\#1D2B64\]\/60 { color: rgba(232, 223, 245, 0.6) !important; }
+.hotel-dark .text-\[\#1A1A1A\] { color: #E8DFF5 !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/40 { color: rgba(232, 223, 245, 0.4) !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/50 { color: rgba(232, 223, 245, 0.5) !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/55 { color: rgba(232, 223, 245, 0.55) !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/60 { color: rgba(232, 223, 245, 0.6) !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/70 { color: rgba(232, 223, 245, 0.7) !important; }
+.hotel-dark .text-\[\#1A1A1A\]\/80 { color: rgba(232, 223, 245, 0.8) !important; }
+
+/* --- Borders : light → violet subtle --- */
+.hotel-dark .border-\[\#EAE5DC\] { border-color: rgba(168, 85, 247, 0.15) !important; }
+.hotel-dark .border-\[\#EAE5DC\]\/50 { border-color: rgba(168, 85, 247, 0.1) !important; }
+.hotel-dark .border-\[\#131C4E\]\/10 { border-color: rgba(168, 85, 247, 0.12) !important; }
+.hotel-dark .border-\[\#1A1A1A\]\/10 { border-color: rgba(168, 85, 247, 0.12) !important; }
+.hotel-dark .border-\[\#1A1A1A\]\/5 { border-color: rgba(168, 85, 247, 0.08) !important; }
+.hotel-dark .border-black\/5 { border-color: rgba(168, 85, 247, 0.1) !important; }
+.hotel-dark .border-black\/10 { border-color: rgba(168, 85, 247, 0.15) !important; }
+
+/* --- Inputs : white bg → dark --- */
+.hotel-dark input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+.hotel-dark textarea,
+.hotel-dark select {
+  background-color: rgba(168, 85, 247, 0.08) !important;
+  color: #E8DFF5 !important;
+  border-color: rgba(168, 85, 247, 0.2) !important;
+}
+.hotel-dark input::placeholder,
+.hotel-dark textarea::placeholder {
+  color: rgba(232, 223, 245, 0.35) !important;
+}
+
+/* --- Accent colors stay vibrant --- */
+.hotel-dark .text-\[\#A855F7\],
+.hotel-dark .text-\[\#7C3AED\] { color: #C084FC !important; }
+.hotel-dark .text-\[\#2F3EA8\] { color: #A855F7 !important; }
+.hotel-dark .bg-\[\#2F3EA8\] { background-color: #7C3AED !important; }
+.hotel-dark .bg-\[\#2F3EA8\]\/10 { background-color: rgba(168, 85, 247, 0.15) !important; }
+.hotel-dark .bg-\[\#2F3EA8\]\/15 { background-color: rgba(168, 85, 247, 0.12) !important; }
+.hotel-dark .ring-\[\#2F3EA8\]\/15 { --tw-ring-color: rgba(168, 85, 247, 0.15) !important; }
+
+/* --- Misc soft bg --- */
+.hotel-dark .bg-\[\#FFFBEB\] { background-color: rgba(245, 158, 11, 0.12) !important; }
+.hotel-dark .bg-\[\#F59E0B\]\/10 { background-color: rgba(245, 158, 11, 0.12) !important; }
+.hotel-dark .bg-\[\#06B6D4\]\/15 { background-color: rgba(168, 85, 247, 0.12) !important; }
+.hotel-dark .bg-\[\#10B981\]\/10 { background-color: rgba(16, 185, 129, 0.15) !important; }
+.hotel-dark .bg-\[\#DC2626\]\/10 { background-color: rgba(220, 38, 38, 0.15) !important; }
+
+/* --- Light mode violet premium (root background) --- */
+.hotel-dashboard-root:not(.hotel-dark) {
+  background-color: #F3EFFA;
+}
