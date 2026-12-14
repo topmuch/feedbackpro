@@ -261,3 +261,31 @@ export async function PATCH(req: NextRequest) {
 
   return ok({ capsule: serializeCapsule(updated) })
 }
+
+// ============================================================
+// DELETE — supprimer définitivement un avis vocal / capsule
+//   Body JSON : { capsuleId }
+//   (audio conservé sur disque — seul l'enregistrement DB est supprimé)
+// ============================================================
+export async function DELETE(req: NextRequest) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+  const { hotelId } = ctx
+
+  let body: unknown
+  try { body = await req.json() } catch { return fail('Payload JSON invalide', 400) }
+  const b = body as { capsuleId?: unknown }
+
+  if (typeof b.capsuleId !== 'string' || b.capsuleId.trim().length === 0) {
+    return fail('capsuleId requis', 400)
+  }
+
+  const existing = await db.hotelTimeCapsule.findFirst({
+    where: { id: b.capsuleId.trim(), hotelId },
+  })
+  if (!existing) return fail('Avis introuvable', 404)
+
+  await db.hotelTimeCapsule.delete({ where: { id: existing.id } })
+
+  return ok({ deleted: existing.id })
+}

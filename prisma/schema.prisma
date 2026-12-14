@@ -3059,6 +3059,30 @@ model HotelAlert {
   @@index([type])
 }
 
+// --- Objets perdus ou trouvés — registre tenu par la réception ---
+// L'hôtelier enregistre chaque objet perdu ou trouvé (nom, lieu, date,
+// statut). Un objet passe de open (non résolu) à returned (restitué).
+model HotelLostItem {
+  id          String   @id @default(cuid())
+  hotelId     String
+  kind        String   @default("found")      // lost (perdu par un client) | found (trouvé par le personnel)
+  itemName    String                          // "Chargeur iPhone", "Livre"…
+  description String?
+  location    String?                         // "Chambre 302", "Piscine", "Restaurant T5"
+  guestName   String?
+  contact     String?                         // téléphone / email pour restitution
+  status      String   @default("open")       // open | returned | discarded
+  handledBy   String?                         // membre du staff qui gère l'objet
+  photoUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  returnedAt  DateTime?
+
+  @@index([hotelId])
+  @@index([status])
+  @@index([kind])
+}
+
 // --- Capsule Temporelle — message pour le prochain client ---
 model HotelTimeCapsule {
   id          String   @id @default(cuid())

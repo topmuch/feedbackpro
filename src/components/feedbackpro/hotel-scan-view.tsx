@@ -5531,7 +5531,7 @@ function NavigationView({ config, location, onBack, onGoTourism }: {
       <div className="flex items-center gap-2">
         <MapPin className="size-6 text-[#06B6D4]" />
         <div>
-          <h2 className={cn('text-lg font-bold', p.textMain)}>Navigation</h2>
+          <h2 className={cn('text-lg font-bold', p.textMain)}>Où suis-je ?</h2>
           <p className={cn('text-[10px]', p.textSoft)}>Trouvez votre chemin dans l'hôtel</p>
         </div>
       </div>
