@@ -625,18 +625,18 @@ function HotelSplash({ config, mint, phase, onEnter }: {
 
       {/* Contenu central */}
       <div className="relative flex flex-col items-center px-8 text-center">
-        {/* Logo — carré glassmorphism (logo de l'hôtel ou initiale) */}
+        {/* Logo — GRAND cercle glassmorphism (logo de l'hôtel ou initiale) */}
         <div
           className={cn(
-            'flex size-24 items-center justify-center overflow-hidden rounded-[28px] shadow-xl ring-1 backdrop-blur-md transition',
-            mint ? 'bg-white/80 ring-black/10' : 'bg-white/10 ring-white/25',
+            'flex size-36 items-center justify-center overflow-hidden rounded-full shadow-2xl ring-2 backdrop-blur-md transition',
+            mint ? 'bg-white/85 ring-white/60' : 'bg-white/10 ring-white/30',
           )}
         >
           {config?.logoUrl ? (
-            <img src={config.logoUrl} alt={`Logo ${config.name}`} className="size-full object-contain p-2" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+            <img src={config.logoUrl} alt={`Logo ${config.name}`} className="size-full object-contain p-3" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
           ) : null}
           {!config?.logoUrl && (
-            <span className="text-4xl font-black" style={{ color: accent }}>
+            <span className="text-5xl font-black" style={{ color: accent }}>
               {(config?.name || 'H').charAt(0).toUpperCase()}
             </span>
           )}
@@ -1709,18 +1709,20 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   }
 
   // Default: grille de services — VRAIES PHOTOS (rubriques renommées, traduites FR/EN/ES)
+  // Grille de services — ordre voulu par l'hôtelier :
+  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
+  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
   const services = [
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
-    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
-    { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
+    { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
-    { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
   ]
 
   return (
@@ -1864,18 +1866,20 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
         : t('roomAvailable')
 
   // Grille de services (traductions identiques à l'accueil classic)
+  // Grille de services — ordre voulu par l'hôtelier :
+  // Mon séjour → Room service → Minibar → Restaurant → Ménage & spa →
+  // Conciergerie → Signalement → Visiter la ville → Où suis-je ?
   const services = [
+    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
     { id: 'menu', label: t('roomService'), desc: t('orderFood') },
+    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
     { id: 'restaurant', label: t('bookRestaurant'), desc: t('reserveATable') },
     { id: 'services', label: t('housekeeping'), desc: t('roomServices') },
     { id: 'concierge', label: t('concierge'), desc: t('talkReception') },
     { id: 'incidents', label: t('incidents'), desc: t('reportProblem') },
     { id: 'tourism', label: t('visitCity'), desc: t('cityTour') },
-    { id: 'minibar', label: 'Minibar', desc: 'Consommations en chambre' },
-    { id: 'orders', label: 'Mon séjour', desc: 'Historique et dépenses' },
-    { id: 'navigate', label: 'Navigation', desc: 'Trouvez votre chemin' },
+    { id: 'navigate', label: 'Où suis-je ?', desc: 'Retrouvez votre chemin' },
     { id: 'capsule', label: t('capsule'), desc: t('voiceForNext') },
-    { id: 'feedback', label: t('feedback'), desc: t('rateStay') },
   ]
 
   // Titre héro — message flash de l'hôtel sinon titre SEO sinon nom
@@ -1923,7 +1927,7 @@ function MintHome({ config, location, qrToken, lang, weather, greeting, setView 
         {([
           { icon: Zap, target: 'menu' as RoomView, label: 'Commander' },
           { icon: BedDouble, target: 'services' as RoomView, label: 'Ménage / services' },
-          { icon: Star, target: 'feedback' as RoomView, label: 'Noter le séjour' },
+          { icon: ReceiptText, target: 'orders' as RoomView, label: 'Mon séjour' },
         ]).map((a) => (
           <button
             key={a.target}
