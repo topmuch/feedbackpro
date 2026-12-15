@@ -448,7 +448,7 @@ const VOICE_MOD_FILTERS: Array<{ id: 'all' | 'pending' | 'approved' | 'rejected'
 
 type NavId =
   | 'overview' | 'orders' | 'requests' | 'servercalls' | 'incidents' | 'feedback' | 'voicereviews'
-  | 'menu' | 'minibar' | 'events' | 'banner' | 'qrcodes' | 'tourism' | 'lostfound' | 'staff' | 'settings'
+  | 'menu' | 'minibar' | 'events' | 'banner' | 'qrcodes' | 'tourism' | 'lostfound' | 'staff' | 'settings' | 'serviceprices'
   | 'wallboard-kitchen' | 'wallboard-admin' | 'flashalerts' | 'veille'
 
 // Special nav items that open in a new tab (external wallboard pages)
@@ -481,6 +481,7 @@ const NAV_SECTIONS = [
       { id: 'menu' as NavId, label: 'Menu', short: 'Menu', icon: ShoppingBag },
       { id: 'minibar' as NavId, label: 'Minibar', short: 'Minibar', icon: Wine },
       { id: 'events' as NavId, label: 'Événements', short: 'Événements', icon: CalendarHeart },
+      { id: 'serviceprices' as NavId, label: 'Tarifs Services', short: 'Tarifs', icon: BadgePercent },
       { id: 'banner' as NavId, label: 'Bannière', short: 'Bannière', icon: ImageIcon },
       { id: 'qrcodes' as NavId, label: 'QR Codes', short: 'QR', icon: QrCode },
       { id: 'tourism' as NavId, label: 'Tourisme', short: 'Tourisme', icon: MapPinned },
@@ -1268,6 +1269,7 @@ export default function HotelDashboard() {
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
               {activeNav === 'minibar' && <MinibarTab items={minibarItems} onRefresh={loadData} />}
               {activeNav === 'events' && <EventsTab />}
+              {activeNav === 'serviceprices' && <ServicePricesTab />}
               {activeNav === 'banner' && <BannerTab />}
               {activeNav === 'qrcodes' && <QRCodesTab locations={locations} onRefresh={loadData} />}
               {activeNav === 'tourism' && <TourismTab places={touristPlaces} onRefresh={loadData} />}
@@ -6787,6 +6789,360 @@ function EventsTab() {
           })}
         </div>
       )}
+    </div>
+  )
+}
+
+// ============================================================
+// ServicePricesTab — Tarifs Services (Blanchisserie / Spa / Ménage)
+// ------------------------------------------------------------
+// Onglet dashboard permettant à l'hôtelier de visualiser et
+// personnaliser la grille tarifaire des services de chambre.
+//
+// Pour cet MVP, les tarifs sont stockés en localStorage (clé
+// `hotel_service_prices`) — la PWA client utilise les valeurs par
+// défaut. Cet onglet sert d'aperçu / d'aide-mémoire imprimable
+// pour le personnel de réception.
+// ============================================================
+
+const SERVICE_PRICES_STORAGE_KEY = 'hotel_service_prices'
+
+type LaundryPriceRow = { item: string; price: number; delay: string }
+type SpaTreatmentRow = { id: string; label: string; duration: number; price: number }
+type HousekeepingActionRow = { id: string; label: string; emoji: string }
+
+type ServicePricesData = {
+  laundry: LaundryPriceRow[]
+  spa: SpaTreatmentRow[]
+  housekeeping: HousekeepingActionRow[]
+}
+
+const DEFAULT_SERVICE_PRICES: ServicePricesData = {
+  laundry: [
+    { item: 'Chemise', price: 1500, delay: '4h' },
+    { item: 'Pantalon', price: 1800, delay: '12h' },
+    { item: 'Robe', price: 2500, delay: '24h' },
+    { item: 'Costume complet', price: 3000, delay: '24h' },
+    { item: 'Manteau / Veste', price: 3500, delay: '48h' },
+  ],
+  spa: [
+    { id: 'massage_relaxant', label: 'Massage relaxant', duration: 60, price: 25000 },
+    { id: 'massage_profond', label: 'Massage profond', duration: 90, price: 35000 },
+    { id: 'soin_visage', label: 'Soin du visage', duration: 45, price: 20000 },
+    { id: 'gommage_corps', label: 'Gommage corps', duration: 30, price: 15000 },
+    { id: 'enveloppement_algues', label: 'Enveloppement algues', duration: 45, price: 18000 },
+  ],
+  housekeeping: [
+    { id: 'refaire_lit', label: 'Refaire le lit', emoji: '🛏️' },
+    { id: 'serviettes', label: 'Serviettes supplémentaires', emoji: '🧻' },
+    { id: 'produits_toilette', label: 'Produits de toilette', emoji: '🧴' },
+    { id: 'menage_complet', label: 'Ménage complet', emoji: '🧹' },
+    { id: 'ne_pas_deranger', label: 'Ne pas déranger', emoji: '🚫' },
+  ],
+}
+
+function ServicePricesTab() {
+  const { toast } = useToast()
+  const [data, setData] = useState<ServicePricesData>(DEFAULT_SERVICE_PRICES)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  // Chargement depuis localStorage (ou défauts)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SERVICE_PRICES_STORAGE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as ServicePricesData
+        setData({
+          laundry: Array.isArray(parsed.laundry) && parsed.laundry.length > 0 ? parsed.laundry : DEFAULT_SERVICE_PRICES.laundry,
+          spa: Array.isArray(parsed.spa) && parsed.spa.length > 0 ? parsed.spa : DEFAULT_SERVICE_PRICES.spa,
+          housekeeping: Array.isArray(parsed.housekeeping) && parsed.housekeeping.length > 0 ? parsed.housekeeping : DEFAULT_SERVICE_PRICES.housekeeping,
+        })
+      }
+    } catch { /* ignore */ }
+    setLoading(false)
+  }, [])
+
+  const handleSave = () => {
+    setSaving(true)
+    try {
+      localStorage.setItem(SERVICE_PRICES_STORAGE_KEY, JSON.stringify(data))
+      toast({ title: 'Tarifs enregistrés', description: 'Les tarifs ont été sauvegardés localement (aperçu / impression).' })
+    } catch {
+      toast({ title: 'Erreur', description: 'Sauvegarde impossible (localStorage indisponible).', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleReset = () => {
+    if (!confirm('Réinitialiser les tarifs par défaut ? Vos modifications seront perdues.')) return
+    setData(DEFAULT_SERVICE_PRICES)
+    try { localStorage.removeItem(SERVICE_PRICES_STORAGE_KEY) } catch { /* ignore */ }
+    toast({ title: 'Tarifs réinitialisés' })
+  }
+
+  const handlePrint = () => {
+    window.print()
+  }
+
+  // --- Blanchisserie : édition des lignes (article / prix / délai) ---
+  const updateLaundryRow = (idx: number, field: keyof LaundryPriceRow, value: string | number) => {
+    setData((d) => ({
+      ...d,
+      laundry: d.laundry.map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+    }))
+  }
+  const addLaundryRow = () => {
+    setData((d) => ({
+      ...d,
+      laundry: [...d.laundry, { item: 'Nouvel article', price: 1000, delay: '24h' }],
+    }))
+  }
+  const removeLaundryRow = (idx: number) => {
+    setData((d) => ({ ...d, laundry: d.laundry.filter((_, i) => i !== idx) }))
+  }
+
+  // --- Spa : édition des lignes (soin / durée / prix) ---
+  const updateSpaRow = (idx: number, field: keyof SpaTreatmentRow, value: string | number) => {
+    setData((d) => ({
+      ...d,
+      spa: d.spa.map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+    }))
+  }
+  const addSpaRow = () => {
+    setData((d) => ({
+      ...d,
+      spa: [...d.spa, { id: `soin_${Date.now()}`, label: 'Nouveau soin', duration: 60, price: 20000 }],
+    }))
+  }
+  const removeSpaRow = (idx: number) => {
+    setData((d) => ({ ...d, spa: d.spa.filter((_, i) => i !== idx) }))
+  }
+
+  // --- Ménage : édition des actions rapides ---
+  const updateHkRow = (idx: number, field: keyof HousekeepingActionRow, value: string) => {
+    setData((d) => ({
+      ...d,
+      housekeeping: d.housekeeping.map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+    }))
+  }
+  const addHkRow = () => {
+    setData((d) => ({
+      ...d,
+      housekeeping: [...d.housekeeping, { id: `action_${Date.now()}`, label: 'Nouvelle action', emoji: '✨' }],
+    }))
+  }
+  const removeHkRow = (idx: number) => {
+    setData((d) => ({ ...d, housekeeping: d.housekeeping.filter((_, i) => i !== idx) }))
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="size-7 animate-spin text-[#2F3EA8]" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* En-tête + actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#1A1A1A]">
+            <BadgePercent className="size-5 text-[#A855F7]" /> Tarifs des services
+          </h2>
+          <p className="text-xs text-[#1A1A1A]/50">
+            Grille tarifaire affichée sur l&apos;application client (Ménage, Spa, Blanchisserie). Aperçu imprimable pour la réception.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={handlePrint} variant="outline" size="sm">
+            <ExternalLink className="size-4" /> Imprimer
+          </Button>
+          <Button onClick={handleReset} variant="outline" size="sm">
+            <RefreshCw className="size-4" /> Réinitialiser
+          </Button>
+          <Button onClick={handleSave} disabled={saving} size="sm">
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+            Enregistrer
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-lg bg-[#FFF7ED] px-4 py-2 text-[11px] text-[#9A3412]">
+        ℹ️ Pour cet aperçu, les tarifs sont sauvegardés localement dans ce navigateur. La PWA client utilise actuellement les valeurs par défaut.
+      </div>
+
+      {/* Section Blanchisserie */}
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1A1A1A]">
+            <span className="text-lg" aria-hidden>🧺</span> Blanchisserie
+          </h3>
+          <Button onClick={addLaundryRow} variant="outline" size="sm">
+            <Plus className="size-4" /> Article
+          </Button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#EAE5DC] text-[10px] uppercase tracking-wide text-[#1A1A1A]/50">
+                <th className="py-2 pr-2 font-semibold">Article</th>
+                <th className="px-2 py-2 font-semibold">Prix (FCFA)</th>
+                <th className="px-2 py-2 font-semibold">Délai</th>
+                <th className="py-2 pl-2" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {data.laundry.map((row, idx) => (
+                <tr key={idx} className="border-b border-[#F3F0EA] last:border-0">
+                  <td className="py-2 pr-2">
+                    <Input
+                      value={row.item}
+                      onChange={(e) => updateLaundryRow(idx, 'item', e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <Input
+                      type="number"
+                      value={row.price}
+                      onChange={(e) => updateLaundryRow(idx, 'price', Number(e.target.value) || 0)}
+                      className="h-8 w-28 text-xs"
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <Input
+                      value={row.delay}
+                      onChange={(e) => updateLaundryRow(idx, 'delay', e.target.value)}
+                      className="h-8 w-20 text-xs"
+                      placeholder="24h"
+                    />
+                  </td>
+                  <td className="py-2 pl-2 text-right">
+                    <button
+                      onClick={() => removeLaundryRow(idx)}
+                      title="Supprimer"
+                      className="rounded-lg p-1.5 text-red-500/60 hover:bg-red-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section Spa */}
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1A1A1A]">
+            <span className="text-lg" aria-hidden>💆</span> Spa
+          </h3>
+          <Button onClick={addSpaRow} variant="outline" size="sm">
+            <Plus className="size-4" /> Soin
+          </Button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#EAE5DC] text-[10px] uppercase tracking-wide text-[#1A1A1A]/50">
+                <th className="py-2 pr-2 font-semibold">Soin</th>
+                <th className="px-2 py-2 font-semibold">Durée (min)</th>
+                <th className="px-2 py-2 font-semibold">Prix (FCFA)</th>
+                <th className="py-2 pl-2" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {data.spa.map((row, idx) => (
+                <tr key={row.id} className="border-b border-[#F3F0EA] last:border-0">
+                  <td className="py-2 pr-2">
+                    <Input
+                      value={row.label}
+                      onChange={(e) => updateSpaRow(idx, 'label', e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <Input
+                      type="number"
+                      value={row.duration}
+                      onChange={(e) => updateSpaRow(idx, 'duration', Number(e.target.value) || 0)}
+                      className="h-8 w-24 text-xs"
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <Input
+                      type="number"
+                      value={row.price}
+                      onChange={(e) => updateSpaRow(idx, 'price', Number(e.target.value) || 0)}
+                      className="h-8 w-28 text-xs"
+                    />
+                  </td>
+                  <td className="py-2 pl-2 text-right">
+                    <button
+                      onClick={() => removeSpaRow(idx)}
+                      title="Supprimer"
+                      className="rounded-lg p-1.5 text-red-500/60 hover:bg-red-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Section Ménage */}
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1A1A1A]">
+            <span className="text-lg" aria-hidden>🧹</span> Ménage — actions rapides
+          </h3>
+          <Button onClick={addHkRow} variant="outline" size="sm">
+            <Plus className="size-4" /> Action
+          </Button>
+        </div>
+        <div className="space-y-2">
+          {data.housekeeping.map((row, idx) => (
+            <div key={row.id} className="flex items-center gap-2 rounded-lg border border-[#F3F0EA] p-2">
+              <Input
+                value={row.emoji}
+                onChange={(e) => updateHkRow(idx, 'emoji', e.target.value)}
+                className="h-8 w-14 text-center text-base"
+                maxLength={4}
+                aria-label="Emoji"
+              />
+              <Input
+                value={row.label}
+                onChange={(e) => updateHkRow(idx, 'label', e.target.value)}
+                className="h-8 flex-1 text-xs"
+              />
+              <button
+                onClick={() => removeHkRow(idx)}
+                title="Supprimer"
+                className="rounded-lg p-1.5 text-red-500/60 hover:bg-red-50"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bouton de sauvegarde bas */}
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+          Enregistrer les tarifs
+        </Button>
+      </div>
     </div>
   )
 }

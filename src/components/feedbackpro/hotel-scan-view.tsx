@@ -3853,8 +3853,27 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
   const [selectedType, setSelectedType] = useState<string | null>(null)
   const [details, setDetails] = useState('')
   const [preferredTime, setPreferredTime] = useState('')
-  const [guestName, setGuestName] = useState(location.guestName ?? '')
   const [submitting, setSubmitting] = useState(false)
+
+  // --- Refonte UX SERVICE-UX-1 : Récap + Succès flow ---
+  const [phase, setPhase] = useState<'form' | 'recap' | 'success'>('form')
+  const [successRef, setSuccessRef] = useState('')
+
+  // Ménage — quick actions + créneau horaire
+  const [hkActions, setHkActions] = useState<Set<string>>(new Set())
+  const [hkTime, setHkTime] = useState('Maintenant')
+  const [hkTimeCustom, setHkTimeCustom] = useState('')
+
+  // Blanchisserie — quantités par article + ramassage + livraison
+  const [laundryQty, setLaundryQty] = useState<Record<string, number>>({})
+  const [laundryPickup, setLaundryPickup] = useState('')
+  const [laundryDelivery, setLaundryDelivery] = useState('')
+
+  // Spa — soin sélectionné + date + créneau + nb personnes
+  const [spaTreatment, setSpaTreatment] = useState<string | null>(null)
+  const [spaDate, setSpaDate] = useState('')
+  const [spaTime, setSpaTime] = useState('')
+  const [spaPersons, setSpaPersons] = useState(1)
   // Ne pas déranger — bloque les visites + informe la gouvernante
   const [dnd, setDnd] = useState(false)
   const [dndBusy, setDndBusy] = useState(false)
@@ -3897,6 +3916,49 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
     { item: 'Manteau / Veste', price: 3500, delay: '48h' },
   ]
 
+  // --- Refonte UX SERVICE-UX-1 : catalogues Ménage / Spa / Blanchisserie ---
+
+  // Ménage — actions rapides (boutons toggle, multi-sélection)
+  const HK_QUICK_ACTIONS: Array<{ id: string; label: string; emoji: string; danger?: boolean }> = [
+    { id: 'refaire_lit', label: 'Refaire le lit', emoji: '🛏️' },
+    { id: 'serviettes', label: 'Serviettes supplémentaires', emoji: '🧻' },
+    { id: 'produits_toilette', label: 'Produits de toilette', emoji: '🧴' },
+    { id: 'menage_complet', label: 'Ménage complet', emoji: '🧹' },
+    { id: 'ne_pas_deranger', label: 'Ne pas déranger', emoji: '🚫', danger: true },
+  ]
+
+  // Ménage — créneaux horaires (boutons, le dernier ouvre un input texte)
+  const HK_TIMES = ['Maintenant', '14h00', '16h00', 'Autre'] as const
+
+  // Blanchisserie — créneaux de ramassage / livraison (boutons mono-sélection)
+  const LAUNDRY_PICKUP_TIMES = ["Aujourd'hui 14h", "Aujourd'hui 16h", 'Demain 10h']
+  const LAUNDRY_DELIVERY_TIMES = ['Demain 18h', 'Après-demain 10h']
+
+  // Spa — catalogue de soins (cartes avec photo, durée, prix)
+  const SPA_TREATMENTS: Array<{
+    id: string
+    apiTreatment: 'massage' | 'facial' | 'hammam' | 'other'
+    label: string
+    duration: number
+    price: number
+    image: string
+  }> = [
+    { id: 'massage_relaxant', apiTreatment: 'massage', label: 'Massage relaxant', duration: 60, price: 25000, image: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'massage_profond', apiTreatment: 'massage', label: 'Massage profond', duration: 90, price: 35000, image: 'https://images.unsplash.com/photo-1600334089648-b0d9d30ff848?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'soin_visage', apiTreatment: 'facial', label: 'Soin du visage', duration: 45, price: 20000, image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed2d88f?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'gommage_corps', apiTreatment: 'other', label: 'Gommage corps', duration: 30, price: 15000, image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'enveloppement_algues', apiTreatment: 'other', label: 'Enveloppement algues', duration: 45, price: 18000, image: 'https://images.unsplash.com/photo-1519823551278-64ac92734fb1?w=400&h=300&q=80&auto=format&fit=crop' },
+  ]
+
+  // Spa — créneaux horaires (boutons mono-sélection)
+  const SPA_TIME_SLOTS = ['10h00', '11h00', '14h00', '15h00', '16h00', '17h00']
+
+  // Date du jour au format YYYY-MM-DD (min du champ date spa)
+  const TODAY_STR = new Date().toISOString().slice(0, 10)
+
+  // Total blanchisserie calculé (somme qty × prix)
+  const laundryTotal = LAUNDRY_PRICES.reduce((sum, l) => sum + (laundryQty[l.item] ?? 0) * l.price, 0)
+
   const toggleDnd = async () => {
     setDndBusy(true)
     try {
@@ -3909,7 +3971,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           details: dnd
             ? 'Mode Ne pas déranger désactivé'
             : 'Mode Ne pas déranger ACTIVÉ — ne pas frapper à la porte, pas de ménage',
-          guestName: guestName.trim() || undefined,
+          guestName: location.guestName ?? undefined,
         }),
       })
       const json = await res.json()
@@ -3930,13 +3992,63 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
     }
   }
 
-  const handleSubmit = async () => {
-    if (!selectedType) return
-    // Réveil intelligent v2 : détails structurés en JSON (heure + méthode +
-    // musique + café legacy + options matinales) — interprétés côté dashboard
-    // et wallboard. On conserve aussi une chaîne lisible par l'humain pour le
-    // récap visuel.
-    let finalDetails: string | undefined
+  // --- Refonte UX SERVICE-UX-1 : helpers (récap + succès) ---
+
+  const toggleHkAction = (id: string) => {
+    setHkActions((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  // Formate une date ISO (YYYY-MM-DD) en JJ/MM
+  function fmtSpaDate(iso: string): string {
+    if (!iso) return ''
+    const parts = iso.split('-')
+    if (parts.length !== 3) return iso
+    return `${parts[2]}/${parts[1]}`
+  }
+
+  // Construit les détails + preferredTime + résumés (recap + succès) en fonction du type
+  function buildRequestPayload(): { details: string | undefined; preferredTime: string | undefined; recapSummary: string; successSummary: string } {
+    if (selectedType === 'housekeeping') {
+      const actions = HK_QUICK_ACTIONS.filter((a) => hkActions.has(a.id)).map((a) => `${a.emoji} ${a.label}`)
+      const resolvedTime = hkTime === 'Autre' ? hkTimeCustom.trim() : hkTime
+      const details = `Ménage: ${actions.join(', ')}${resolvedTime ? ` — Heure: ${resolvedTime}` : ''}`
+      return {
+        details,
+        preferredTime: resolvedTime || undefined,
+        recapSummary: details,
+        successSummary: `Votre demande de ménage sera traitée${resolvedTime ? ` à ${resolvedTime}` : ' dès que possible'}.`,
+      }
+    }
+    if (selectedType === 'laundry') {
+      const items = LAUNDRY_PRICES
+        .map((l) => ({ ...l, qty: laundryQty[l.item] ?? 0 }))
+        .filter((l) => l.qty > 0)
+      const itemsStr = items.map((l) => `${l.qty} ${l.item}`).join(', ')
+      const total = items.reduce((s, l) => s + l.qty * l.price, 0)
+      const details = `Blanchisserie: ${itemsStr} — Total: ${total.toLocaleString('fr-FR')} FCFA — Ramassage: ${laundryPickup} — Livraison: ${laundryDelivery}`
+      return {
+        details,
+        preferredTime: laundryPickup || undefined,
+        recapSummary: details,
+        successSummary: `Votre blanchisserie sera ramassée à ${laundryPickup} et livrée à ${laundryDelivery}.`,
+      }
+    }
+    if (selectedType === 'spa') {
+      const t = SPA_TREATMENTS.find((s) => s.id === spaTreatment)
+      const dateFmt = fmtSpaDate(spaDate)
+      const details = `Spa: ${t?.label} (${t?.duration}min) — ${(t?.price ?? 0).toLocaleString('fr-FR')} FCFA — Date: ${dateFmt} — Heure: ${spaTime} — ${spaPersons} personne${spaPersons > 1 ? 's' : ''}`
+      return {
+        details,
+        preferredTime: spaTime || undefined,
+        recapSummary: details,
+        successSummary: `Votre soin spa « ${t?.label} » est réservé le ${dateFmt} à ${spaTime}.`,
+      }
+    }
     if (selectedType === 'wakeup') {
       const morningPicks = WAKEUP_MORNING_OPTIONS
         .filter((o) => wakeupMorning[o.id])
@@ -3948,7 +4060,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         wakeupCoffee ? 'Café noir livré au réveil (+500 FCFA)' : null,
         morningPicks.length > 0 ? `Options matinales : ${morningPicks.join(', ')}` : null,
       ].filter(Boolean).join(' — ')
-      finalDetails = JSON.stringify({
+      const json = JSON.stringify({
         kind: 'wakeup',
         time: wakeupTime,
         method: wakeupMethod,
@@ -3957,27 +4069,146 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
         morning: wakeupMorning,
         summary: human,
       })
-    } else {
-      finalDetails = details.trim() || undefined
+      return {
+        details: json,
+        preferredTime: wakeupTime,
+        recapSummary: human,
+        successSummary: `Votre réveil est programmé à ${wakeupTime}.`,
+      }
     }
+    // default (concierge, restaurant_booking, other)
+    return {
+      details: details.trim() || undefined,
+      preferredTime: preferredTime.trim() || undefined,
+      recapSummary: details.trim() || 'Demande personnalisée',
+      successSummary: 'Votre demande a été envoyée à la réception.',
+    }
+  }
+
+  // Construit la liste des éléments affichés sur l'écran de récap
+  function buildRecapItems(): Array<{ label: string; value: string }> {
+    if (selectedType === 'housekeeping') {
+      const actions = HK_QUICK_ACTIONS.filter((a) => hkActions.has(a.id)).map((a) => a.label)
+      const resolvedTime = hkTime === 'Autre' ? hkTimeCustom.trim() : hkTime
+      return [
+        { label: 'Actions', value: actions.join(', ') || '—' },
+        { label: 'Créneau', value: resolvedTime || '—' },
+      ]
+    }
+    if (selectedType === 'laundry') {
+      const items = LAUNDRY_PRICES
+        .map((l) => ({ ...l, qty: laundryQty[l.item] ?? 0 }))
+        .filter((l) => l.qty > 0)
+      const itemsStr = items.map((l) => `${l.qty} × ${l.item}`).join(', ')
+      return [
+        { label: 'Articles', value: itemsStr || '—' },
+        { label: 'Total', value: formatFCFA(laundryTotal) },
+        { label: 'Ramassage', value: laundryPickup || '—' },
+        { label: 'Livraison', value: laundryDelivery || '—' },
+      ]
+    }
+    if (selectedType === 'spa') {
+      const t = SPA_TREATMENTS.find((s) => s.id === spaTreatment)
+      return [
+        { label: 'Soin', value: t ? `${t.label} (${t.duration} min)` : '—' },
+        { label: 'Prix', value: t ? formatFCFA(t.price) : '—' },
+        { label: 'Date', value: fmtSpaDate(spaDate) || '—' },
+        { label: 'Heure', value: spaTime || '—' },
+        { label: 'Personnes', value: String(spaPersons) },
+      ]
+    }
+    if (selectedType === 'wakeup') {
+      const morningPicks = WAKEUP_MORNING_OPTIONS
+        .filter((o) => wakeupMorning[o.id])
+        .map((o) => o.label)
+      return [
+        { label: 'Heure', value: wakeupTime },
+        { label: 'Méthode', value: WAKEUP_METHODS.find((m) => m.id === wakeupMethod)?.label ?? wakeupMethod },
+        { label: 'Musique', value: WAKEUP_MUSICS.find((m) => m.id === wakeupMusic)?.label ?? 'aucune' },
+        ...(wakeupCoffee ? [{ label: 'Café', value: 'Oui (+500 FCFA)' }] : []),
+        ...(morningPicks.length > 0 ? [{ label: 'Options matinales', value: morningPicks.join(', ') }] : []),
+      ]
+    }
+    return [
+      { label: 'Détails', value: details.trim() || '—' },
+      { label: 'Heure souhaitée', value: preferredTime.trim() || '—' },
+    ]
+  }
+
+  // Valide le formulaire avant d'aller au récap — renvoie un message d'erreur ou null
+  function validateForm(): string | null {
+    if (selectedType === 'housekeeping') {
+      if (hkActions.size === 0) return 'Sélectionnez au moins une action de ménage.'
+    }
+    if (selectedType === 'laundry') {
+      if (laundryTotal === 0) return 'Ajoutez au moins un article à laver.'
+      if (!laundryPickup) return 'Choisissez un horaire de ramassage.'
+      if (!laundryDelivery) return 'Choisissez un horaire de livraison.'
+    }
+    if (selectedType === 'spa') {
+      if (!spaTreatment) return 'Choisissez un soin spa.'
+      if (!spaDate) return 'Choisissez une date.'
+      if (!spaTime) return 'Choisissez un créneau horaire.'
+    }
+    return null
+  }
+
+  const goToRecap = () => {
+    const err = validateForm()
+    if (err) {
+      toast({ title: 'Demande incomplète', description: err, variant: 'destructive' })
+      return
+    }
+    setPhase('recap')
+  }
+
+  const handleConfirm = async () => {
+    if (!selectedType) return
+    const payload = buildRequestPayload()
     setSubmitting(true)
     try {
+      // --- Spa : créer également une réservation spa dédiée ---
+      if (selectedType === 'spa') {
+        const t = SPA_TREATMENTS.find((s) => s.id === spaTreatment)
+        if (t) {
+          try {
+            await fetch('/api/hotel/spa-bookings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                qrToken,
+                guestName: location.guestName ?? 'Client',
+                guestPhone: location.guestPhone ?? undefined,
+                roomNumber: location.ref,
+                treatment: t.apiTreatment,
+                duration: t.duration,
+                price: t.price,
+                preferredDate: spaDate,
+                preferredTime: spaTime,
+                notes: `${spaPersons} personne${spaPersons > 1 ? 's' : ''}`,
+              }),
+            })
+          } catch { /* ignore booking error — on continue avec la demande */ }
+        }
+      }
+
       const res = await fetch('/api/hotel/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrToken,
           type: selectedType,
-          details: finalDetails,
-          preferredTime: selectedType === 'wakeup' ? wakeupTime : (preferredTime.trim() || undefined),
-          guestName: guestName.trim() || undefined,
+          details: payload.details,
+          preferredTime: payload.preferredTime,
+          guestName: location.guestName ?? undefined,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
+        const ref = json.data.request?.requestRef ?? ''
+        setSuccessRef(ref)
+        setPhase('success')
         try { parler('Votre demande a été envoyée à la réception.') } catch { /* ignore */ }
-        toast({ title: 'Demande envoyée', description: `Réf ${json.data.request?.requestRef ?? ''}` })
-        onBack()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
@@ -3988,6 +4219,86 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
     }
   }
 
+  // Réinitialise le flow quand on change de type de service
+  const selectType = (id: string) => {
+    setSelectedType(id)
+    setPhase('form')
+    setSuccessRef('')
+  }
+
+  // ============================================================
+  // RENDU — Phase SUCCÈS
+  // ============================================================
+  if (phase === 'success') {
+    const payload = buildRequestPayload()
+    return (
+      <div className="space-y-4">
+        <div className={cn('rounded-3xl p-6 shadow-md', p.card)}>
+          <div className="text-center space-y-4">
+            <div className="mx-auto flex size-20 items-center justify-center rounded-full bg-[#10B981]/15">
+              <CheckCircle2 className="size-10 text-[#10B981]" />
+            </div>
+            <h2 className={cn('text-xl font-bold', p.textMain)}>Demande envoyée !</h2>
+            <p className={cn('text-sm', p.textSoft)}>{payload.successSummary}</p>
+            {successRef && (
+              <p className={cn('text-xs font-mono', p.textSoft)}>N° de suivi : {successRef}</p>
+            )}
+            <Button onClick={onBack} className={cn('w-full py-5', p.btnTurquoise)}>
+              <Home className="size-5" /> Retour à l&apos;accueil
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ============================================================
+  // RENDU — Phase RÉCAP
+  // ============================================================
+  if (phase === 'recap' && selectedType) {
+    const svc = SERVICE_REQUEST_TYPES.find((s) => s.id === selectedType)
+    const items = buildRecapItems()
+    const payload = buildRequestPayload()
+    return (
+      <div className="space-y-4">
+        <Button size="sm" variant="ghost" onClick={() => setPhase('form')} className={p.textMain}>
+          <ArrowLeft className="size-4" /> Retour
+        </Button>
+        <div className={cn('overflow-hidden rounded-3xl shadow-md', p.card)}>
+          <SmartImg sources={serviceImageSources(selectedType)} alt={svc?.label ?? 'Service'} className="h-32 w-full" />
+          <div className="px-4 py-3">
+            <h2 className={cn('text-lg font-bold', p.textMain)}>📋 Récapitulatif de votre demande</h2>
+            <p className={cn('mt-0.5 text-xs', p.textSoft)}>{svc?.label}</p>
+          </div>
+        </div>
+        <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+          {items.map((it, i) => (
+            <div
+              key={i}
+              className={cn('flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0', p.divider)}
+            >
+              <span className={cn('shrink-0 text-xs font-bold uppercase', p.textSoft)}>{it.label}</span>
+              <span className={cn('text-right text-sm font-semibold', p.textMain)}>{it.value}</span>
+            </div>
+          ))}
+        </div>
+        <p className={cn('px-2 text-center text-xs', p.textSoft)}>{payload.successSummary}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button variant="outline" onClick={() => setPhase('form')} className={cn('h-14', p.btnOutline)}>
+            ✏️ Modifier
+          </Button>
+          <Button onClick={handleConfirm} disabled={submitting} className={cn('h-14', p.btnTurquoise)}>
+            {submitting ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" />}
+            ✅ Confirmer
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  // ============================================================
+  // RENDU — Phase FORMULAIRE (type sélectionné)
+  // ============================================================
   if (selectedType) {
     const svc = SERVICE_REQUEST_TYPES.find((s) => s.id === selectedType)
     return (
@@ -3999,9 +4310,233 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           <SmartImg sources={serviceImageSources(selectedType)} alt={svc?.label ?? 'Service'} className="h-32 w-full" />
           <p className={cn('px-4 py-3 text-lg font-bold', p.textMain)}>{svc?.label}</p>
         </div>
-        <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
-          {/* Réveil intelligent : heure + méthode + musique + café + options matinales */}
-          {selectedType === 'wakeup' ? (
+
+        <div className={cn('space-y-4 rounded-3xl p-4', p.card)}>
+          {/* ---------- MÉNAGE — quick actions + créneau ---------- */}
+          {selectedType === 'housekeeping' && (
+            <>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Actions de ménage</label>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Sélectionnez une ou plusieurs actions.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {HK_QUICK_ACTIONS.map((a) => {
+                    const on = hkActions.has(a.id)
+                    return (
+                      <button
+                        key={a.id}
+                        onClick={() => toggleHkAction(a.id)}
+                        className={cn(
+                          'flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-center text-xs font-bold transition active:scale-[0.98]',
+                          a.danger && on
+                            ? 'bg-[#DC2626] text-white shadow-md'
+                            : a.danger
+                              ? 'border border-[#DC2626]/40 text-[#F87171]'
+                              : on
+                                ? cn(p.chipOn, 'shadow-md')
+                                : p.cardSoft,
+                        )}
+                        aria-pressed={on}
+                      >
+                        <span className="text-lg" aria-hidden>{a.emoji}</span>
+                        <span className="leading-tight">{a.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Quand ?</label>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {HK_TIMES.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setHkTime(t)}
+                      className={cn(
+                        'h-12 rounded-xl text-xs font-bold transition active:scale-[0.98]',
+                        hkTime === t ? cn(p.chipOn, 'shadow-md') : p.cardSoft,
+                      )}
+                      aria-pressed={hkTime === t}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                {hkTime === 'Autre' && (
+                  <input
+                    value={hkTimeCustom}
+                    onChange={(e) => setHkTimeCustom(e.target.value)}
+                    className={cn('mt-2 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+                    placeholder="Ex: 18h30"
+                  />
+                )}
+              </div>
+            </>
+          )}
+
+          {/* ---------- BLANCHISSERIE — quantités + ramassage + livraison ---------- */}
+          {selectedType === 'laundry' && (
+            <>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Articles à laver</label>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Indiquez les quantités. Prix par article.</p>
+                <div className="mt-3 space-y-2">
+                  {LAUNDRY_PRICES.map((l) => {
+                    const qty = laundryQty[l.item] ?? 0
+                    return (
+                      <div key={l.item} className={cn('flex items-center gap-2 rounded-2xl p-2.5', p.cardSoft)}>
+                        <div className="min-w-0 flex-1">
+                          <p className={cn('text-sm font-bold', p.textMain)}>{l.item}</p>
+                          <p className="text-[10px] font-bold text-[#F87171]">
+                            {formatFCFA(l.price)} <span className={p.textSoft}>· prêt dans {l.delay}</span>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setLaundryQty((prev) => ({ ...prev, [l.item]: Math.max(0, (prev[l.item] ?? 0) - 1) }))}
+                            className={cn('flex size-10 items-center justify-center rounded-xl transition active:scale-95', qty > 0 ? p.chipOn : p.cardSoft)}
+                            aria-label={`Retirer ${l.item}`}
+                          >
+                            <Minus className="size-4" />
+                          </button>
+                          <span className={cn('w-6 text-center text-sm font-extrabold', p.textMain)}>{qty}</span>
+                          <button
+                            onClick={() => setLaundryQty((prev) => ({ ...prev, [l.item]: (prev[l.item] ?? 0) + 1 }))}
+                            className={cn('flex size-10 items-center justify-center rounded-xl transition active:scale-95', p.chipOn)}
+                            aria-label={`Ajouter ${l.item}`}
+                          >
+                            <Plus className="size-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                {laundryTotal > 0 && (
+                  <div className={cn('mt-3 flex items-center justify-between rounded-2xl px-4 py-3', p.chipOn)}>
+                    <span className="text-xs font-bold uppercase text-white">Total estimé</span>
+                    <span className="text-base font-extrabold text-white">{formatFCFA(laundryTotal)}</span>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure de ramassage</label>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {LAUNDRY_PICKUP_TIMES.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setLaundryPickup(t)}
+                      className={cn('h-12 rounded-xl text-[11px] font-bold transition active:scale-[0.98]', laundryPickup === t ? cn(p.chipOn, 'shadow-md') : p.cardSoft)}
+                      aria-pressed={laundryPickup === t}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure de livraison</label>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {LAUNDRY_DELIVERY_TIMES.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setLaundryDelivery(t)}
+                      className={cn('h-12 rounded-xl text-[11px] font-bold transition active:scale-[0.98]', laundryDelivery === t ? cn(p.chipOn, 'shadow-md') : p.cardSoft)}
+                      aria-pressed={laundryDelivery === t}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ---------- SPA — catalogue + date + créneau + personnes ---------- */}
+          {selectedType === 'spa' && (
+            <>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nos soins</label>
+                <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Sélectionnez un soin à réserver.</p>
+                <div className="mt-3 space-y-2">
+                  {SPA_TREATMENTS.map((t) => {
+                    const on = spaTreatment === t.id
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => setSpaTreatment(t.id)}
+                        className={cn(
+                          'flex w-full items-center gap-3 overflow-hidden rounded-2xl text-left transition active:scale-[0.99]',
+                          on ? cn(p.chipOn, 'shadow-md') : cn(p.cardSoft, 'ring-1 ring-[#A855F7]/10'),
+                        )}
+                        aria-pressed={on}
+                      >
+                        <div className="size-16 shrink-0 overflow-hidden">
+                          <img src={t.image} alt={t.label} className="size-full object-cover" loading="lazy" />
+                        </div>
+                        <div className="min-w-0 flex-1 py-2 pr-2">
+                          <p className={cn('text-sm font-bold', on ? 'text-white' : p.textMain)}>{t.label}</p>
+                          <p className={cn('text-[10px]', on ? 'text-white/80' : p.textSoft)}>
+                            {t.duration} min · {formatFCFA(t.price)}
+                          </p>
+                        </div>
+                        <div className={cn('mr-2 flex size-7 items-center justify-center rounded-full', on ? 'bg-white text-[#A855F7]' : p.chip)}>
+                          {on ? <Check className="size-4" /> : <Plus className="size-4" />}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Date</label>
+                <input
+                  type="date"
+                  value={spaDate}
+                  min={TODAY_STR}
+                  onChange={(e) => setSpaDate(e.target.value)}
+                  className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+                />
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Créneau horaire</label>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {SPA_TIME_SLOTS.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setSpaTime(t)}
+                      className={cn('h-12 rounded-xl text-xs font-bold transition active:scale-[0.98]', spaTime === t ? cn(p.chipOn, 'shadow-md') : p.cardSoft)}
+                      aria-pressed={spaTime === t}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nombre de personnes</label>
+                <div className="mt-2 flex items-center gap-3">
+                  <button
+                    onClick={() => setSpaPersons((v) => Math.max(1, v - 1))}
+                    className={cn('flex size-12 items-center justify-center rounded-xl transition active:scale-95', p.cardSoft)}
+                    aria-label="Moins"
+                  >
+                    <Minus className="size-4" />
+                  </button>
+                  <span className={cn('min-w-8 text-center text-xl font-extrabold', p.textMain)}>{spaPersons}</span>
+                  <button
+                    onClick={() => setSpaPersons((v) => Math.min(8, v + 1))}
+                    className={cn('flex size-12 items-center justify-center rounded-xl transition active:scale-95', p.chipOn)}
+                    aria-label="Plus"
+                  >
+                    <Plus className="size-4" />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ---------- RÉVEIL intelligent v2 ---------- */}
+          {selectedType === 'wakeup' && (
             <>
               <div>
                 <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure de réveil</label>
@@ -4019,7 +4554,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
                     <button
                       key={m.id}
                       onClick={() => setWakeupMethod(m.id)}
-                      className={cn('flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition', wakeupMethod === m.id ? p.chipOn : p.chip)}
+                      className={cn('flex h-10 items-center gap-1 rounded-xl px-3 text-xs font-bold transition', wakeupMethod === m.id ? p.chipOn : p.chip)}
                     >
                       <span aria-hidden>{m.emoji}</span> {m.label}
                     </button>
@@ -4033,91 +4568,85 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
                     <button
                       key={m.id}
                       onClick={() => setWakeupMusic(m.id)}
-                      className={cn('flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition', wakeupMusic === m.id ? p.chipOn : p.chip)}
+                      className={cn('flex h-10 items-center gap-1 rounded-xl px-3 text-xs font-bold transition', wakeupMusic === m.id ? p.chipOn : p.chip)}
                     >
                       {m.id !== 'aucune' && <Music className="size-3" />} {m.label}
                     </button>
                   ))}
                 </div>
               </div>
-              <label className={cn('flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5', p.cardSoft)}>
-                <input
-                  type="checkbox"
-                  checked={wakeupCoffee}
-                  onChange={(e) => setWakeupCoffee(e.target.checked)}
-                  className="size-4 accent-[#06B6D4]"
-                />
-                <Coffee className="size-4 text-[#F59E0B]" />
-                <span className={cn('text-xs font-bold', p.textMain)}>Café noir livré au réveil (+500 FCFA)</span>
-              </label>
-              {/* Options matinales (checkboxes) */}
+              <button
+                onClick={() => setWakeupCoffee((v) => !v)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left transition active:scale-[0.99]',
+                  wakeupCoffee ? p.chipOn : p.cardSoft,
+                )}
+                aria-pressed={wakeupCoffee}
+              >
+                <Coffee className={cn('size-4', wakeupCoffee ? 'text-white' : 'text-[#F59E0B]')} />
+                <span className={cn('text-xs font-bold', wakeupCoffee ? 'text-white' : p.textMain)}>Café noir livré au réveil (+500 FCFA)</span>
+              </button>
               <div>
                 <label className={cn('text-xs font-bold uppercase', p.textMain)}>Options matinales</label>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {WAKEUP_MORNING_OPTIONS.map((o) => (
-                    <label
+                    <button
                       key={o.id}
+                      onClick={() => setWakeupMorning((prev) => ({ ...prev, [o.id]: !prev[o.id] }))}
                       className={cn(
-                        'flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 transition',
+                        'flex h-12 items-center gap-2 rounded-xl px-3 text-xs font-bold transition active:scale-[0.98]',
                         wakeupMorning[o.id] ? p.chipOn : p.cardSoft,
                       )}
+                      aria-pressed={wakeupMorning[o.id]}
                     >
-                      <input
-                        type="checkbox"
-                        checked={wakeupMorning[o.id]}
-                        onChange={(e) => setWakeupMorning((prev) => ({ ...prev, [o.id]: e.target.checked }))}
-                        className="size-4 accent-[#06B6D4]"
-                      />
                       <span aria-hidden>{o.emoji}</span>
-                      <span className={cn('text-xs font-bold', p.textMain)}>{o.label}</span>
-                    </label>
+                      <span className={cn(wakeupMorning[o.id] ? 'text-white' : p.textMain)}>{o.label}</span>
+                    </button>
                   ))}
                 </div>
               </div>
             </>
-          ) : (
-            <div>
-              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détails</label>
-              <Textarea value={details} onChange={(e) => setDetails(e.target.value)} onFocus={() => { try { parler(svc?.voice ?? 'Décrivez votre demande.') } catch { /* ignore */ } }}
-                className={cn('mt-1', p.input)} placeholder="Décrivez votre demande..." rows={3} />
-            </div>
           )}
-          {selectedType !== 'wakeup' && (
-            <div>
-              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure souhaitée (optionnel)</label>
-              <input value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)} onFocus={() => { try { parler('Heure souhaitée.') } catch { /* ignore */ } }}
-                className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Ex: 14h00" />
-            </div>
-          )}
-          {/* Blanchisserie : tarifs estimés transparents */}
-          {selectedType === 'laundry' && (
-            <div className={cn('rounded-2xl p-3', p.cardSoft)}>
-              <label className={cn('text-xs font-bold uppercase', p.textMain)}>Estimation tarifs & délais</label>
-              <div className="mt-2 space-y-1.5">
-                {LAUNDRY_PRICES.map((l) => (
-                  <div key={l.item} className="flex items-center justify-between gap-2">
-                    <span className={cn('text-xs font-medium', p.textMain)}>{l.item}</span>
-                    <span className="text-[10px] font-bold text-[#F87171]">{formatFCFA(l.price)}</span>
-                    <span className={cn('w-20 text-right text-[10px]', p.textSoft)}>Prêt dans {l.delay}</span>
-                  </div>
-                ))}
+
+          {/* ---------- Défaut (concierge, restaurant_booking, other) ---------- */}
+          {selectedType !== 'housekeeping' && selectedType !== 'laundry' && selectedType !== 'spa' && selectedType !== 'wakeup' && (
+            <>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Détails</label>
+                <Textarea
+                  value={details}
+                  onChange={(e) => setDetails(e.target.value)}
+                  onFocus={() => { try { parler(svc?.voice ?? 'Décrivez votre demande.') } catch { /* ignore */ } }}
+                  className={cn('mt-1', p.input)}
+                  placeholder="Décrivez votre demande..."
+                  rows={3}
+                />
               </div>
-            </div>
+              <div>
+                <label className={cn('text-xs font-bold uppercase', p.textMain)}>Heure souhaitée (optionnel)</label>
+                <input
+                  value={preferredTime}
+                  onChange={(e) => setPreferredTime(e.target.value)}
+                  onFocus={() => { try { parler('Heure souhaitée.') } catch { /* ignore */ } }}
+                  className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
+                  placeholder="Ex: 14h00"
+                />
+              </div>
+            </>
           )}
-          <div>
-            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom</label>
-            <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
-          </div>
         </div>
-        <Button onClick={handleSubmit} disabled={submitting} className={cn('w-full py-5', p.btnTurquoise)}>
-          {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-          Envoyer la demande
+
+        {/* Bouton d'action principal — passe au récap (valide avant) */}
+        <Button onClick={goToRecap} className={cn('h-14 w-full', p.btnTurquoise)}>
+          <ArrowRight className="size-5" /> Voir le récapitulatif
         </Button>
       </div>
     )
   }
 
+  // ============================================================
+  // RENDU — Liste des services (aucun type sélectionné)
+  // ============================================================
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
@@ -4154,7 +4683,7 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
           <button
             key={s.id}
             onClick={() => {
-              setSelectedType(s.id)
+              selectType(s.id)
               try { parler(s.voice) } catch { /* ignore */ }
             }}
             className="group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md ring-1 ring-black/5 transition hover:shadow-xl active:scale-[0.99]"
