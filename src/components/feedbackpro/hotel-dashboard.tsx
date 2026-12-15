@@ -23,6 +23,7 @@ import {
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
   Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
   Zap, Wifi, TrendingUp, CalendarHeart, CalendarPlus, Users as UsersIcon,
+  Sparkles,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -278,6 +279,7 @@ type HotelSettings = {
   poolHours: string | null
   spaHours: string | null
   receptionHours: string | null
+  assistantName: string | null
 }
 
 type HotelFlashAlert = {
@@ -6085,7 +6087,7 @@ function SettingsTab() {
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
     wifiNetwork: '', wifiPassword: '',
-    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '',
+    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '', assistantName: '',
   })
 
   const loadSettings = useCallback(async () => {
@@ -6116,6 +6118,7 @@ function SettingsTab() {
           poolHours: h.poolHours ?? '',
           spaHours: h.spaHours ?? '',
           receptionHours: h.receptionHours ?? '',
+          assistantName: h.assistantName ?? '',
         })
       }
     } catch { /* ignore */ }
@@ -6183,6 +6186,7 @@ function SettingsTab() {
           poolHours: form.poolHours.trim() || null,
           spaHours: form.spaHours.trim() || null,
           receptionHours: form.receptionHours.trim() || null,
+          assistantName: form.assistantName.trim() || null,
         }),
       })
       const json = await res.json()
@@ -6291,6 +6295,18 @@ function SettingsTab() {
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Réception</Label>
               <Input className="mt-1" value={form.receptionHours} onChange={(e) => setForm((f) => ({ ...f, receptionHours: e.target.value }))} placeholder="24h/24" />
             </div>
+          </div>
+        </div>
+
+        {/* Nom de l'assistant IA */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            <Sparkles className="size-3.5" /> Assistant IA
+          </p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Personnalisez le nom de l&apos;assistant IA affiché sur le QR code et utilisé dans les conversations. Par défaut : « Aminata ».</p>
+          <div>
+            <Label className="text-xs font-semibold text-[#1A1A1A]/70">Nom de l&apos;assistant</Label>
+            <Input className="mt-1" value={form.assistantName} onChange={(e) => setForm((f) => ({ ...f, assistantName: e.target.value }))} placeholder="Aminata" maxLength={60} />
           </div>
         </div>
 

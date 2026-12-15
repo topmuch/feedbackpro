@@ -2722,6 +2722,7 @@ model Hotel {
   poolHours           String?                     // "7h00 - 19h00"
   spaHours            String?                     // "9h00 - 18h00 sur RDV"
   receptionHours      String?                     // "24h/24"
+  assistantName       String?                     // nom de l'IA Concierge (défaut: "Aminata")
   // --- SEO (référencement de la fiche / pages publiques de l'hôtel) ---
   seoTitle            String?                     // titre SEO (max ~60 caractères)
   seoDescription      String?                     // meta description SEO

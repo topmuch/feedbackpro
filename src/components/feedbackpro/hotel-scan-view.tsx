@@ -29,7 +29,7 @@ import {
   Zap, Luggage, Plane, Wine, Waves, ReceiptText, Handshake, BadgePercent, BedDouble,
   ShieldCheck, RefreshCcw, ExternalLink, Timer, PackageOpen,
   Home, Search, Wifi, Car, ConciergeBell, MapPin,
-  Copy, KeyRound, Compass,
+  Copy, KeyRound, Compass, Volume2, VolumeX,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -37,9 +37,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
-import { parler } from '@/lib/staff-tts'
+import { parler, setTtsLang, setTtsMuted } from '@/lib/staff-tts'
 import { detectHotelLang, makeHotelT, buildWelcomeVoice, ttsLangCode, type HotelLang } from '@/lib/hotel-i18n'
-import { setTtsLang } from '@/lib/staff-tts'
 import {
   HERO_IMAGES, HERO_HOTEL,
   dishImageSources, categoryImageSources,
@@ -75,6 +74,7 @@ type HotelConfig = {
   bannerPoolUrl: string | null
   wifiNetwork?: string | null
   wifiPassword?: string | null
+  assistantName?: string | null
 }
 
 type HotelFlashAlert = {
@@ -97,6 +97,7 @@ type HotelLocationInfo = {
   checkIn: string | null
   checkOut: string | null
   status?: string | null // active | occupied | cleaning | vacant
+  roomPin?: string | null // PIN 4 chiffres chambre (sécurité commandes) — null si désactivé
 }
 
 type MenuItem = {
@@ -633,13 +634,13 @@ function HotelSplash({ config, mint, phase, onEnter }: {
           <img
             src={config.logoUrl}
             alt={`Logo ${config.name}`}
-            className="size-44 drop-shadow-2xl"
+            className="size-44 rounded-[2rem] drop-shadow-2xl ring-1 ring-white/20"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
           />
         ) : (
           <div
             className={cn(
-              'flex size-44 items-center justify-center overflow-hidden shadow-2xl transition',
+              'flex size-44 items-center justify-center overflow-hidden rounded-[2rem] shadow-2xl ring-1 ring-white/20 transition',
               mint ? 'bg-white/85' : 'bg-white/10 backdrop-blur-md',
             )}
           >
@@ -824,13 +825,28 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const [splashPhase, setSplashPhase] = useState<'hold' | 'ready' | 'out' | 'gone'>('hold')
   // Voix de bienvenue d'Aminata — préparée après le chargement, parlée au clic « Entrer »
   const pendingWelcomeRef = useRef<string | null>(null)
+  // --- PIN session : saisi 1 fois après le splash, stocké en sessionStorage
+  // pour toute la durée du séjour (clé par qrToken). Toutes les commandes
+  // (minibar, inventaire, ...) réutilisent ce PIN sans redemander au client.
+  // Le serveur valide le PIN à chaque commande — la porte locale est juste
+  // un confort UX (évite de le resaisir à chaque fois).
+  const [pinSession, setPinSession] = useState<string | null>(() => {
+    try { return sessionStorage.getItem('hotel_pin_' + qrToken) } catch { return null }
+  })
+  // Affiche la barrière PIN (modale) après le clic « Entrer » du splash,
+  // si la chambre a un PIN actif et qu'aucun PIN n'est déjà en session.
+  const [showPinGate, setShowPinGate] = useState(false)
+  const [pinGateInput, setPinGateInput] = useState('')
+  const [pinGateError, setPinGateError] = useState(false)
   useEffect(() => {
     if (error && splashPhase !== 'gone') { setSplashPhase('gone'); return }
     if (loading || splashPhase !== 'hold') return
     // Config chargée → le splash reste à l'écran avec le bouton « Entrer »
     setSplashPhase('ready')
   }, [loading, splashPhase, error])
-  const enterApp = useCallback(() => {
+
+  // Transition réelle vers l'app (splash → out → gone + voix de bienvenue).
+  const proceedIntoApp = useCallback(() => {
     setSplashPhase((prev) => (prev === 'ready' ? 'out' : prev))
     window.setTimeout(() => setSplashPhase('gone'), 600)
     // Bienvenue vocale — après l'entrée dans l'app (pas derrière le splash)
@@ -838,6 +854,35 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     pendingWelcomeRef.current = null
     if (welcome) { try { parler(welcome) } catch { /* ignore */ } }
   }, [])
+
+  // Clic « Entrer » sur le splash :
+  //  • Si la chambre a un PIN actif ET qu'aucun PIN n'est en session →
+  //    on affiche la barrière PIN (le splash reste à l'écran dessous).
+  //  • Sinon → on entre directement dans l'app.
+  const enterApp = useCallback(() => {
+    const needsPin = !!location?.roomPin && !pinSession
+    if (needsPin) {
+      setShowPinGate(true)
+      setPinGateInput('')
+      setPinGateError(false)
+      return
+    }
+    proceedIntoApp()
+  }, [location, pinSession, proceedIntoApp])
+
+  // Valide le PIN saisi dans la barrière : on exige 4 chiffres. Le PIN est
+  // stocké en sessionStorage (pas de validation serveur ici — le serveur
+  // vérifiera le PIN à chaque commande ; si le client s'est trompé, la
+  // commande sera rejetée et il pourra resaisir via la modale d'ordre).
+  const submitPinGate = useCallback(() => {
+    if (pinGateInput.length !== 4) { setPinGateError(true); return }
+    try { sessionStorage.setItem('hotel_pin_' + qrToken, pinGateInput) } catch { /* ignore */ }
+    setPinSession(pinGateInput)
+    setShowPinGate(false)
+    setPinGateInput('')
+    setPinGateError(false)
+    proceedIntoApp()
+  }, [pinGateInput, qrToken, proceedIntoApp])
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark'
@@ -855,6 +900,18 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     setLang(l)
     setTtsLang(ttsLangCode(l))
     try { localStorage.setItem('hotel_lang', l) } catch { /* ignore */ }
+  }
+  // Mute / démuter la voix Aminata (persisté)
+  const [muted, setMuted] = useState(() => {
+    try { return localStorage.getItem('hotel_muted') === '1' } catch { return false }
+  })
+  useEffect(() => { setTtsMuted(muted) }, [muted])
+  const toggleMute = () => {
+    setMuted((prev) => {
+      const next = !prev
+      try { localStorage.setItem('hotel_muted', next ? '1' : '0') } catch { /* ignore */ }
+      return next
+    })
   }
   // Restore saved language on mount
   useEffect(() => {
@@ -999,6 +1056,15 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             >
               {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
+            {/* Mute / démuter la voix Aminata */}
+            <button
+              onClick={toggleMute}
+              className={cn('flex size-8 shrink-0 items-center justify-center rounded-full transition', p.chip, 'hover:opacity-80')}
+              aria-label={muted ? 'Activer le son' : 'Couper le son'}
+              title={muted ? 'Activer le son' : 'Couper le son'}
+            >
+              {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            </button>
           </div>
         </header>
 
@@ -1030,13 +1096,13 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               depuis TOUS les lieux (chambre, table restaurant, transat, spa) */}
           {loc === 'room' && <RoomMode config={config} location={location} qrToken={qrToken} lang={lang} view={view} setView={setView} />}
           {loc === 'restaurant' && (view === 'ai_concierge'
-            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            ? <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} />
             : <RestaurantMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
           {(loc === 'pool' || loc === 'bar') && (view === 'ai_concierge'
-            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            ? <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} />
             : <PoolMode config={config} location={location} qrToken={qrToken} lang={lang} />)}
           {loc === 'spa' && (view === 'ai_concierge'
-            ? <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} />
+            ? <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} />
             : <SpaMode config={config} location={location} qrToken={qrToken} />)}
         </main>
 
@@ -1098,9 +1164,9 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         {/* Bulle flottante — Assistant IA Aminata (remplace le SOS) */}
         {view !== 'ai_concierge' && (
           <button
-            onClick={() => { setView('ai_concierge'); try { parler('Assistant Aminata. Posez-moi vos questions sur votre séjour.') } catch { /* ignore */ } }}
+            onClick={() => { setView('ai_concierge'); try { parler(`Assistant ${config.assistantName ?? 'Aminata'}. Posez-moi vos questions sur votre séjour.`) } catch { /* ignore */ } }}
             className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#047857] text-white shadow-xl transition active:scale-95"
-            aria-label="Assistant IA — Aminata"
+            aria-label={`Assistant IA — ${config.assistantName ?? 'Aminata'}`}
           >
             <span className="absolute inset-0 animate-pulse rounded-full bg-[#10B981]/40" aria-hidden />
             <Sparkles className="relative size-5" />
@@ -1122,6 +1188,67 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         {/* Splash d'introduction — bouton ENTRER : l'app s'ouvre uniquement au clic */}
         {splashPhase !== 'gone' && (
           <HotelSplash config={config} mint={mint} phase={splashPhase} onEnter={enterApp} />
+        )}
+
+        {/* Barrière PIN (violet premium) — apparaît après le clic « Entrer »
+            du splash si la chambre a un PIN actif et qu'aucun PIN n'est en
+            sessionStorage. Le PIN saisi est stocké pour la durée du séjour. */}
+        {showPinGate && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-sm overflow-hidden rounded-[28px] bg-gradient-to-b from-[#3B0764] via-[#4C1D95] to-[#1E1B4B] p-6 shadow-2xl ring-1 ring-white/10">
+              <div className="mb-4 flex flex-col items-center text-center">
+                <span className="mb-3 flex size-16 items-center justify-center rounded-full bg-gradient-to-br from-[#A78BFA] to-[#7C3AED] text-white shadow-lg shadow-violet-900/50 ring-4 ring-white/10">
+                  <KeyRound className="size-7" />
+                </span>
+                <h2 className="text-lg font-extrabold text-white">Sécurité chambre</h2>
+                <p className="mt-1 text-xs text-violet-200/80">
+                  Saisissez le code à 4 chiffres remis à la réception. Il sera mémorisé pour votre séjour — vous ne le resaisirez plus.
+                </p>
+              </div>
+              <input
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                autoFocus
+                maxLength={4}
+                value={pinGateInput}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/\D/g, '').slice(0, 4)
+                  setPinGateInput(v)
+                  if (pinGateError) setPinGateError(false)
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') submitPinGate() }}
+                aria-label="Code PIN à 4 chiffres"
+                className={cn(
+                  'w-full rounded-2xl border bg-white/10 px-4 py-3.5 text-center text-3xl font-black tracking-[0.6em] text-white placeholder:text-violet-300/40 focus:outline-none',
+                  pinGateError ? 'border-[#F87171] ring-2 ring-[#F87171]/40' : 'border-white/20 focus:border-[#A78BFA] focus:ring-2 focus:ring-[#A78BFA]/40',
+                )}
+                placeholder="••••"
+              />
+              {pinGateError && (
+                <p className="mt-2 text-center text-xs font-semibold text-[#FCA5A5]">
+                  Veuillez saisir 4 chiffres.
+                </p>
+              )}
+              <button
+                onClick={submitPinGate}
+                disabled={pinGateInput.length !== 4}
+                className="mt-4 w-full rounded-2xl bg-gradient-to-r from-[#A78BFA] to-[#7C3AED] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-violet-900/40 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Valider et entrer
+              </button>
+              <button
+                onClick={() => { setShowPinGate(false); setPinGateInput(''); setPinGateError(false) }}
+                className="mt-2 w-full rounded-2xl px-4 py-2 text-xs font-semibold text-violet-200/70 transition hover:text-violet-100"
+              >
+                Annuler
+              </button>
+              <p className="mt-3 text-center text-[10px] text-violet-300/50">
+                Code confidentiel — ne le communiquez qu'aux occupants de la chambre.
+              </p>
+            </div>
+          </div>
         )}
       </div>
     </HotelThemeCtx.Provider>
@@ -1699,7 +1826,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
   if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
-  if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} onBack={() => setView('home')} setView={setView} currentPage={view} />
+  if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} setView={setView} currentPage={view} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
   if (view === 'events') return <EventsView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
@@ -2471,9 +2598,17 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
 
   const declare = () => {
     if (!hasDeclaration) return
-    setPinPrompt('consume')
-    setPinInput('')
-    setPinError(false)
+    // PIN de session : saisi 1 fois après le splash, stocké en sessionStorage.
+    // S'il est présent → on soumet directement sans redemander au client.
+    const storedPin = (() => { try { return sessionStorage.getItem('hotel_pin_' + qrToken) } catch { return null } })()
+    if (storedPin) {
+      setPinInput(storedPin)
+      void declareWithPin()
+    } else {
+      setPinPrompt('consume')
+      setPinInput('')
+      setPinError(false)
+    }
   }
 
   // Soumet la consommation avec le PIN (appelé après saisie du PIN)
@@ -2502,10 +2637,15 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
       if (json?.ok) {
         toast({ title: 'Consommation déclarée', description: `Ajouté à votre chambre · ${formatFCFA(declareTotal)}` })
         try { parler('Consommation enregistrée. Elle sera ajoutée à votre note de séjour, merci.') } catch { /* ignore */ }
+        // Mémorise le PIN pour la session (plus de ressaisie aux prochaines commandes)
+        try { sessionStorage.setItem('hotel_pin_' + qrToken, pinInput) } catch { /* ignore */ }
         setConsumed({})
         setPinPrompt(null)
         await refresh()
       } else if (json?.needPin) {
+        // PIN erroné — on purge la session (le PIN stocké était faux) et
+        // on bascule sur la saisie manuelle via la modale.
+        try { sessionStorage.removeItem('hotel_pin_' + qrToken) } catch { /* ignore */ }
         setPinError(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
@@ -2558,9 +2698,16 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
       toast({ title: 'Cochez les produits', description: 'Indiquez ce qui est présent ou manquant.' })
       return
     }
-    setPinPrompt('inventory')
-    setPinInput('')
-    setPinError(false)
+    // PIN de session : saisi 1 fois après le splash, stocké en sessionStorage.
+    const storedPin = (() => { try { return sessionStorage.getItem('hotel_pin_' + qrToken) } catch { return null } })()
+    if (storedPin) {
+      setPinInput(storedPin)
+      void submitInventoryWithPin()
+    } else {
+      setPinPrompt('inventory')
+      setPinInput('')
+      setPinError(false)
+    }
   }
 
   // Soumet l'inventaire avec le PIN (appelé après saisie)
@@ -2588,9 +2735,13 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
       if (json?.ok) {
         toast({ title: 'Inventaire envoyé', description: `Réf ${json.data.request?.requestRef ?? ''} — la réception vérifie.` })
         try { parler('Inventaire envoyé à la réception. Merci.') } catch { /* ignore */ }
+        // Mémorise le PIN pour la session (plus de ressaisie aux prochaines commandes)
+        try { sessionStorage.setItem('hotel_pin_' + qrToken, pinInput) } catch { /* ignore */ }
         setInventory({})
         setPinPrompt(null)
       } else if (json?.needPin) {
+        // PIN erroné — on purge la session et on bascule sur la saisie manuelle.
+        try { sessionStorage.removeItem('hotel_pin_' + qrToken) } catch { /* ignore */ }
         setPinError(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
@@ -2942,12 +3093,21 @@ function RoomServiceMenu({ config, qrToken, location, onBack }: {
 
   const getStoredPin = (): string | undefined => {
     try {
+      // sessionStorage = PIN saisi 1 fois après le splash (porte PIN premium).
+      // localStorage = ancien flux (saisie dans la modale Room Service).
+      // On privilégie sessionStorage (plus récent, défini par la porte).
+      const ss = sessionStorage.getItem(pinStorageKey)
+      if (ss && /^\d{4}$/.test(ss)) return ss
       const v = localStorage.getItem(pinStorageKey)
       return v && /^\d{4}$/.test(v) ? v : undefined
     } catch { return undefined }
   }
   const storePin = (pin: string) => {
+    // On stocke dans localStorage ET sessionStorage pour que tous les flux
+    // (Room Service, Minibar, Inventaire) partagent le même PIN de séjour,
+    // saisi une seule fois (porte PIN après splash ou première commande).
     try { localStorage.setItem(pinStorageKey, pin) } catch { /* ignore */ }
+    try { sessionStorage.setItem(pinStorageKey, pin) } catch { /* ignore */ }
   }
 
   // ---------------------------------------------------------------
@@ -5833,12 +5993,13 @@ const AI_QUICK_SUGGESTIONS = [
   'Le Wi-Fi ?',
 ]
 
-function AIConciergeView({ qrToken, onBack, setView, currentPage }: { qrToken: string; onBack: () => void; setView: (v: RoomView) => void; currentPage: string }) {
+function AIConciergeView({ qrToken, assistantName, onBack, setView, currentPage }: { qrToken: string; assistantName?: string | null; onBack: () => void; setView: (v: RoomView) => void; currentPage: string }) {
   const { p } = useContext(HotelThemeCtx)
+  const displayName = assistantName && assistantName.trim().length > 0 ? assistantName.trim() : 'Aminata'
   const [messages, setMessages] = useState<AiMessage[]>([
     {
       role: 'assistant',
-      content: 'Bonjour 👋 Je suis Aminata, votre assistante IA. Posez-moi vos questions — je peux aussi vous ouvrir directement les services de l\'hôtel !',
+      content: `Bonjour 👋 Je suis ${displayName}, votre assistante IA. Posez-moi vos questions — je peux aussi vous ouvrir directement les services de l'hôtel !`,
       suggestions: [
         { label: '🍽️ Room Service', action: 'navigate', target: 'menu' },
         { label: '📋 Mon séjour', action: 'navigate', target: 'orders' },
@@ -5920,7 +6081,7 @@ function AIConciergeView({ qrToken, onBack, setView, currentPage }: { qrToken: s
         </span>
         <div>
           <h2 className={cn('text-lg font-bold', p.textMain)}>Assistant IA</h2>
-          <p className={cn('text-[10px]', p.textSoft)}>Aminata — votre agente contextuelle</p>
+          <p className={cn('text-[10px]', p.textSoft)}>{displayName} — votre agente contextuelle</p>
         </div>
       </div>
 

@@ -29,6 +29,18 @@ let defaultLang: TtsLang = 'fr-FR'
 /** Audio actuellement en cours (pour pouvoir le couper). */
 let currentAudio: HTMLAudioElement | null = null
 
+/** Mute global — si true, parler() et stopTts() ne font rien. */
+let muted = false
+
+export function setTtsMuted(m: boolean): void {
+  muted = m
+  if (m) stopTts()
+}
+
+export function isTtsMuted(): boolean {
+  return muted
+}
+
 export function setTtsLang(lang: TtsLang): void {
   defaultLang = lang
 }
@@ -163,6 +175,7 @@ function speakViaBrowser(texte: string, lang: TtsLang): void {
  */
 export function parler(texte: string, lang?: TtsLang): void {
   if (typeof window === 'undefined') return
+  if (muted) return // mute global — la voix est désactivée par le client
   let effectiveLang = lang ?? defaultLang
   // Wolof : pas de voix TTS native → voix française (le texte reste Wolof)
   if (effectiveLang === 'wo-SN') {

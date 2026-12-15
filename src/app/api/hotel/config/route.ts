@@ -28,12 +28,25 @@ export async function GET(req: NextRequest) {
     return fail('qrToken requis', 400)
   }
 
-  const location = await db.hotelLocation.findUnique({
+  let location = await db.hotelLocation.findUnique({
     where: { qrToken: qrToken.trim() },
   })
 
   if (!location) {
     return fail('Emplacement introuvable pour ce qrToken', 404)
+  }
+
+  // --- Auto-désactivation du PIN à la date de check-out ---
+  // Quand la date de départ est dépassée ET le PIN chambre est encore actif,
+  // on purge le PIN et on passe la chambre à « vacant » (sécurité : le PIN
+  // ne survit pas au départ du client).
+  const now0 = new Date()
+  if (location.checkOut && location.checkOut < now0 && location.roomPin) {
+    await db.hotelLocation.update({
+      where: { id: location.id },
+      data: { roomPin: null, roomPinActivatedAt: null, status: 'vacant' },
+    })
+    location = await db.hotelLocation.findUnique({ where: { qrToken: qrToken.trim() } }) ?? location
   }
 
   const hotel = await db.hotel.findFirst({
@@ -104,6 +117,7 @@ export async function GET(req: NextRequest) {
       seoKeywords: hotel.seoKeywords,
       wifiNetwork: hotel.wifiNetwork,
       wifiPassword: hotel.wifiPassword,
+      assistantName: hotel.assistantName,
     },
     location: {
       id: location.id,
@@ -117,6 +131,7 @@ export async function GET(req: NextRequest) {
       checkIn: location.checkIn,
       checkOut: location.checkOut,
       status: location.status,
+      roomPin: location.roomPin,
     },
     activeFlashAlerts,
   })

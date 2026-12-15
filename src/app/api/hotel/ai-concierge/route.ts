@@ -158,7 +158,8 @@ export async function POST(req: NextRequest) {
 
   const navPagesList = Object.entries(NAV_PAGES).map(([id, label]) => `${id}=${label}`).join(', ')
 
-  const systemPrompt = `Tu es Aminata, l'assistante IA de l'hôtel ${name}. Tu es un AGENT CONTEXTUEL : tu connais le contexte du client, tu as accès aux données de l'hôtel, et tu peux proposer des ACTIONS.
+  const assistantName = hotel.assistantName ?? 'Aminata'
+  const systemPrompt = `Tu es ${assistantName}, l'assistante IA de l'hôtel ${name}. Tu es un AGENT CONTEXTUEL : tu connais le contexte du client, tu as accès aux données de l'hôtel, et tu peux proposer des ACTIONS.
 
 CONTEXTE CLIENT:
 - Client: ${guestName}
