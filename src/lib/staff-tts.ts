@@ -34,7 +34,7 @@ let muted = false
 
 export function setTtsMuted(m: boolean): void {
   muted = m
-  if (m) stopTts()
+  if (m) stopCurrent()
 }
 
 export function isTtsMuted(): boolean {
