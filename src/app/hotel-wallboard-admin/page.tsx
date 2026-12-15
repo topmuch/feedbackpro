@@ -319,6 +319,8 @@ export default function HotelWallboardAdmin() {
   })
   const [notification, setNotification] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [escalations, setEscalations] = useState<Array<{ id: string; type: string; ref: string; title: string; loc: string | null; locRef: string | null; minutesWaiting: number }>>([])
+  const escalatedAnnouncedRef = useRef<Set<string>>(new Set())
   const seenOrderIdsRef = useRef<Set<string>>(new Set())
   const seenRequestIdsRef = useRef<Set<string>>(new Set())
   const seenIncidentIdsRef = useRef<Set<string>>(new Set())
@@ -435,6 +437,25 @@ export default function HotelWallboardAdmin() {
         bookings.forEach((b) => seenBookingIdsRef.current.add(b.id))
         setData(json.data)
       }
+
+      // --- Escalades : tâches pending > 10 min sans réaction ---
+      try {
+        const escRes = await fetch('/api/hotel/staff-escalations', { cache: 'no-store' })
+        const escJson = await escRes.json()
+        if (escJson?.ok && Array.isArray(escJson.data?.escalations)) {
+          const newEscs = escJson.data.escalations as Array<{ id: string; type: string; ref: string; title: string; loc: string | null; locRef: string | null; minutesWaiting: number }>
+          setEscalations(newEscs)
+          // Annoncer les nouvelles escalades (une seule fois par tâche)
+          for (const esc of newEscs) {
+            if (!escalatedAnnouncedRef.current.has(esc.id)) {
+              escalatedAnnouncedRef.current.add(esc.id)
+              const locTxt = esc.loc ? `${esc.loc} ${esc.locRef ?? ''}`.trim() : ''
+              playDing()
+              announce(`Attention, demande en attente depuis plus de 10 minutes${locTxt ? ` de la ${locTxt}` : ''}. ${esc.title}.`)
+            }
+          }
+        }
+      } catch { /* ignore */ }
     } catch { /* ignore */ }
     setLoading(false)
   }, [playDing, announce])
@@ -489,6 +510,22 @@ export default function HotelWallboardAdmin() {
     // ce wrapper restaure les arrondis des panneaux signalétiques.
     <div className="dash-rounded flex min-h-screen flex-col text-[#1D2B64]"
       style={{ background: `linear-gradient(180deg, ${PAGE_BG} 0%, ${PAGE_BG_2} 100%)` }}>
+
+      {/* ================= Bannière escalade — tâches > 10 min sans réaction ================= */}
+      {escalations.length > 0 && (
+        <div className="bg-[#DC2626] px-4 py-2 text-center">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-white animate-pulse">
+            ⚠ {escalations.length} demande{escalations.length > 1 ? 's' : ''} en attente depuis plus de 10 minutes — intervention requise
+          </p>
+          <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+            {escalations.slice(0, 5).map((esc) => (
+              <span key={esc.id} className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
+                {esc.title} {esc.loc} {esc.locRef} · {esc.minutesWaiting}min
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Bannière de notification flottante — panneau directionnel « NEW » */}
       {notification && (

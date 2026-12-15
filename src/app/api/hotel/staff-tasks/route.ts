@@ -6,29 +6,39 @@
 //
 // GET ?staffId=<id>
 //   1. Valide staffId → 401 si introuvable / inactif.
-//   2. Récupère les demandes + incidents de l'hôtel du staff :
+//   2. Récupère le RÔLE du staff et filtre les demandes +
+//      incidents par secteur (routage par rôle) :
+//        - housekeeping  → housekeeping, dnd, dnd_off, minibar_restock
+//        - concierge     → concierge, late_checkout, luggage, taxi_transfer, transfer
+//        - server        → call_server (les commandes passent par HotelOrder)
+//        - barman        → call_barman
+//        - security      → incidents type=safety
+//        - receptionist / hotelier → TOUTES les tâches (vue centralisée)
+//   3. Parmi les tâches du secteur du staff :
 //      - Tâches assignées au staff (assignedTo === staff.name,
 //        statut pending OU in_progress).
 //      - Tâches non assignées (assignedTo === null, statut pending)
-//        que le staff peut prendre en charge (« Prendre en charge »).
-//   3. Fusionne les deux listes en `tasks[]`, tri DESC createdAt.
+//        que le staff peut prendre en charge.
+//   4. Fusionne les deux listes en `tasks[]`, tri DESC createdAt.
 //
 // Réponse :
 //   {
-//     staff: { id, name, role, hotelId },
+//     staff: { id, name, role, roleLabel, hotelId },
 //     tasks: [
 //       { id, type: 'request'|'incident', ref, title, status,
 //         loc, locRef, details, createdAt, assignedTo }
-//     ]
+//     ],
+//     count: number
 //   }
 //
 // NB : seules les tâches pending + in_progress sont renvoyées
-// (resolved = archivées, non affichées sur la PWA active).
+// (resolved = archivées, consultables via /api/hotel/staff-history).
 // ============================================================
 
 import { NextRequest } from 'next/server'
 import { db } from '@/lib/db'
 import { ok, fail } from '@/lib/session'
+import { Prisma } from '@prisma/client'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -72,6 +82,33 @@ const ROLE_LABELS: Record<string, string> = {
   security: 'Sécurité',
 }
 
+// --- Routage par rôle : quels types de demandes / incidents
+//     un membre du staff est susceptible de traiter.
+const ROLE_REQUEST_TYPES: Record<string, string[]> = {
+  housekeeping: ['housekeeping', 'dnd', 'dnd_off', 'minibar_restock'],
+  concierge: ['concierge', 'late_checkout', 'luggage', 'taxi_transfer', 'transfer'],
+  server: ['call_server'],
+  barman: ['call_barman'],
+  // receptionist / hotelier → null = tous les types (vue centralisée)
+  receptionist: [],
+  hotelier: [],
+  // security : ne voit que les incidents de type safety
+  // (ROLE_INCIDENT_TYPES ci-dessous).
+  security: [],
+}
+
+const ROLE_INCIDENT_TYPES: Record<string, string[]> = {
+  security: ['safety'],
+  // Les autres rôles voient les incidents qui leur sont assignés
+  // mais pas les incidents non assignés (sauf receptionist / hotelier).
+  housekeeping: ['cleanliness'],
+  concierge: [],
+  server: [],
+  barman: [],
+  receptionist: [],
+  hotelier: [],
+}
+
 type StaffTask = {
   id: string
   type: 'request' | 'incident'
@@ -100,34 +137,66 @@ export async function GET(req: NextRequest) {
   if (!staff) return fail('Employé introuvable', 404)
   if (!staff.active) return fail('Compte désactivé', 403)
 
+  const role = staff.role
+  const isCentral = role === 'receptionist' || role === 'hotelier'
+
+  // --- Construction des filtres par rôle ---
+  // Pour les rôles centralisés (receptionist, hotelier), on ne
+  // filtre pas par type — on voit TOUT (vue supervision).
+  // Pour les rôles spécialisés, on limite aux types listés dans
+  // ROLE_REQUEST_TYPES / ROLE_INCIDENT_TYPES.
+  const reqTypes = ROLE_REQUEST_TYPES[role] ?? []
+  const incTypes = ROLE_INCIDENT_TYPES[role] ?? []
+
+  // Filtre demandes (HotelServiceRequest)
+  // - Tâches assignées au staff (pending + in_progress)
+  // - Tâches non assignées que le staff peut prendre (pending, null)
+  // Pour les rôles spécialisés, on restreint aux types du secteur.
+  // Pour les rôles centralisés, on prend tout.
+  const reqTypeFilter = isCentral || reqTypes.length === 0
+    ? {}
+    : { type: { in: reqTypes } }
+  const incTypeFilter = isCentral || incTypes.length === 0
+    ? {}
+    : { type: { in: incTypes } }
+
   // --- Récupération parallèle : demandes + incidents ---
-  // 1) Tâches assignées au staff (pending + in_progress)
-  // 2) Tâches non assignées que le staff peut prendre (pending, assignedTo null)
+  // Cas particulier : security ne voit que les incidents safety.
+  // Il n'a pas de demandes à traiter → on skip la query demandes.
+  const skipRequests = role === 'security'
+
   const [assignedReqs, unassignedReqs, assignedIncs, unassignedIncs] =
     await Promise.all([
-      db.hotelServiceRequest.findMany({
-        where: {
-          hotelId: staff.hotelId,
-          assignedTo: staff.name,
-          status: { in: ['pending', 'in_progress'] },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
-      db.hotelServiceRequest.findMany({
-        where: {
-          hotelId: staff.hotelId,
-          assignedTo: null,
-          status: 'pending',
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
+      skipRequests
+        ? Promise.resolve([])
+        : db.hotelServiceRequest.findMany({
+            where: {
+              hotelId: staff.hotelId,
+              assignedTo: staff.name,
+              status: { in: ['pending', 'in_progress'] },
+              ...(reqTypeFilter as Prisma.HotelServiceRequestWhereInput),
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          }),
+      skipRequests
+        ? Promise.resolve([])
+        : db.hotelServiceRequest.findMany({
+            where: {
+              hotelId: staff.hotelId,
+              assignedTo: null,
+              status: 'pending',
+              ...(reqTypeFilter as Prisma.HotelServiceRequestWhereInput),
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+          }),
       db.hotelIncident.findMany({
         where: {
           hotelId: staff.hotelId,
           assignedTo: staff.name,
           status: { in: ['pending', 'in_progress'] },
+          ...(incTypeFilter as Prisma.HotelIncidentWhereInput),
         },
         orderBy: { createdAt: 'desc' },
         take: 100,
@@ -137,6 +206,7 @@ export async function GET(req: NextRequest) {
           hotelId: staff.hotelId,
           assignedTo: null,
           status: 'pending',
+          ...(incTypeFilter as Prisma.HotelIncidentWhereInput),
         },
         orderBy: { createdAt: 'desc' },
         take: 50,

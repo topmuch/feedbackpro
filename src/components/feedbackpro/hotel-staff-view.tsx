@@ -16,16 +16,26 @@
 //      La session PWA (staffId + name + role + hotelId) est
 //      persistée en localStorage pour la prochaine ouverture.
 //   2. Après login : fetch /api/hotel/staff-tasks?staffId=<id> →
-//      liste des tâches assignées au staff + tâches non assignées
-//      qu'il peut prendre. Polling toutes les 5 s.
+//      liste des tâches du secteur du staff (routage par rôle)
+//      + tâches non assignées qu'il peut prendre. Polling 5s.
 //   3. Annonce vocale française (SpeechSynthesis fr-FR, rate=1.1)
 //      quand une NOUVELLE tâche est assignée au staff :
-//      « Nouvelle tâche assignée. Chambre 101. Ménage. »
+//      « Nouvelle demande. Chambre 101. Ménage. »
+//      (ou « Nouveau signalement. Chambre 101. Maintenance. »)
 //   4. Boutons d'action :
 //      - « Prendre en charge » → POST /api/hotel/staff-action
 //        action=take (status=in_progress + assignedTo=me).
 //      - « Résolu » → POST /api/hotel/staff-action
 //        action=resolve (status=resolved + resolvedAt=now).
+//   5. Onglet « Historique » : tâches résolues par le staff
+//      (GET /api/hotel/staff-history?staffId=<id>), tri DESC
+//      resolvedAt, avec durée d'intervention (createdAt → resolvedAt).
+//   6. Mode nuit automatique (22h-6h) : thème encore plus sombre,
+//      annonces vocales coupées (vibrations seulement), indicateur
+//      « Mode nuit » dans l'en-tête.
+//   7. Escalade 10 min : les tâches pending non assignées et
+//      anciennes de plus de 10 minutes sont marquées visuellement
+//      (bordure rouge pulsée + badge « En retard »).
 //
 // Thème : Violet Premium Dark (même palette que le dashboard
 // hôtelier et la PWA client — bg #0F0820, cards #1E1235,
@@ -53,6 +63,9 @@ import {
   Sparkles,
   UserCircle2,
   Hash,
+  History,
+  ListTodo,
+  Moon,
 } from 'lucide-react'
 
 // ----------------------------------------------------------------
@@ -82,11 +95,25 @@ type StaffTask = {
   assignedTo: string | null
 }
 
+type HistoryItem = {
+  id: string
+  type: 'request' | 'incident'
+  ref: string
+  title: string
+  loc: string | null
+  locRef: string | null
+  createdAt: string
+  resolvedAt: string
+  durationMin: number
+}
+
 // ----------------------------------------------------------------
 // Palette Violet Premium Dark
 // ----------------------------------------------------------------
 const PAGE_BG = 'bg-gradient-to-b from-[#0F0820] via-[#1A0B2E] to-[#0F0820] text-[#E8DFF5]'
+const PAGE_BG_NIGHT = 'bg-gradient-to-b from-[#06030F] via-[#0E0524] to-[#06030F] text-[#E8DFF5]'
 const CARD = 'bg-[#1E1235] border border-[#A855F7]/15'
+const CARD_NIGHT = 'bg-[#150A26] border border-[#A855F7]/10'
 const CARD_SOFT = 'bg-white/[0.06] border border-[#A855F7]/10'
 const TEXT_MAIN = 'text-[#E8DFF5]'
 const TEXT_SOFT = 'text-[#E8DFF5]/60'
@@ -121,6 +148,40 @@ const LOC_LABELS: Record<string, string> = {
   bar: 'Bar',
   spa: 'Spa',
 }
+
+// Libellés humains français des types de demandes (voix + affichage)
+// — utilisés pour formuler les annonces vocales d'Aminata.
+const REQUEST_TYPE_LABELS: Record<string, string> = {
+  housekeeping: 'Ménage',
+  spa: 'Spa',
+  restaurant_booking: 'Réservation restaurant',
+  concierge: 'Conciergerie',
+  wakeup: 'Réveil',
+  laundry: 'Blanchisserie',
+  late_checkout: 'Départ tardif',
+  luggage: 'Bagages',
+  taxi_transfer: 'Transfert / Taxi',
+  transfer: 'Transfert / Taxi',
+  dnd: 'Ne pas déranger',
+  dnd_off: 'Fin ne pas déranger',
+  call_server: 'Appel serveur',
+  call_barman: 'Appel barman',
+  minibar_restock: 'Réassort minibar',
+  partner_booking: 'Réservation partenaire',
+  other: 'Autre',
+}
+
+const INCIDENT_TYPE_LABELS: Record<string, string> = {
+  maintenance: 'Maintenance',
+  cleanliness: 'Propreté',
+  noise: 'Nuisance sonore',
+  safety: 'Sécurité',
+  other: 'Autre',
+}
+
+// Seuil d'escalade (en minutes) — une tâche pending non assignée
+// âgée de plus de ESCALATION_MIN minutes est marquée « En retard ».
+const ESCALATION_MIN = 10
 
 // Icône par type de lieu
 function LocIcon({ loc }: { loc: string | null }) {
@@ -196,6 +257,34 @@ function initials(name: string): string {
     .join('')
 }
 
+/** Indique si l'heure courante est en mode nuit (22h–6h). */
+function isNightHour(d: Date): boolean {
+  const h = d.getHours()
+  return h >= 22 || h < 6
+}
+
+/** Formate une date ISO en « JJ/MM HH:mm » pour l'historique. */
+function formatDateTime(iso: string): string {
+  try {
+    const d = new Date(iso)
+    const jj = d.getDate().toString().padStart(2, '0')
+    const mm = (d.getMonth() + 1).toString().padStart(2, '0')
+    const hh = d.getHours().toString().padStart(2, '0')
+    const mi = d.getMinutes().toString().padStart(2, '0')
+    return `${jj}/${mm} ${hh}:${mi}`
+  } catch {
+    return iso
+  }
+}
+
+/** Formate une durée en minutes en « Xh YYmin » ou « X min ». */
+function formatDuration(min: number): string {
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return `${h}h ${m.toString().padStart(2, '0')}min`
+}
+
 // ----------------------------------------------------------------
 // Composant principal
 // ----------------------------------------------------------------
@@ -234,17 +323,41 @@ export function HotelStaffView({
   const [lastPollAt, setLastPollAt] = useState<number | null>(null)
   const [pendingActionId, setPendingActionId] = useState<string | null>(null)
 
+  // --- History (onglet Historique) ---
+  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [historyTotals, setHistoryTotals] = useState<{
+    count: number
+    avgDurationMin: number
+    totalDurationMin: number
+  } | null>(null)
+
+  // --- Onglet actif : 'active' (tâches en cours) | 'history' ---
+  const [activeTab, setActiveTab] = useState<'active' | 'history'>('active')
+
   // --- Sound ---
   const [soundOn, setSoundOn] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
+
+  // --- Mode nuit automatique (22h–6h) ---
+  const [isNight, setIsNight] = useState(false)
 
   // --- Refs ---
   const seenIdsRef = useRef<Set<string>>(new Set())
   const firstPollRef = useRef(true)
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const nightTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const isNightRef = useRef(false)
+  const soundOnRef = useRef(false)
+
+  // Maintien des refs synchronisées avec les states pour usage
+  // dans les callbacks mémoïsés (announce / fetchTasks).
+  useEffect(() => { isNightRef.current = isNight }, [isNight])
+  useEffect(() => { soundOnRef.current = soundOn }, [soundOn])
 
   // ============================================================
-  // Effet : au montage, restaurer la session + init son
+  // Effet : au montage, restaurer la session + init son + mode nuit
   // ============================================================
   useEffect(() => {
     const s = loadSession()
@@ -261,7 +374,21 @@ export function HotelStaffView({
     } catch {
       /* ignore */
     }
+    // Mode nuit initial
+    setIsNight(isNightHour(new Date()))
     setBooting(false)
+
+    // Tick mode nuit toutes les 30s (suffisamment réactif pour
+    // basculer à 22h00 / 06h00 sans attendre le prochain poll).
+    nightTimerRef.current = setInterval(() => {
+      setIsNight(isNightHour(new Date()))
+    }, 30_000)
+    return () => {
+      if (nightTimerRef.current) {
+        clearInterval(nightTimerRef.current)
+        nightTimerRef.current = null
+      }
+    }
   }, [hotelId])
 
   // ============================================================
@@ -314,9 +441,12 @@ export function HotelStaffView({
 
   // ============================================================
   // Voix : annonce française (SpeechSynthesis fr-FR, rate=1.1)
+  // - Coupée automatiquement en mode nuit (vibrations seulement)
   // ============================================================
   const speak = useCallback((text: string) => {
     if (typeof window === 'undefined') return
+    // Mode nuit : pas d'annonce vocale (vibrations seules).
+    if (isNightRef.current) return
     try {
       const u = new SpeechSynthesisUtterance(text)
       u.lang = 'fr-FR'
@@ -328,13 +458,30 @@ export function HotelStaffView({
     }
   }, [])
 
+  const vibrate = useCallback((pattern: number | number[]) => {
+    try {
+      navigator.vibrate?.(pattern)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
   const announce = useCallback(
     (text: string) => {
       setBanner(text)
       setTimeout(() => setBanner(null), 6000)
-      if (soundOn) speak(text)
+      // Son coupé en mode nuit OU si l'utilisateur a désactivé le son.
+      // En mode nuit, on garde quand même la bannière visuelle.
+      if (soundOnRef.current && !isNightRef.current) {
+        speak(text)
+      }
+      // Vibration systématique (sauf si son coupé ET hors nuit →
+      // l'utilisateur a explicitement coupé les notifications).
+      if (soundOnRef.current || isNightRef.current) {
+        vibrate(180)
+      }
     },
-    [soundOn, speak],
+    [speak, vibrate],
   )
 
   // ============================================================
@@ -371,18 +518,14 @@ export function HotelStaffView({
           for (const t of list) {
             if (t.assignedTo === myName && !known.has(t.id)) {
               const loc = locText(t.loc, t.locRef)
+              // Formulation demandée : « Nouvelle demande. Chambre 101. Ménage. »
+              // ou « Nouveau signalement. Chambre 101. Maintenance. »
               const verb =
-                t.type === 'incident' ? 'Nouvel incident assigné.' : 'Nouvelle tâche assignée.'
+                t.type === 'incident' ? 'Nouveau signalement.' : 'Nouvelle demande.'
               const msg = loc
                 ? `${verb} ${loc}. ${t.title}.`
                 : `${verb} ${t.title}.`
               announce(msg)
-              // vibration courte (mobile)
-              try {
-                navigator.vibrate?.(180)
-              } catch {
-                /* ignore */
-              }
               known.add(t.id)
             }
           }
@@ -408,6 +551,43 @@ export function HotelStaffView({
   )
 
   // ============================================================
+  // Fetch history : tâches résolues (onglet Historique)
+  // ============================================================
+  const fetchHistory = useCallback(
+    async (opts?: { silent?: boolean }): Promise<void> => {
+      if (!session) return
+      const silent = opts?.silent ?? true
+      if (!silent) setHistoryLoading(true)
+      try {
+        const res = await fetch(
+          `/api/hotel/staff-history?staffId=${encodeURIComponent(session.id)}`,
+          { cache: 'no-store' },
+        )
+        const json = await res.json()
+        if (!res.ok || !json?.ok) {
+          if (!silent) setHistoryError(json?.error ?? 'Erreur de chargement de l\'historique.')
+          return
+        }
+        const items: HistoryItem[] = Array.isArray(json.data?.items) ? json.data.items : []
+        setHistory(items)
+        setHistoryTotals(
+          json.data?.totals ?? {
+            count: items.length,
+            avgDurationMin: 0,
+            totalDurationMin: 0,
+          },
+        )
+        setHistoryError(null)
+      } catch {
+        if (!silent) setHistoryError('Erreur réseau.')
+      } finally {
+        if (!silent) setHistoryLoading(false)
+      }
+    },
+    [session],
+  )
+
+  // ============================================================
   // Effet : polling 5s quand session active
   // ============================================================
   useEffect(() => {
@@ -425,6 +605,16 @@ export function HotelStaffView({
       }
     }
   }, [session, fetchTasks])
+
+  // ============================================================
+  // Effet : charger l'historique quand on bascule sur l'onglet
+  // ============================================================
+  useEffect(() => {
+    if (!session) return
+    if (activeTab === 'history') {
+      void fetchHistory({ silent: false })
+    }
+  }, [activeTab, session, fetchHistory])
 
   // ============================================================
   // Login handler
@@ -487,6 +677,10 @@ export function HotelStaffView({
     setSession(null)
     setTasks([])
     setTasksError(null)
+    setHistory([])
+    setHistoryTotals(null)
+    setHistoryError(null)
+    setActiveTab('active')
     setPinInput('')
   }
 
@@ -515,11 +709,12 @@ export function HotelStaffView({
       }
       // Refresh immédiat pour refléter le changement de statut.
       await fetchTasks({ silent: true })
+      // Si on vient de résoudre une tâche et qu'on est sur l'onglet
+      // historique, rafraîchir l'historique aussi.
       if (action === 'resolve') {
-        try {
-          navigator.vibrate?.([80, 40, 80])
-        } catch {
-          /* ignore */
+        vibrate([80, 40, 80])
+        if (activeTab === 'history') {
+          void fetchHistory({ silent: true })
         }
       }
     } catch {
@@ -531,8 +726,15 @@ export function HotelStaffView({
 
   // ============================================================
   // Sound toggle (persist localStorage)
+  // - Désactivé automatiquement en mode nuit (vibrations seules)
   // ============================================================
   function toggleSound() {
+    // En mode nuit, le son est forcé OFF — on ne permet pas
+    // de l'activer (vibrations seulement pour ne pas réveiller).
+    if (isNight) {
+      // On autorise quand même le toggle pour préparer le jour,
+      // mais l'annonce vocale reste coupée tant que isNight = true.
+    }
     const next = !soundOn
     setSoundOn(next)
     try {
@@ -540,8 +742,8 @@ export function HotelStaffView({
     } catch {
       /* ignore */
     }
-    if (next) {
-      // Petit feedback vocal au moment de l'activation
+    if (next && !isNight) {
+      // Petit feedback vocal au moment de l'activation (hors nuit).
       speak('Annonces vocales activées.')
     } else {
       try {
@@ -550,6 +752,16 @@ export function HotelStaffView({
         /* ignore */
       }
     }
+  }
+
+  // ============================================================
+  // Détection escalade : tâches pending > 10 min sans assignation
+  // ============================================================
+  function isEscalated(t: StaffTask): boolean {
+    if (t.status !== 'pending') return false
+    if (t.assignedTo !== null) return false
+    const ageMin = (Date.now() - new Date(t.createdAt).getTime()) / 60000
+    return ageMin > ESCALATION_MIN
   }
 
   // ============================================================
@@ -714,9 +926,13 @@ export function HotelStaffView({
   const countTodo = myTasks.filter((t) => t.status === 'pending').length
   const countInProgress = myTasks.filter((t) => t.status === 'in_progress').length
   const countPickup = pickupTasks.length
+  const countEscalated = tasks.filter(isEscalated).length
+
+  const pageBg = isNight ? PAGE_BG_NIGHT : PAGE_BG
+  const cardCls = isNight ? CARD_NIGHT : CARD
 
   return (
-    <div className={`${PAGE_BG} min-h-screen flex flex-col`}>
+    <div className={`${pageBg} min-h-screen flex flex-col`}>
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-[#A855F7]/20 bg-[#1A0B2E]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
@@ -729,13 +945,28 @@ export function HotelStaffView({
               {session.roleLabel ?? session.role}
             </p>
           </div>
+
+          {/* Mode nuit — indicateur discret */}
+          {isNight && (
+            <span
+              className="flex items-center gap-1 rounded-full bg-[#A855F7]/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#C084FC] ring-1 ring-[#A855F7]/30"
+              title="Mode nuit activé (22h–6h) : annonces vocales coupées, vibrations uniquement."
+            >
+              <Moon className="size-3" aria-hidden />
+              Mode nuit
+            </span>
+          )}
+
           <button
             type="button"
             onClick={toggleSound}
             aria-label={soundOn ? 'Couper le son' : 'Activer le son'}
-            className={`flex size-10 items-center justify-center rounded-lg transition ${OUTLINE_BTN}`}
+            className={`flex size-10 items-center justify-center rounded-lg transition ${OUTLINE_BTN} ${
+              isNight ? 'opacity-60' : ''
+            }`}
+            title={isNight ? 'Son coupé automatiquement en mode nuit' : (soundOn ? 'Couper le son' : 'Activer le son')}
           >
-            {soundOn ? (
+            {soundOn && !isNight ? (
               <Volume2 className="size-5" aria-hidden />
             ) : (
               <VolumeX className="size-5" aria-hidden />
@@ -760,93 +991,158 @@ export function HotelStaffView({
             </div>
           </div>
         )}
-      </header>
 
-      {/* KPIs */}
-      <section className="mx-auto w-full max-w-3xl px-4 pt-4">
-        <div className="grid grid-cols-3 gap-2">
-          <KpiCard
-            icon={<Clock className="size-4" aria-hidden />}
-            label="À faire"
-            value={countTodo}
-            colorCls="text-[#FCD34D]"
-          />
-          <KpiCard
-            icon={<HandHelping className="size-4" aria-hidden />}
-            label="En cours"
-            value={countInProgress}
-            colorCls="text-[#C084FC]"
-          />
-          <KpiCard
-            icon={<Bell className="size-4" aria-hidden />}
-            label="À prendre"
-            value={countPickup}
-            colorCls="text-[#34D399]"
-          />
-        </div>
-      </section>
-
-      {/* Liste des tâches */}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-8">
-        {/* Refresh manual + status */}
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className={`text-xs font-semibold uppercase tracking-wider ${TEXT_SOFT}`}>
-            Mes tâches
-          </h2>
-          <div className="flex items-center gap-2">
-            {lastPollAt && (
-              <span className={`text-[11px] ${TEXT_FAINT}`}>
-                <RefreshCw className="mr-1 inline size-3" aria-hidden />
-                il y a {Math.max(0, Math.floor((Date.now() - lastPollAt) / 1000))}s
-              </span>
-            )}
+        {/* Onglets : Tâches actives / Historique */}
+        <div className="mx-auto max-w-3xl px-4 pb-2">
+          <div className="flex gap-1 rounded-lg border border-[#A855F7]/15 bg-white/[0.03] p-1">
             <button
               type="button"
-              onClick={() => void fetchTasks({ silent: false })}
-              disabled={tasksLoading}
-              aria-label="Rafraîchir"
-              className={`flex size-8 items-center justify-center rounded-md transition ${OUTLINE_BTN}`}
+              onClick={() => setActiveTab('active')}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                activeTab === 'active'
+                  ? 'bg-[#A855F7] text-white'
+                  : `text-[#E8DFF5]/60 hover:bg-white/[0.04]`
+              }`}
             >
-              <RefreshCw className={`size-4 ${tasksLoading ? 'animate-spin' : ''}`} aria-hidden />
+              <ListTodo className="size-3.5" aria-hidden />
+              Tâches
+              {countTodo + countInProgress > 0 && (
+                <span className="ml-0.5 rounded-full bg-white/20 px-1.5 text-[10px]">
+                  {countTodo + countInProgress}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold uppercase tracking-wider transition ${
+                activeTab === 'history'
+                  ? 'bg-[#A855F7] text-white'
+                  : `text-[#E8DFF5]/60 hover:bg-white/[0.04]`
+              }`}
+            >
+              <History className="size-3.5" aria-hidden />
+              Historique
             </button>
           </div>
         </div>
+      </header>
 
-        {tasksLoading && tasks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <Loader2 className="size-8 animate-spin text-[#A855F7]" aria-hidden />
-            <p className={`text-sm ${TEXT_SOFT}`}>Chargement des tâches…</p>
-          </div>
-        ) : tasksError ? (
-          <div className={`${CARD} rounded-xl p-4 text-sm text-[#FCA5A5]`}>
-            {tasksError}
-          </div>
-        ) : tasks.length === 0 ? (
-          <div className={`${CARD_SOFT} flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-16`}>
-            <CheckCircle2 className="size-10 text-[#10B981]" aria-hidden />
-            <p className={`text-sm font-semibold ${TEXT_MAIN}`}>Aucune tâche en attente</p>
-            <p className={`text-xs ${TEXT_SOFT}`}>Bon travail, vous êtes à jour !</p>
-          </div>
-        ) : (
-          <ul className="flex max-h-[calc(100vh-340px)] flex-col gap-3 overflow-y-auto pr-1">
-            {tasks.map((t) => (
-              <TaskCard
-                key={`${t.type}-${t.id}`}
-                task={t}
-                isMine={t.assignedTo === myName}
-                busy={pendingActionId === t.id}
-                onTake={() => void handleAction(t, 'take')}
-                onResolve={() => void handleAction(t, 'resolve')}
+      {activeTab === 'active' ? (
+        <>
+          {/* KPIs */}
+          <section className="mx-auto w-full max-w-3xl px-4 pt-4">
+            <div className="grid grid-cols-3 gap-2">
+              <KpiCard
+                icon={<Clock className="size-4" aria-hidden />}
+                label="À faire"
+                value={countTodo}
+                colorCls="text-[#FCD34D]"
+                cardCls={cardCls}
               />
-            ))}
-          </ul>
-        )}
-      </main>
+              <KpiCard
+                icon={<HandHelping className="size-4" aria-hidden />}
+                label="En cours"
+                value={countInProgress}
+                colorCls="text-[#C084FC]"
+                cardCls={cardCls}
+              />
+              <KpiCard
+                icon={<Bell className="size-4" aria-hidden />}
+                label="À prendre"
+                value={countPickup}
+                colorCls="text-[#34D399]"
+                cardCls={cardCls}
+              />
+            </div>
+            {countEscalated > 0 && (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-lg border border-[#F87171]/40 bg-[#F87171]/10 px-3 py-2 text-xs font-semibold text-[#FCA5A5] animate-pulse"
+              >
+                <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                {countEscalated} demande{countEscalated > 1 ? 's' : ''} en attente depuis plus de {ESCALATION_MIN} minutes
+              </div>
+            )}
+          </section>
+
+          {/* Liste des tâches */}
+          <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-8">
+            {/* Refresh manual + status */}
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className={`text-xs font-semibold uppercase tracking-wider ${TEXT_SOFT}`}>
+                Mes tâches
+              </h2>
+              <div className="flex items-center gap-2">
+                {lastPollAt && (
+                  <span className={`text-[11px] ${TEXT_FAINT}`}>
+                    <RefreshCw className="mr-1 inline size-3" aria-hidden />
+                    il y a {Math.max(0, Math.floor((Date.now() - lastPollAt) / 1000))}s
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void fetchTasks({ silent: false })}
+                  disabled={tasksLoading}
+                  aria-label="Rafraîchir"
+                  className={`flex size-8 items-center justify-center rounded-md transition ${OUTLINE_BTN}`}
+                >
+                  <RefreshCw className={`size-4 ${tasksLoading ? 'animate-spin' : ''}`} aria-hidden />
+                </button>
+              </div>
+            </div>
+
+            {tasksLoading && tasks.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-3 py-16">
+                <Loader2 className="size-8 animate-spin text-[#A855F7]" aria-hidden />
+                <p className={`text-sm ${TEXT_SOFT}`}>Chargement des tâches…</p>
+              </div>
+            ) : tasksError ? (
+              <div className={`${cardCls} rounded-xl p-4 text-sm text-[#FCA5A5]`}>
+                {tasksError}
+              </div>
+            ) : tasks.length === 0 ? (
+              <div className={`${CARD_SOFT} flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-16`}>
+                <CheckCircle2 className="size-10 text-[#10B981]" aria-hidden />
+                <p className={`text-sm font-semibold ${TEXT_MAIN}`}>Aucune tâche en attente</p>
+                <p className={`text-xs ${TEXT_SOFT}`}>Bon travail, vous êtes à jour !</p>
+              </div>
+            ) : (
+              <ul className="flex max-h-[calc(100vh-440px)] flex-col gap-3 overflow-y-auto pr-1">
+                {tasks.map((t) => (
+                  <TaskCard
+                    key={`${t.type}-${t.id}`}
+                    task={t}
+                    isMine={t.assignedTo === myName}
+                    escalated={isEscalated(t)}
+                    busy={pendingActionId === t.id}
+                    onTake={() => void handleAction(t, 'take')}
+                    onResolve={() => void handleAction(t, 'resolve')}
+                    cardCls={cardCls}
+                  />
+                ))}
+              </ul>
+            )}
+          </main>
+        </>
+      ) : (
+        <HistoryTab
+          items={history}
+          loading={historyLoading}
+          error={historyError}
+          totals={historyTotals}
+          onRefresh={() => void fetchHistory({ silent: false })}
+          cardCls={cardCls}
+        />
+      )}
 
       {/* Footer mini */}
       <footer className={`mt-auto border-t border-[#A855F7]/15 bg-[#1A0B2E]/80 px-4 py-2`}>
         <p className={`mx-auto max-w-3xl text-center text-[10px] ${TEXT_FAINT}`}>
-          Polling 5s · {tasks.length} tâche{tasks.length > 1 ? 's' : ''} active{tasks.length > 1 ? 's' : ''}
+          {activeTab === 'active'
+            ? `Polling 5s · ${tasks.length} tâche${tasks.length > 1 ? 's' : ''} active${tasks.length > 1 ? 's' : ''}`
+            : `Historique · ${history.length} intervention${history.length > 1 ? 's' : ''} résolue${history.length > 1 ? 's' : ''}`}
+          {isNight && ' · Mode nuit'}
         </p>
       </footer>
     </div>
@@ -862,14 +1158,16 @@ function KpiCard({
   label,
   value,
   colorCls,
+  cardCls,
 }: {
   icon: React.ReactNode
   label: string
   value: number
   colorCls: string
+  cardCls: string
 }) {
   return (
-    <div className={`${CARD} flex flex-col items-center gap-1 rounded-xl px-2 py-3`}>
+    <div className={`${cardCls} flex flex-col items-center gap-1 rounded-xl px-2 py-3`}>
       <span className={colorCls}>{icon}</span>
       <span className={`text-xl font-black ${TEXT_MAIN}`}>{value}</span>
       <span className={`text-[10px] uppercase tracking-wider ${TEXT_FAINT}`}>{label}</span>
@@ -880,15 +1178,19 @@ function KpiCard({
 function TaskCard({
   task,
   isMine,
+  escalated,
   busy,
   onTake,
   onResolve,
+  cardCls,
 }: {
   task: StaffTask
   isMine: boolean
+  escalated: boolean
   busy: boolean
   onTake: () => void
   onResolve: () => void
+  cardCls: string
 }) {
   const statusInfo = STATUS_INFO[task.status] ?? STATUS_INFO.pending
   const isIncident = task.type === 'incident'
@@ -905,9 +1207,14 @@ function TaskCard({
   const canResolve =
     task.status !== 'resolved' && (isMine || task.assignedTo === null)
 
+  // Classe visuelle d'escalade : bordure rouge pulsée.
+  const escalatedCls = escalated
+    ? 'ring-2 ring-[#F87171] animate-pulse'
+    : ''
+
   return (
-    <li className={`${CARD} rounded-xl p-4`}>
-      {/* Top row : ref + type badge + status */}
+    <li className={`${cardCls} rounded-xl p-4 ${escalatedCls}`}>
+      {/* Top row : ref + type badge + status + escalade */}
       <div className="flex items-center gap-2">
         {isIncident ? (
           <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#F87171]/15 ring-1 ring-[#F87171]/30">
@@ -927,6 +1234,12 @@ function TaskCard({
           </div>
           <p className={`truncate text-sm font-semibold ${TEXT_MAIN}`}>{task.title}</p>
         </div>
+        {escalated && (
+          <span className="shrink-0 animate-pulse rounded-md bg-[#F87171]/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FCA5A5] ring-1 ring-[#F87171]/50">
+            <AlertTriangle className="mr-1 inline size-3" aria-hidden />
+            En retard
+          </span>
+        )}
         <span className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${statusInfo.cls}`}>
           {statusInfo.label}
         </span>
@@ -982,5 +1295,129 @@ function TaskCard({
         )}
       </div>
     </li>
+  )
+}
+
+// ============================================================
+// Onglet Historique — tâches résolues du staff
+// ============================================================
+function HistoryTab({
+  items,
+  loading,
+  error,
+  totals,
+  onRefresh,
+  cardCls,
+}: {
+  items: HistoryItem[]
+  loading: boolean
+  error: string | null
+  totals: { count: number; avgDurationMin: number; totalDurationMin: number } | null
+  onRefresh: () => void
+  cardCls: string
+}) {
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-4 pb-8">
+      {/* En-tête + KPIs */}
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className={`text-xs font-semibold uppercase tracking-wider ${TEXT_SOFT}`}>
+          Historique d'interventions
+        </h2>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          aria-label="Rafraîchir l'historique"
+          className={`flex size-8 items-center justify-center rounded-md transition ${OUTLINE_BTN}`}
+        >
+          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
+        </button>
+      </div>
+
+      {/* KPIs agrégés */}
+      {totals && (
+        <div className="mb-3 grid grid-cols-3 gap-2">
+          <div className={`${cardCls} flex flex-col items-center gap-1 rounded-xl px-2 py-3`}>
+            <CheckCircle2 className="size-4 text-[#34D399]" aria-hidden />
+            <span className={`text-xl font-black ${TEXT_MAIN}`}>{totals.count}</span>
+            <span className={`text-[10px] uppercase tracking-wider ${TEXT_FAINT}`}>Résolues</span>
+          </div>
+          <div className={`${cardCls} flex flex-col items-center gap-1 rounded-xl px-2 py-3`}>
+            <Clock className="size-4 text-[#C084FC]" aria-hidden />
+            <span className={`text-xl font-black ${TEXT_MAIN}`}>
+              {formatDuration(totals.avgDurationMin)}
+            </span>
+            <span className={`text-[10px] uppercase tracking-wider ${TEXT_FAINT}`}>Durée moy.</span>
+          </div>
+          <div className={`${cardCls} flex flex-col items-center gap-1 rounded-xl px-2 py-3`}>
+            <HandHelping className="size-4 text-[#FCD34D]" aria-hidden />
+            <span className={`text-xl font-black ${TEXT_MAIN}`}>
+              {formatDuration(totals.totalDurationMin)}
+            </span>
+            <span className={`text-[10px] uppercase tracking-wider ${TEXT_FAINT}`}>Temps total</span>
+          </div>
+        </div>
+      )}
+
+      {loading && items.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-16">
+          <Loader2 className="size-8 animate-spin text-[#A855F7]" aria-hidden />
+          <p className={`text-sm ${TEXT_SOFT}`}>Chargement de l'historique…</p>
+        </div>
+      ) : error ? (
+        <div className={`${cardCls} rounded-xl p-4 text-sm text-[#FCA5A5]`}>
+          {error}
+        </div>
+      ) : items.length === 0 ? (
+        <div className={`${CARD_SOFT} flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-16`}>
+          <History className="size-10 text-[#A855F7]/60" aria-hidden />
+          <p className={`text-sm font-semibold ${TEXT_MAIN}`}>Aucune intervention résolue</p>
+          <p className={`text-xs ${TEXT_SOFT}`}>Vos tâches résolues apparaîtront ici.</p>
+        </div>
+      ) : (
+        <ul className="flex max-h-[calc(100vh-440px)] flex-col gap-2 overflow-y-auto pr-1">
+          {items.map((it) => {
+            const isIncident = it.type === 'incident'
+            const loc = locText(it.loc, it.locRef)
+            return (
+              <li key={`${it.type}-${it.id}`} className={`${cardCls} rounded-xl p-3`}>
+                <div className="flex items-center gap-2">
+                  {isIncident ? (
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[#F87171]/15 ring-1 ring-[#F87171]/30">
+                      <AlertTriangle className="size-3.5 text-[#FCA5A5]" aria-hidden />
+                    </span>
+                  ) : (
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[#A855F7]/15 ring-1 ring-[#A855F7]/30">
+                      <CheckCircle2 className="size-3.5 text-[#34D399]" aria-hidden />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-sm font-semibold ${TEXT_MAIN}`}>{it.title}</p>
+                    <p className={`text-[11px] font-mono ${TEXT_FAINT}`}>
+                      <Hash className="inline size-3" aria-hidden />
+                      {it.ref}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-[#10B981]/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#34D399] border border-[#10B981]/30">
+                    {formatDuration(it.durationMin)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                  {loc && (
+                    <span className={`inline-flex items-center gap-1 ${TEXT_SOFT}`}>
+                      <LocIcon loc={it.loc} />
+                      {loc}
+                    </span>
+                  )}
+                  <span className={TEXT_FAINT}>
+                    Résolue le {formatDateTime(it.resolvedAt)}
+                  </span>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </main>
   )
 }
