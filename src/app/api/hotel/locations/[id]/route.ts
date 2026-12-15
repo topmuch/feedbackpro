@@ -31,6 +31,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (typeof b.guestName === 'string') data.guestName = b.guestName.trim().slice(0, 100) || null
   if (typeof b.guestPhone === 'string') data.guestPhone = b.guestPhone.trim().slice(0, 30) || null
   if (typeof b.status === 'string') data.status = b.status
+  // Dates séjour — null autorisé (efface), sinon parse ISO/Date.
+  if (b.checkIn === null || b.checkIn === '') {
+    data.checkIn = null
+  } else if (typeof b.checkIn === 'string' || typeof b.checkIn === 'number' || b.checkIn instanceof Date) {
+    const d = new Date(b.checkIn as string | number | Date)
+    if (!Number.isNaN(d.getTime())) data.checkIn = d
+  }
+  if (b.checkOut === null || b.checkOut === '') {
+    data.checkOut = null
+  } else if (typeof b.checkOut === 'string' || typeof b.checkOut === 'number' || b.checkOut instanceof Date) {
+    const d = new Date(b.checkOut as string | number | Date)
+    if (!Number.isNaN(d.getTime())) data.checkOut = d
+  }
 
   const updated = await db.hotelLocation.update({ where: { id }, data })
   return ok({ location: updated })

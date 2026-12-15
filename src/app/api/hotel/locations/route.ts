@@ -128,6 +128,8 @@ export async function POST(req: NextRequest) {
     capacity?: unknown
     guestName?: unknown
     guestPhone?: unknown
+    checkIn?: unknown
+    checkOut?: unknown
   }
 
   if (typeof b.loc !== 'string' || !VALID_LOCS.has(b.loc)) {
@@ -164,6 +166,16 @@ export async function POST(req: NextRequest) {
       ? b.guestPhone.trim().slice(0, 30)
       : null
 
+  // Dates séjour — accepte ISO string ou null. Invalide → null.
+  const parseDate = (v: unknown): Date | null => {
+    if (v === null || v === undefined || v === '') return null
+    if (typeof v !== 'string' && typeof v !== 'number' && !(v instanceof Date)) return null
+    const d = new Date(v as string | number | Date)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const checkIn = parseDate(b.checkIn)
+  const checkOut = parseDate(b.checkOut)
+
   // Génération d'un qrToken unique (rare collision → retry une fois).
   let qrToken = genQrToken()
   if (await db.hotelLocation.findUnique({ where: { qrToken } })) {
@@ -185,6 +197,8 @@ export async function POST(req: NextRequest) {
       capacity,
       guestName,
       guestPhone,
+      checkIn,
+      checkOut,
       lat,
       lng,
       status: 'active',

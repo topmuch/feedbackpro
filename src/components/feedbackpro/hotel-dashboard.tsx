@@ -22,7 +22,7 @@ import {
   Eye, Mic, UserPlus, UserX, UserCheck, AudioLines, ConciergeBell, PackageOpen,
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
   Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
-  Zap, Wifi, TrendingUp, CalendarHeart, CalendarPlus, Users as UsersIcon,
+  Zap, Wifi, TrendingUp, CalendarHeart, CalendarPlus, CalendarCheck, Users as UsersIcon,
   Sparkles,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -165,6 +165,10 @@ type HotelLocation = {
   floor: number | null
   capacity: number | null
   guestName: string | null
+  guestPhone: string | null
+  // Séjour — dates d'arrivée / départ du client en chambre (ISO string).
+  checkIn: string | null
+  checkOut: string | null
   status: string
   // Sécurité #1 — Code PIN dynamique de chambre (null = non activé).
   // Affiché dans l'onglet QR Codes avec boutons Activer / Libérer.
@@ -3631,7 +3635,9 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
   const [locFilter, setLocFilter] = useState<string>('room')
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+  const [form, setForm] = useState({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '', checkIn: '', checkOut: '' })
+  // Mode édition : null = création, string = édition de l'emplacement [id].
+  const [editingId, setEditingId] = useState<string | null>(null)
   // Sécurité #1 — PIN chambre : pour désactiver les boutons pendant
   // l'appel API (POST/DELETE /api/hotel/locations/[id]/pin).
   const [pinBusyId, setPinBusyId] = useState<string | null>(null)
@@ -3656,8 +3662,60 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
 
   const locLabels: Record<string, string> = { room: 'Chambre', restaurant: 'Table', pool: 'Transat' }
 
+  // ---------------------------------------------------------------
+  // Helpers dates séjour — formatage FR + détection expiration.
+  // ---------------------------------------------------------------
+  /** ISO → "JJ/MM/AAAA" (ex: 04/07/2026). */
+  const formatDate = (iso: string) =>
+    new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
+  /** Retourne la classe de couleur pour la date de départ, selon état. */
+  const expiryClassFor = (checkOutIso: string | null): string => {
+    if (!checkOutIso) return 'text-white/70'
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const checkout = new Date(checkOutIso)
+    const checkoutDay = new Date(checkout.getFullYear(), checkout.getMonth(), checkout.getDate())
+    if (checkoutDay.getTime() < today.getTime()) return 'text-[#F87171]'      // Expiré
+    if (checkoutDay.getTime() === today.getTime()) return 'text-[#FCD34D]'    // Départ aujourd'hui
+    return 'text-white/70'
+  }
+
+  /** Retourne le texte de la date de départ, avec mention si expiré / départ aujourd'hui. */
+  const expiryLabelFor = (checkOutIso: string | null): string => {
+    if (!checkOutIso) return '—'
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const checkout = new Date(checkOutIso)
+    const checkoutDay = new Date(checkout.getFullYear(), checkout.getMonth(), checkout.getDate())
+    if (checkoutDay.getTime() < today.getTime()) {
+      return `Expiré le ${checkout.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}`
+    }
+    if (checkoutDay.getTime() === today.getTime()) {
+      return `Départ aujourd'hui (${formatDate(checkOutIso)})`
+    }
+    return formatDate(checkOutIso)
+  }
+
   const openAdd = () => {
-    setForm({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '' })
+    setEditingId(null)
+    setForm({ ref: '', label: '', floor: '', capacity: '', guestName: '', guestPhone: '', checkIn: '', checkOut: '' })
+    setModalOpen(true)
+  }
+
+  const openEdit = (loc: HotelLocation) => {
+    setEditingId(loc.id)
+    setForm({
+      ref: loc.ref,
+      label: loc.label ?? '',
+      floor: loc.floor?.toString() ?? '',
+      capacity: loc.capacity?.toString() ?? '',
+      guestName: loc.guestName ?? '',
+      guestPhone: loc.guestPhone ?? '',
+      // ISO → YYYY-MM-DD pour l'<input type="date">
+      checkIn: loc.checkIn ? loc.checkIn.slice(0, 10) : '',
+      checkOut: loc.checkOut ? loc.checkOut.slice(0, 10) : '',
+    })
     setModalOpen(true)
   }
 
@@ -3677,18 +3735,33 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
       }
       if (form.floor) payload.floor = parseInt(form.floor, 10)
       if (form.capacity) payload.capacity = parseInt(form.capacity, 10)
-      const res = await fetch('/api/hotel/locations', {
-        method: 'POST',
+      // Dates séjour (ISO string ; null si vide)
+      if (form.checkIn) payload.checkIn = new Date(form.checkIn).toISOString()
+      else payload.checkIn = null
+      if (form.checkOut) payload.checkOut = new Date(form.checkOut).toISOString()
+      else payload.checkOut = null
+
+      // Édition → PATCH ; création → POST
+      const isEdit = !!editingId
+      const url = isEdit ? `/api/hotel/locations/${editingId}` : '/api/hotel/locations'
+      const method = isEdit ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
       const json = await res.json()
       if (json?.ok) {
-        toast({ title: `${locLabels[locFilter]} créé`, description: `QR token: ${json.data.location?.qrToken?.slice(0, 12) ?? ''}...` })
+        if (isEdit) {
+          toast({ title: `${locLabels[locFilter]} modifié` })
+        } else {
+          toast({ title: `${locLabels[locFilter]} créé`, description: `QR token: ${json.data.location?.qrToken?.slice(0, 12) ?? ''}...` })
+        }
         setModalOpen(false)
+        setEditingId(null)
         onRefresh()
       } else {
-        toast({ title: 'Erreur', description: json?.error ?? 'Création impossible', variant: 'destructive' })
+        toast({ title: 'Erreur', description: json?.error ?? 'Opération impossible', variant: 'destructive' })
       }
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
@@ -3818,10 +3891,44 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                   >
                     <Trash2 className="size-3" />
                   </button>
+                  {/* Bouton modifier */}
+                  <button
+                    onClick={() => openEdit(loc)}
+                    className="absolute left-2 top-2 flex size-6 items-center justify-center rounded-lg bg-black/40 text-white/70 transition hover:bg-[#7C3AED] hover:text-white"
+                    title="Modifier"
+                  >
+                    <Pencil className="size-3" />
+                  </button>
                 </div>
                 {/* Guest name si présent */}
                 {loc.guestName && (
                   <p className="px-4 pt-2 text-xs text-white/60">👤 {loc.guestName}</p>
+                )}
+
+                {/* Séjour — dates check-in / expire (uniquement pour les chambres) */}
+                {loc.loc === 'room' && (
+                  <div className="mx-4 mt-2 rounded-xl bg-white/[0.06] p-2.5">
+                    <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-white/50">Séjour</p>
+                    {(!loc.checkIn && !loc.checkOut) ? (
+                      <p className="text-[11px] italic text-white/40">Dates non définies</p>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          <CalendarCheck className="size-3.5 text-[#A855F7]" />
+                          <span className="text-white/70">
+                            {loc.checkIn ? formatDate(loc.checkIn) : '—'}
+                          </span>
+                        </div>
+                        <span className="text-white/30">→</span>
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="size-3.5 text-[#F59E0B]" />
+                          <span className={expiryClassFor(loc.checkOut)}>
+                            {expiryLabelFor(loc.checkOut)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
 
                 {/* Sécurité #1 — Code PIN chambre (uniquement pour les chambres) */}
@@ -3917,12 +4024,16 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
         )}
       </div>
 
-      {/* Dialog Create */}
+      {/* Dialog Create / Edit */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle className="text-[#1D2B64]">Créer un{locFilter === 'room' ? 'e' : ''} {locLabels[locFilter].toLowerCase()}</DialogTitle>
-            <DialogDescription>Un QR code unique sera généré automatiquement.</DialogDescription>
+            <DialogTitle className="text-[#1D2B64]">{editingId ? 'Modifier' : 'Créer'} {locLabels[locFilter].toLowerCase()}</DialogTitle>
+            <DialogDescription>
+              {editingId
+                ? 'Modifiez les informations de cet emplacement.'
+                : 'Un QR code unique sera généré automatiquement.'}
+            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2">
             <div>
@@ -3953,6 +4064,16 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
                   <Label className="text-xs font-semibold text-[#1A1A1A]/70">Téléphone client (optionnel)</Label>
                   <Input value={form.guestPhone} onChange={(e) => setForm((f) => ({ ...f, guestPhone: e.target.value }))} placeholder="+221 77 000 00 00" className="mt-1" />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Arrivée (check-in)</Label>
+                    <Input className="mt-1" type="date" value={form.checkIn} onChange={(e) => setForm((f) => ({ ...f, checkIn: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-semibold text-[#1A1A1A]/70">Départ (check-out)</Label>
+                    <Input className="mt-1" type="date" value={form.checkOut} onChange={(e) => setForm((f) => ({ ...f, checkOut: e.target.value }))} />
+                  </div>
+                </div>
               </>
             )}
             {locFilter === 'restaurant' && (
@@ -3966,7 +4087,7 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
             <Button variant="outline" onClick={() => setModalOpen(false)}>Annuler</Button>
             <Button onClick={handleCreate} disabled={saving} className="bg-[#2F3EA8] hover:bg-[#24349A]">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
-              Créer + générer QR
+              {editingId ? 'Enregistrer' : 'Créer + générer QR'}
             </Button>
           </div>
         </DialogContent>
