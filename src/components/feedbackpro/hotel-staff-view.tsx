@@ -668,13 +668,23 @@ export function HotelStaffView({
           for (const t of list) {
             if (t.assignedTo === myName && !known.has(t.id)) {
               const loc = locText(t.loc, t.locRef)
-              // Formulation demandée : « Nouvelle demande. Chambre 101. Ménage. »
-              // ou « Nouveau signalement. Chambre 101. Maintenance. »
+              // Inclure les détails dans l'annonce (ex: "Serviettes supplémentaires")
+              const detailsVoice = (() => {
+                if (!t.details || !t.details.trim()) return ''
+                const raw = t.details.trim()
+                if (raw.startsWith('{')) {
+                  try {
+                    const p = JSON.parse(raw) as { summary?: string }
+                    return p.summary?.slice(0, 100) ?? ''
+                  } catch { /* texte brut */ }
+                }
+                return raw.length > 100 ? raw.slice(0, 100) + '…' : raw
+              })()
               const verb =
                 t.type === 'incident' ? 'Nouveau signalement.' : 'Nouvelle demande.'
               const msg = loc
-                ? `${verb} ${loc}. ${t.title}.`
-                : `${verb} ${t.title}.`
+                ? `${verb} ${loc}. ${t.title}.${detailsVoice ? ` ${detailsVoice}.` : ''}`
+                : `${verb} ${t.title}.${detailsVoice ? ` ${detailsVoice}.` : ''}`
               announce(msg)
               known.add(t.id)
             }

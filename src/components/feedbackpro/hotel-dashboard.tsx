@@ -401,6 +401,28 @@ const INCIDENT_TYPE_LABELS: Record<string, string> = {
   safety: 'Sécurité', other: 'Autre',
 }
 
+/**
+ * Extrait un résumé court des détails d'une demande pour l'annonce vocale.
+ * - Si JSON (réveil intelligent) → extrait le champ "summary"
+ * - Sinon → tronque à 80 caractères
+ * Retourne '' si pas de détails exploitables.
+ */
+function extractDetailsForVoice(details: string | null | undefined): string {
+  if (!details || !details.trim()) return ''
+  const raw = details.trim()
+  // JSON (réveil intelligent) → extraire le summary
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { summary?: string; kind?: string }
+      if (parsed.summary) return parsed.summary.slice(0, 100)
+      if (parsed.kind) return parsed.kind
+      return ''
+    } catch { /* pas du JSON valide → texte brut */ }
+  }
+  // Texte brut → tronquer à 100 caractères
+  return raw.length > 100 ? raw.slice(0, 100) + '…' : raw
+}
+
 const TOURISM_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'culture', label: 'Culture' },
   { id: 'gastronomy', label: 'Gastronomie' },
@@ -679,7 +701,9 @@ export default function HotelDashboard() {
         const r = newRequests[0]
         const typeFr = REQUEST_TYPE_LABELS[r.type] ?? r.type
         const locFr = r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}`.trim() : ''
-        speak(`Nouvelle demande${locFr ? ` de la ${locFr}.` : ''} ${typeFr}.`)
+        // Inclure les détails dans l'annonce (ex: "Serviettes supplémentaires")
+        const detailsVoice = extractDetailsForVoice(r.details)
+        speak(`Nouvelle demande${locFr ? ` de la ${locFr}.` : ''} ${typeFr}.${detailsVoice ? ` ${detailsVoice}.` : ''}`)
       }
       if (newIncidents.length > 0) {
         playDing()

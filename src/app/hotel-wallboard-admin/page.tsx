@@ -118,6 +118,21 @@ const INCIDENT_TYPE_LABELS: Record<string, string> = {
   safety: 'Sécurité', other: 'Autre',
 }
 
+/** Extrait un résumé court des détails pour l'annonce vocale. */
+function extractDetailsForVoice(details: string | null | undefined): string {
+  if (!details || !details.trim()) return ''
+  const raw = details.trim()
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { summary?: string; kind?: string }
+      if (parsed.summary) return parsed.summary.slice(0, 100)
+      if (parsed.kind) return parsed.kind
+      return ''
+    } catch { /* pas du JSON → texte brut */ }
+  }
+  return raw.length > 100 ? raw.slice(0, 100) + '…' : raw
+}
+
 type WallboardData = {
   pendingOrders: number
   preparingOrders: number
@@ -402,7 +417,8 @@ export default function HotelWallboardAdmin() {
             const r = newRequests[0]
             const typeFr = REQUEST_TYPE_LABELS[r.type] ?? r.type
             const locTxt = r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}`.trim() : ''
-            announce(`Nouvelle demande${locTxt ? ` de la ${locTxt}.` : ''} ${typeFr}.`)
+            const detailsVoice = extractDetailsForVoice(r.details)
+            announce(`Nouvelle demande${locTxt ? ` de la ${locTxt}.` : ''} ${typeFr}.${detailsVoice ? ` ${detailsVoice}.` : ''}`)
           }
           if (newIncidents.length > 0) {
             playDing()
