@@ -46,6 +46,7 @@ import {
   dishImageSources, categoryImageSources,
   serviceImageSources, roomCardImageSources,
   incidentImageSources, tourismImageSources,
+  minibarImageSources,
 } from '@/lib/hotel-images'
 
 // --- Types ---
@@ -715,6 +716,16 @@ function HotelSplash({ config, mint, phase, onEnter }: {
 
 function formatFCFA(n: number): string {
   return n.toLocaleString('fr-FR') + ' FCFA'
+}
+
+/** Formate une date ISO YYYY-MM-DD en « jeudi 5 juin » (français, lisible). */
+function formatFrenchDate(iso: string): string {
+  try {
+    const d = new Date(iso + 'T00:00:00')
+    return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  } catch {
+    return iso
+  }
 }
 
 /**
@@ -1499,23 +1510,41 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const t = makeHotelT(lang)
-  const [guestName, setGuestName] = useState(location.guestName ?? '')
-  const [guestPhone, setGuestPhone] = useState(location.guestPhone ?? '')
-  const [partySize, setPartySize] = useState(2)
+  // Plus de saisie manuelle du nom / téléphone — on utilise location.guestName
+  // et location.guestPhone (déjà connus depuis le check-in / token QR chambre).
+  const [partySize, setPartySize] = useState<number>(2)
+  const [partyMode, setPartyMode] = useState<'preset' | 'custom'>('preset')
+  const [partyCustom, setPartyCustom] = useState<string>('')
   const [preferredDate, setPreferredDate] = useState('')
+  const [dateMode, setDateMode] = useState<'tonight' | 'tomorrow' | 'other' | null>(null)
   const [preferredTime, setPreferredTime] = useState('')
+  const [tablePref, setTablePref] = useState<string>('')
   const [specialRequest, setSpecialRequest] = useState('')
   const [sending, setSending] = useState(false)
   const [done, setDone] = useState<{ bookingRef: string; preferredDate: string; preferredTime: string } | null>(null)
 
-  // Date du jour (min du champ date) — fuseau local
-  const todayIso = new Date().toISOString().slice(0, 10)
+  // Date du jour + lendemain (ISO YYYY-MM-DD) — fuseau local
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), [])
+  const tomorrowIso = useMemo(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    return d.toISOString().slice(0, 10)
+  }, [])
 
+  // Taille effective de la table (preset ou custom)
+  const effectivePartySize = partyMode === 'custom'
+    ? Math.max(1, Math.min(50, parseInt(partyCustom, 10) || 0))
+    : partySize
+
+  // Libellé lisible de la date sélectionnée (Ce soir / Demain / date formatée)
+  const dateLabel = dateMode === 'tonight'
+    ? 'Ce soir'
+    : dateMode === 'tomorrow'
+      ? 'Demain'
+      : (preferredDate ? formatFrenchDate(preferredDate) : '')
+
+  // Soumet la réservation à l'API
   const submit = async () => {
-    if (!guestName.trim()) {
-      toast({ title: 'Nom requis', description: 'Indiquez le nom pour la réservation.' })
-      return
-    }
     if (!preferredDate) {
       toast({ title: 'Date requise', description: 'Choisissez la date de votre réservation.' })
       return
@@ -1524,20 +1553,27 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
       toast({ title: 'Heure requise', description: 'Choisissez l\u2019heure d\u2019arrivée.' })
       return
     }
+    if (effectivePartySize < 1) {
+      toast({ title: 'Nombre de personnes', description: 'Indiquez le nombre de convives.' })
+      return
+    }
     setSending(true)
     try {
+      // La préférence de table est compilée dans la demande spéciale
+      const tablePart = tablePref && tablePref !== 'Aucune préférence' ? `[Table: ${tablePref}] ` : ''
+      const finalSpecialRequest = (tablePart + specialRequest.trim()).trim() || undefined
       const res = await fetch('/api/hotel/restaurant-bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           qrToken,
-          guestName: guestName.trim(),
-          guestPhone: guestPhone.trim() || undefined,
+          guestName: (location.guestName ?? '').trim() || 'Client',
+          guestPhone: (location.guestPhone ?? '').trim() || undefined,
           roomNumber: location.ref,
-          partySize,
+          partySize: effectivePartySize,
           preferredDate,
           preferredTime,
-          specialRequest: specialRequest.trim() || undefined,
+          specialRequest: finalSpecialRequest,
         }),
       })
       const json = await res.json()
@@ -1572,9 +1608,9 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
           </p>
           <div className={cn('mt-4 rounded-2xl px-4 py-3', p.cardSoft)}>
             <p className={cn('text-[10px] font-bold uppercase tracking-widest', p.textSoft)}>{t('bookingRef')}</p>
-            <p className="mt-1 text-2xl font-black tracking-wider text-[#06B6D4]">{done.bookingRef}</p>
+            <p className="mt-1 text-2xl font-black tracking-wider text-[#A855F7]">{done.bookingRef}</p>
             <p className={cn('mt-2 text-xs font-bold', p.textMain)}>
-              {done.preferredDate} · {done.preferredTime} · {partySize} {t('guests')}
+              {done.preferredDate} · {done.preferredTime} · {effectivePartySize} {t('guests')}
             </p>
             <p className={cn('mt-1 text-[10px] font-semibold uppercase tracking-widest', p.textSoft)}>
               {t('bookingPending')}
@@ -1592,6 +1628,17 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
   }
 
   // --- Formulaire ---
+  // Préférences de table (boutons)
+  const TABLE_PREFS = [
+    { id: 'Terrasse', label: '🌿 Terrasse' },
+    { id: 'Intérieur', label: '🏠 Intérieur' },
+    { id: 'VIP', label: '⭐ VIP' },
+    { id: 'Bord piscine', label: '🏊 Bord piscine' },
+    { id: 'Aucune préférence', label: 'Aucune préférence' },
+  ]
+  const PARTY_PRESETS = [1, 2, 3, 4, 5, 6]
+  const canSubmit = !!preferredDate && !!preferredTime && effectivePartySize >= 1
+
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
@@ -1622,84 +1669,173 @@ function RestaurantBookingView({ config, qrToken, location, lang, onBack }: {
         </div>
       </div>
 
-      {/* Formulaire de réservation */}
-      <div className={cn('space-y-3 rounded-3xl p-4 shadow-md', p.card)}>
+      {/* Formulaire de réservation — boutons larges (pas de dropdowns) */}
+      <div className={cn('space-y-4 rounded-3xl p-4 shadow-md', p.card)}>
+
+        {/* Date — boutons Ce soir / Demain / Autre date */}
         <div>
-          <label className={cn('text-xs font-semibold', p.textSoft)}>{t('guestName')} *</label>
-          <input
-            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
-            value={guestName}
-            onChange={(e) => setGuestName(e.target.value)}
-            placeholder="Awa Diop"
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('partySize')} *</label>
-            <select
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
-              value={partySize}
-              onChange={(e) => setPartySize(Number(e.target.value))}
+          <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>📅 Quand ?</label>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <button
+              onClick={() => { setDateMode('tonight'); setPreferredDate(todayIso) }}
+              className={cn(
+                'flex h-12 items-center justify-center rounded-xl text-xs font-bold transition active:scale-[0.98]',
+                dateMode === 'tonight' ? p.chipOn : cn(p.chip),
+              )}
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8, 10, 12].map((n) => (
-                <option key={n} value={n}>{n} {t('guests')}</option>
-              ))}
-            </select>
+              Ce soir
+            </button>
+            <button
+              onClick={() => { setDateMode('tomorrow'); setPreferredDate(tomorrowIso) }}
+              className={cn(
+                'flex h-12 items-center justify-center rounded-xl text-xs font-bold transition active:scale-[0.98]',
+                dateMode === 'tomorrow' ? p.chipOn : cn(p.chip),
+              )}
+            >
+              Demain
+            </button>
+            <button
+              onClick={() => setDateMode('other')}
+              className={cn(
+                'flex h-12 items-center justify-center rounded-xl text-xs font-bold transition active:scale-[0.98]',
+                dateMode === 'other' ? p.chipOn : cn(p.chip),
+              )}
+            >
+              Autre date
+            </button>
           </div>
-          <div>
-            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('phoneOptional')}</label>
-            <input
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
-              value={guestPhone}
-              onChange={(e) => setGuestPhone(e.target.value)}
-              placeholder="+221 77 000 00 00"
-              inputMode="tel"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('date')} *</label>
+          {dateMode === 'other' && (
             <input
               type="date"
               min={todayIso}
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+              className={cn('mt-2 w-full rounded-xl border px-3 py-2.5 text-sm outline-none', p.input)}
               value={preferredDate}
               onChange={(e) => setPreferredDate(e.target.value)}
             />
-          </div>
-          <div>
-            <label className={cn('text-xs font-semibold', p.textSoft)}>{t('time')} *</label>
-            <select
-              className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)}
-              value={preferredTime}
-              onChange={(e) => setPreferredTime(e.target.value)}
-            >
-              <option value="">{t('chooseTime')}</option>
-              {BOOKING_TIME_SLOTS.map((slot) => (
-                <option key={slot} value={slot}>{slot}</option>
-              ))}
-            </select>
+          )}
+        </div>
+
+        {/* Heure — boutons larges pour chaque créneau */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>🕐 Heure</label>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {BOOKING_TIME_SLOTS.map((slot) => (
+              <button
+                key={slot}
+                onClick={() => setPreferredTime(slot)}
+                className={cn(
+                  'flex h-12 items-center justify-center rounded-xl text-xs font-bold transition active:scale-[0.98]',
+                  preferredTime === slot ? p.chipOn : cn(p.chip),
+                )}
+              >
+                {slot}
+              </button>
+            ))}
           </div>
         </div>
+
+        {/* Nombre de personnes — boutons 1 à 6 + 7+ */}
         <div>
-          <label className={cn('text-xs font-semibold', p.textSoft)}>{t('specialRequest')}</label>
+          <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>👥 Combien de personnes ?</label>
+          <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
+            {PARTY_PRESETS.map((n) => (
+              <button
+                key={n}
+                onClick={() => { setPartyMode('preset'); setPartySize(n) }}
+                className={cn(
+                  'flex h-12 items-center justify-center rounded-xl text-sm font-extrabold transition active:scale-[0.98]',
+                  partyMode === 'preset' && partySize === n ? p.chipOn : cn(p.chip),
+                )}
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              onClick={() => setPartyMode('custom')}
+              className={cn(
+                'flex h-12 items-center justify-center rounded-xl text-sm font-extrabold transition active:scale-[0.98]',
+                partyMode === 'custom' ? p.chipOn : cn(p.chip),
+              )}
+            >
+              7+
+            </button>
+          </div>
+          {partyMode === 'custom' && (
+            <input
+              type="number"
+              min={7}
+              max={50}
+              autoFocus
+              className={cn('mt-2 w-full rounded-xl border px-3 py-2.5 text-sm outline-none', p.input)}
+              value={partyCustom}
+              onChange={(e) => setPartyCustom(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              placeholder="Nombre de personnes (ex : 8)"
+            />
+          )}
+        </div>
+
+        {/* Préférence de table (optionnel) */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>🪑 Préférence de table (optionnel)</label>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {TABLE_PREFS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setTablePref(opt.id)}
+                className={cn(
+                  'flex h-12 items-center justify-center rounded-xl text-[11px] font-bold transition active:scale-[0.98]',
+                  tablePref === opt.id ? p.chipOn : cn(p.chip),
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Demande spéciale (optionnel) */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>💬 Demande spéciale (optionnel)</label>
           <textarea
-            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm outline-none', p.input)}
+            className={cn('mt-2 w-full rounded-xl border px-3 py-2.5 text-sm outline-none', p.input)}
             rows={2}
             value={specialRequest}
             onChange={(e) => setSpecialRequest(e.target.value)}
-            placeholder="Table fenêtre, chaise bébé, anniversaire…"
+            placeholder="Anniversaire, chaise bébé, allergie..."
           />
         </div>
+
+        {/* Récapitulatif avant envoi */}
+        {(canSubmit || !!tablePref) && (
+          <div className={cn('rounded-2xl p-3', p.cardSoft)}>
+            <p className={cn('text-[10px] font-bold uppercase tracking-widest', p.textSoft)}>📋 Récapitulatif</p>
+            <div className="mt-2 space-y-1 text-xs font-semibold">
+              <p className={p.textMain}>
+                📅 {dateLabel || '—'}{preferredTime ? ` à ${preferredTime}` : ''}
+              </p>
+              <p className={p.textMain}>👥 {effectivePartySize >= 1 ? effectivePartySize : '—'} personne{(effectivePartySize > 1 ? 's' : '')}</p>
+              {tablePref && <p className={p.textMain}>🪑 {tablePref}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* Bouton d'envoi */}
         <button
           onClick={submit}
-          disabled={sending}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2F3EA8] px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+          disabled={sending || !canSubmit}
+          className={cn(
+            'flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold text-white shadow transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60',
+            p.btnTurquoise,
+          )}
         >
           {sending ? <Loader2 className="size-5 animate-spin" /> : <CalendarCheck className="size-5" />}
           {t('send')}
         </button>
+
+        {/* Message de reassurance */}
+        <p className={cn('text-center text-[11px] font-medium', p.textSoft)}>
+          ℹ️ Vous recevrez une confirmation dans votre chambre sous 5 minutes.
+        </p>
       </div>
     </div>
   )
@@ -2545,12 +2681,26 @@ function DepartureAssistantCard({ qrToken, location, p, refresh }: {
 // ------------------------------------------------------------
 // Catalogue en chambre : le client déclare ce qu'il consomme
 // (commande channel=minibar, facturée au check-out) ou demande
-// un réassort. Récapitulatif clair avant le départ.
+// un réassort (request type='minibar_restock'). Récapitulatif
+// clair avant le départ.
+//
+// 2026-12 — Refonte UX : 2 modes clairs (Déclarer / Commander),
+// recherche par nom, sections par catégorie repliables, total
+// collant en bas, articles de courtoisie séparés.
 // ============================================================
 
-const MINIBAR_CAT_LABELS: Record<string, string> = {
-  drink: 'Boissons', snack: 'Snacks', alcohol: 'Alcools', care: 'Soins',
-}
+// Sections de catégorie pour l'affichage minibar (ordre logique)
+const MINIBAR_SECTIONS: Array<{
+  id: string
+  emoji: string
+  label: string
+  filter: (i: { category: string; price: number }) => boolean
+}> = [
+  { id: 'drink', emoji: '🥤', label: 'BOISSONS', filter: (i) => i.category === 'drink' && i.price > 0 },
+  { id: 'alcohol', emoji: '🍺', label: 'ALCOOL', filter: (i) => i.category === 'alcohol' && i.price > 0 },
+  { id: 'snack', emoji: '🍿', label: 'SNACKS', filter: (i) => i.category === 'snack' && i.price > 0 },
+  { id: 'courtesy', emoji: '🎁', label: 'ARTICLES DE COURTOISIE (GRATUITS)', filter: (i) => i.category === 'care' || i.price === 0 },
+]
 
 function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   qrToken: string
@@ -2562,27 +2712,24 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const items = stay?.minibarItems ?? []
-  // Déclaration de consommation : itemId → qty
+  // Quantités déclarées / réassort : itemId → qty
   const [consumed, setConsumed] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState(false)
-  // Onglet actif : consommation, inventaire, ou consommés
-  const [tab, setTab] = useState<'consume' | 'inventory' | 'consumed'>('consume')
+  // Mode actif : Déclarer / Commander / Inventaire / Consommés
+  const [mode, setMode] = useState<'declare' | 'restock' | 'inventory' | 'consumed'>('declare')
+  // Recherche (filtre par nom, insensible à la casse/accents)
+  const [search, setSearch] = useState('')
+  // Sections repliables : id de section → true si repliée
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  // Demande spéciale (mode réassort)
+  const [restockNotes, setRestockNotes] = useState('')
   // Inventaire : itemId → 'present' | 'missing' | null (non coché)
   const [inventory, setInventory] = useState<Record<string, 'present' | 'missing'>>({})
   const [invBusy, setInvBusy] = useState(false)
-  // PIN code : requis pour consommation + inventaire (sécurité chambre)
-  const [pinPrompt, setPinPrompt] = useState<null | 'consume' | 'inventory'>(null)
+  // PIN code : requis pour consommation (sécurité chambre)
+  const [pinPrompt, setPinPrompt] = useState<null | 'consume'>(null)
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState(false)
-  // Favoris — cœur blanc sur les grandes cartes premium (style maquette)
-  const [minibarFavs, setMinibarFavs] = useState<Set<string>>(new Set())
-  const toggleMinibarFav = (id: string) => {
-    setMinibarFavs((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
-      return next
-    })
-  }
 
   // Récapitulatif minibar du séjour (commandes channel=minibar)
   const minibarOrders = (stay?.orders ?? []).filter((o) => o.channel === 'minibar' && o.status !== 'cancelled')
@@ -2590,12 +2737,24 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
 
   const declareTotal = items.reduce((s, i) => s + (consumed[i.id] ?? 0) * i.price, 0)
   const hasDeclaration = Object.values(consumed).some((q) => q > 0)
+  const hasRestockSelection = hasDeclaration // même état partagé pour réassort
+
+  // Recherche normalisée (sans accents, minuscule)
+  const normalizedSearch = search.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const matchesSearch = (name: string) => {
+    if (!normalizedSearch) return true
+    return name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(normalizedSearch)
+  }
 
   const bump = (id: string, delta: number) => {
     setConsumed((prev) => {
       const q = Math.max(0, (prev[id] ?? 0) + delta)
       return { ...prev, [id]: q }
     })
+  }
+
+  const setQty = (id: string, qty: number) => {
+    setConsumed((prev) => ({ ...prev, [id]: Math.max(0, qty) }))
   }
 
   const declare = () => {
@@ -2660,10 +2819,12 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
   }
 
   const restock = async () => {
-    const missing = items.filter((i) => (consumed[i.id] ?? 0) > 0)
-    const label = missing.length > 0
-      ? `Réassort demandé : ${missing.map((i) => `${consumed[i.id]}× ${i.name}`).join(', ')}`
+    const selected = items.filter((i) => (consumed[i.id] ?? 0) > 0)
+    const itemsLine = selected.length > 0
+      ? selected.map((i) => `${consumed[i.id]}× ${i.name}`).join(', ')
       : 'Réassort complet du minibar demandé'
+    const notes = restockNotes.trim() ? ` — Notes: ${restockNotes.trim()}` : ''
+    const label = `Réassort demandé : ${itemsLine}${notes}`
     setBusy(true)
     try {
       const res = await fetch('/api/hotel/requests', {
@@ -2681,6 +2842,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         toast({ title: 'Réassort demandé', description: `Réf ${json.data.request?.requestRef ?? ''}` })
         try { parler('Un réassort du minibar a été demandé, nous intervenons rapidement.') } catch { /* ignore */ }
         setConsumed({})
+        setRestockNotes('')
         await refresh()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
@@ -2692,26 +2854,17 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
     }
   }
 
-  // Soumettre l'inventaire — exige le PIN d'abord
-  const submitInventory = () => {
+  // Soumettre l'inventaire — pas de PIN (c'est une demande de service,
+  // pas une transaction financière).
+  const submitInventory = async () => {
     const missing = items.filter((i) => inventory[i.id] === 'missing')
     const present = items.filter((i) => inventory[i.id] === 'present')
     if (missing.length === 0 && present.length === 0) {
       toast({ title: 'Cochez les produits', description: 'Indiquez ce qui est présent ou manquant.' })
       return
     }
-    // Les inventaires ne nécessitent PAS de PIN (c'est une demande de
-    // service, pas une transaction financière). Le PIN n'est exigé que
-    // pour les commandes (room service, minibar) via /api/hotel/orders.
-    void submitInventoryWithPin()
-  }
-
-  // Soumet l'inventaire (pas de PIN requis — c'est une demande de service)
-  const submitInventoryWithPin = async () => {
     setInvBusy(true)
     try {
-      const missing = items.filter((i) => inventory[i.id] === 'missing')
-      const present = items.filter((i) => inventory[i.id] === 'present')
       const details = missing.length > 0
         ? `Inventaire minibar — MANQUANTS : ${missing.map((i) => i.name).join(', ')}${present.length > 0 ? ` | PRÉSENTS : ${present.map((i) => i.name).join(', ')}` : ''}`
         : `Inventaire minibar — tous les produits cochés présents (${present.length}/${items.length})`
@@ -2740,18 +2893,27 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
     }
   }
 
+  // Miniature d'article minibar — utilise photoUrl ou minibarImageSources
+  const renderThumb = (i: { id: string; name: string; category: string; photoUrl: string | null }) => (
+    <SmartImg
+      sources={minibarImageSources({ name: i.name, category: i.category, photoUrl: i.photoUrl })}
+      alt={i.name}
+      className="size-12 shrink-0 overflow-hidden rounded-lg"
+    />
+  )
+
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <div className="flex items-center gap-2">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#06B6D4]/15">
-          <Wine className="size-5 text-[#06B6D4]" />
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#A855F7]/15">
+          <Wine className="size-5 text-[#A855F7]" />
         </span>
         <div>
           <h2 className={cn('text-lg font-bold', p.textMain)}>Minibar en chambre</h2>
-          <p className={cn('text-[10px]', p.textSoft)}>Déclarez vos consommations, facturées au check-out — sans contact</p>
+          <p className={cn('text-[10px]', p.textSoft)}>Déclarez vos consommations ou demandez un réassort — sans contact</p>
         </div>
       </div>
 
@@ -2762,47 +2924,289 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
         </div>
       ) : (
         <>
-          {/* Onglets : Consommation / Inventaire / Produits consommés */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => setTab('consume')}
-              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'consume' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
-            >
-              🥤 Consommation
-            </button>
-            <button
-              onClick={() => setTab('inventory')}
-              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'inventory' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
-            >
-              📋 Inventaire
-            </button>
-            <button
-              onClick={() => setTab('consumed')}
-              className={cn('flex-1 rounded-xl py-2.5 text-[10px] font-bold transition sm:text-xs', tab === 'consumed' ? cn(p.btnTurquoise, 'text-white') : cn(p.card, p.textSoft))}
-            >
-              🧾 Consommés
-            </button>
-          </div>
+          {/* --- 2 boutons de mode clairs en haut --- */}
+          {mode !== 'inventory' && mode !== 'consumed' && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setMode('declare')}
+                className={cn(
+                  'flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold transition active:scale-[0.98]',
+                  mode === 'declare' ? p.chipOn : cn(p.chip),
+                )}
+              >
+                <span className="text-base">📋</span>
+                <span className="text-center leading-tight">Déclarer une consommation</span>
+              </button>
+              <button
+                onClick={() => setMode('restock')}
+                className={cn(
+                  'flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-bold transition active:scale-[0.98]',
+                  mode === 'restock' ? p.chipOn : cn(p.chip),
+                )}
+              >
+                <span className="text-base">🛒</span>
+                <span className="text-center leading-tight">Commander un réassort</span>
+              </button>
+            </div>
+          )}
 
-          {tab === 'inventory' ? (
-            /* --- Onglet Inventaire : le client compare le frigo --- */
-            <div className="space-y-3">
+          {/* --- Petits liens : Inventaire / Consommés --- */}
+          {mode !== 'inventory' && mode !== 'consumed' && (
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+              <button
+                onClick={() => setMode('inventory')}
+                className={cn('text-[11px] font-semibold underline-offset-2 hover:underline', p.textSoft)}
+              >
+                📋 Faire l&apos;inventaire du minibar
+              </button>
+              <button
+                onClick={() => setMode('consumed')}
+                className={cn('text-[11px] font-semibold underline-offset-2 hover:underline', p.textSoft)}
+              >
+                🧾 Voir mes consommations
+              </button>
+            </div>
+          )}
+
+          {/* ============ MODE DÉCLARER ============ */}
+          {mode === 'declare' && (
+            <>
+              {/* Recherche par nom */}
+              <div className={cn('flex items-center gap-2 rounded-2xl px-3 py-2', p.input)}>
+                <Search className="size-4 shrink-0 opacity-60" />
+                <input
+                  className={cn('w-full bg-transparent text-sm outline-none placeholder:opacity-60')}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="🔍 Rechercher un produit..."
+                  aria-label="Rechercher un produit"
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="shrink-0 text-xs opacity-70 hover:opacity-100"
+                    aria-label="Effacer la recherche"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Sections par catégorie — en-têtes repliables */}
+              <div className="space-y-3">
+                {MINIBAR_SECTIONS.map((section) => {
+                  const sectionItems = items.filter((i) => section.filter(i) && matchesSearch(i.name))
+                  if (sectionItems.length === 0) return null
+                  const isCollapsed = collapsed[section.id] ?? false
+                  return (
+                    <div key={section.id} className={cn('overflow-hidden rounded-2xl', p.card)}>
+                      <button
+                        onClick={() => setCollapsed((prev) => ({ ...prev, [section.id]: !isCollapsed }))}
+                        className={cn('flex w-full items-center justify-between px-3 py-2.5 text-left')}
+                      >
+                        <span className={cn('text-[11px] font-extrabold tracking-wider', p.textMain)}>
+                          {section.emoji} {section.label}
+                          <span className={cn('ml-2 text-[10px] font-bold', p.textSoft)}>({sectionItems.length})</span>
+                        </span>
+                        <span className={cn('text-[10px] font-bold', p.textSoft)}>{isCollapsed ? '▸' : '▾'}</span>
+                      </button>
+                      {!isCollapsed && (
+                        <div className="space-y-1.5 px-2 pb-2">
+                          {sectionItems.map((i) => {
+                            const isFree = i.price === 0
+                            return (
+                              <div key={i.id} className={cn('flex items-center gap-3 rounded-xl p-2', p.cardSoft)}>
+                                {renderThumb(i)}
+                                <div className="min-w-0 flex-1">
+                                  <p className={cn('truncate text-sm font-bold', p.textMain)}>{i.name}</p>
+                                  <p className={cn('text-[10px] font-bold', isFree ? 'text-[#10B981]' : p.textSoft)}>
+                                    {isFree ? 'GRATUIT' : formatFCFA(i.price)}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    onClick={() => bump(i.id, -1)}
+                                    disabled={(consumed[i.id] ?? 0) === 0}
+                                    className="flex size-8 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] transition active:scale-95 disabled:opacity-30"
+                                    aria-label={`Retirer ${i.name}`}
+                                  >
+                                    <Minus className="size-3.5" />
+                                  </button>
+                                  <input
+                                    inputMode="numeric"
+                                    value={consumed[i.id] ?? 0}
+                                    onChange={(e) => setQty(i.id, parseInt(e.target.value.replace(/\D/g, ''), 10) || 0)}
+                                    className={cn('w-9 rounded-md border px-1 py-1 text-center text-sm font-black outline-none', p.input)}
+                                    aria-label={`Quantité de ${i.name}`}
+                                  />
+                                  <button
+                                    onClick={() => bump(i.id, 1)}
+                                    className="flex size-8 items-center justify-center rounded-lg bg-[#A855F7]/15 text-[#A855F7] transition active:scale-95"
+                                    aria-label={`Ajouter ${i.name}`}
+                                  >
+                                    <Plus className="size-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+                {items.filter((i) => matchesSearch(i.name)).length === 0 && (
+                  <div className={cn('rounded-2xl p-6 text-center', p.card)}>
+                    <p className="text-2xl">🔍</p>
+                    <p className={cn('mt-1 text-sm font-bold', p.textMain)}>Aucun produit trouvé</p>
+                    <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Essayez un autre mot-clé.</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Récap séjour minibar (déjà consommé) */}
+              {minibarOrders.length > 0 && (
+                <div className={cn('rounded-3xl p-4', p.card)}>
+                  <p className={cn('text-xs font-bold', p.textMain)}>Vos consommations du séjour</p>
+                  <div className="mt-2 space-y-1.5">
+                    {minibarOrders.slice(0, 6).map((o) => (
+                      <div key={o.id} className={cn('flex items-center justify-between gap-2 rounded-xl px-3 py-1.5', p.cardSoft)}>
+                        <span className={cn('truncate text-[11px]', p.textMain)}>
+                          {(o.items ?? []).map((it) => `${it.qty}× ${it.name}`).join(', ')}
+                        </span>
+                        <span className="shrink-0 text-[11px] font-bold text-[#A855F7]">{formatFCFA(o.total)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className={cn('mt-2 border-t pt-2 text-right text-xs font-extrabold', p.divider, p.textMain)}>
+                    Total minibar : {formatFCFA(minibarTotal)}
+                  </p>
+                </div>
+              )}
+
+              {/* Barre total collante (bas d'écran) — visible si déclaration non vide */}
+              {hasDeclaration && (
+                <div className="sticky bottom-3 z-30">
+                  <div className={cn('flex items-center gap-3 rounded-2xl p-3 shadow-xl ring-1', p.card, 'ring-[#A855F7]/30')}>
+                    <div className="min-w-0 flex-1">
+                      <p className={cn('text-[10px] font-bold uppercase tracking-wider', p.textSoft)}>📦 Total</p>
+                      <p className="text-base font-extrabold text-[#A855F7]">{formatFCFA(declareTotal)}</p>
+                    </div>
+                    <button
+                      onClick={declare}
+                      disabled={busy}
+                      className={cn(
+                        'flex h-12 items-center gap-1.5 rounded-xl px-4 text-sm font-bold text-white shadow-lg transition active:scale-95 disabled:opacity-50',
+                        p.btnTurquoise,
+                      )}
+                    >
+                      {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                      Déclarer
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* ============ MODE COMMANDER (RÉASSORT) ============ */}
+          {mode === 'restock' && (
+            <>
               <div className={cn('rounded-2xl p-3', p.card)}>
-                <p className={cn('text-xs font-bold', p.textMain)}>Vérifiez le contenu du minibar</p>
+                <p className={cn('text-sm font-bold', p.textMain)}>Indiquez ce que vous souhaitez qu&apos;on vous apporte en chambre</p>
+                <p className={cn('mt-0.5 text-[11px]', p.textSoft)}>Sélectionnez les produits puis ajoutez vos instructions. La réception prépare votre réassort.</p>
+              </div>
+
+              {/* Liste des produits avec boutons [+] */}
+              <div className="space-y-1.5">
+                {items.map((i) => {
+                  const isFree = i.price === 0
+                  const qty = consumed[i.id] ?? 0
+                  return (
+                    <div key={i.id} className={cn('flex items-center gap-3 rounded-2xl p-2', p.card)}>
+                      {renderThumb(i)}
+                      <div className="min-w-0 flex-1">
+                        <p className={cn('truncate text-sm font-bold', p.textMain)}>{i.name}</p>
+                        <p className={cn('text-[10px] font-bold', isFree ? 'text-[#10B981]' : p.textSoft)}>
+                          {isFree ? 'GRATUIT' : formatFCFA(i.price)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          onClick={() => bump(i.id, -1)}
+                          disabled={qty === 0}
+                          className="flex size-8 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] transition active:scale-95 disabled:opacity-30"
+                          aria-label={`Retirer ${i.name}`}
+                        >
+                          <Minus className="size-3.5" />
+                        </button>
+                        <span className={cn('w-6 text-center text-sm font-black', p.textMain)}>{qty}</span>
+                        <button
+                          onClick={() => bump(i.id, 1)}
+                          className="flex size-8 items-center justify-center rounded-lg bg-[#A855F7]/15 text-[#A855F7] transition active:scale-95"
+                          aria-label={`Ajouter ${i.name}`}
+                        >
+                          <Plus className="size-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Instructions spéciales */}
+              <div>
+                <label className={cn('text-xs font-bold uppercase tracking-wider', p.textSoft)}>💬 Instructions (optionnel)</label>
+                <textarea
+                  className={cn('mt-2 w-full rounded-xl border px-3 py-2.5 text-sm outline-none', p.input)}
+                  rows={2}
+                  value={restockNotes}
+                  onChange={(e) => setRestockNotes(e.target.value)}
+                  placeholder="Ex : 2 bouteilles d&apos;eau fraîche, sans alcool svp..."
+                />
+              </div>
+
+              {/* Bouton de commande */}
+              <button
+                onClick={restock}
+                disabled={busy || !hasRestockSelection}
+                className={cn(
+                  'flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold text-white shadow transition active:scale-[0.99] disabled:opacity-50',
+                  p.btnTurquoise,
+                )}
+              >
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <RefreshCcw className="size-5" />}
+                🛒 Commander un réassort
+              </button>
+              {!hasRestockSelection && (
+                <p className={cn('text-center text-[11px]', p.textSoft)}>Sélectionnez au moins un produit pour commander.</p>
+              )}
+            </>
+          )}
+
+          {/* ============ MODE INVENTAIRE ============ */}
+          {mode === 'inventory' && (
+            <div className="space-y-3">
+              <button
+                onClick={() => setMode('declare')}
+                className={cn('flex items-center gap-1 text-[11px] font-bold', p.textSoft)}
+              >
+                <ArrowLeft className="size-3" /> Retour au minibar
+              </button>
+              <div className={cn('rounded-2xl p-3', p.card)}>
+                <p className={cn('text-sm font-bold', p.textMain)}>Vérifiez le contenu du minibar</p>
                 <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Cochez les produits présents ou manquants. L&apos;inventaire est envoyé à la réception pour vérification.</p>
               </div>
               {items.map((i) => {
                 const state = inventory[i.id]
                 return (
                   <div key={i.id} className={cn('flex items-center gap-3 rounded-2xl p-3', p.card)}>
-                    {i.photoUrl ? (
-                      <img src={i.photoUrl} alt={i.name} className="size-12 shrink-0 rounded-lg object-cover" />
-                    ) : (
-                      <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-[#06B6D4]/10 text-xl">🥤</span>
-                    )}
+                    {renderThumb(i)}
                     <div className="min-w-0 flex-1">
                       <p className={cn('truncate text-sm font-bold', p.textMain)}>{i.name}</p>
-                      <p className={cn('text-[10px]', p.textSoft)}>{formatFCFA(i.price)}</p>
+                      <p className={cn('text-[10px] font-bold', i.price === 0 ? 'text-[#10B981]' : p.textSoft)}>
+                        {i.price === 0 ? 'GRATUIT' : formatFCFA(i.price)}
+                      </p>
                     </div>
                     <div className="flex shrink-0 gap-1.5">
                       <button
@@ -2822,26 +3226,34 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
                 )
               })}
               <button
-                onClick={submitInventory}
+                onClick={() => { void submitInventory() }}
                 disabled={invBusy}
-                className={cn('flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition active:scale-95', p.btnTurquoise, 'text-white')}
+                className={cn('flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white transition active:scale-95 disabled:opacity-50', p.btnTurquoise)}
               >
                 {invBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
                 Envoyer l&apos;inventaire à la réception
               </button>
             </div>
-          ) : tab === 'consumed' ? (
-            /* --- Onglet Produits consommés : historique du séjour --- */
+          )}
+
+          {/* ============ MODE CONSOMMÉS ============ */}
+          {mode === 'consumed' && (
             <div className="space-y-3">
+              <button
+                onClick={() => setMode('declare')}
+                className={cn('flex items-center gap-1 text-[11px] font-bold', p.textSoft)}
+              >
+                <ArrowLeft className="size-3" /> Retour au minibar
+              </button>
               <div className={cn('rounded-2xl p-3', p.card)}>
-                <p className={cn('text-xs font-bold', p.textMain)}>Vos consommations minibar du séjour</p>
+                <p className={cn('text-sm font-bold', p.textMain)}>Vos consommations minibar du séjour</p>
                 <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>Total : {formatFCFA(minibarTotal)} — facturé au check-out</p>
               </div>
               {minibarOrders.length === 0 ? (
                 <div className={cn('rounded-2xl p-6 text-center', p.card)}>
                   <p className="text-3xl mb-2">🧾</p>
                   <p className={cn('text-sm font-bold', p.textMain)}>Aucune consommation pour le moment</p>
-                  <p className={cn('mt-1 text-[10px]', p.textSoft)}>Déclarez vos consommations dans l&apos;onglet « Consommation ».</p>
+                  <p className={cn('mt-1 text-[10px]', p.textSoft)}>Déclarez vos consommations via « Déclarer une consommation ».</p>
                 </div>
               ) : (
                 minibarOrders.map((o) => (
@@ -2865,100 +3277,11 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
                 ))
               )}
             </div>
-          ) : (
-            <>
-          {/* Catalogue produits — GRANDES CARTES IMAGE une à une (style premium) */}
-          <div className="space-y-5">
-            {items.map((i) => (
-              <PremiumImageCard
-                key={i.id}
-                sources={dishImageSources({ name: i.name, category: i.category })}
-                alt={i.name}
-                badges={[{ label: MINIBAR_CAT_LABELS[i.category] ?? i.category, tone: 'navy' }]}
-                favorite={minibarFavs.has(i.id)}
-                onToggleFavorite={() => toggleMinibarFav(i.id)}
-                title={i.name}
-                rating={demoRating(i.id)}
-                price={i.price}
-                priceSuffix="par consommation"
-                footer={
-                  <div className={cn('mt-2 flex items-center justify-between rounded-2xl px-3 py-2', p.cardSoft)}>
-                    <span className={cn('text-[11px] font-bold', p.textMain)}>
-                      {(consumed[i.id] ?? 0) > 0
-                        ? `${consumed[i.id]} consommé${(consumed[i.id] ?? 0) > 1 ? 's' : ''} · ${formatFCFA((consumed[i.id] ?? 0) * i.price)}`
-                        : 'Rien consommé'}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <button
-                        onClick={() => bump(i.id, -1)}
-                        disabled={(consumed[i.id] ?? 0) === 0}
-                        className="flex size-8 items-center justify-center rounded-lg bg-[#F87171]/15 text-[#F87171] disabled:opacity-30"
-                        aria-label={`Retirer ${i.name}`}
-                      >
-                        <Minus className="size-3.5" />
-                      </button>
-                      <span className={cn('w-5 text-center text-sm font-black', p.textMain)}>{consumed[i.id] ?? 0}</span>
-                      <button
-                        onClick={() => bump(i.id, 1)}
-                        className="flex size-8 items-center justify-center rounded-lg bg-[#06B6D4]/15 text-[#06B6D4]"
-                        aria-label={`Ajouter ${i.name}`}
-                      >
-                        <Plus className="size-3.5" />
-                      </button>
-                    </span>
-                  </div>
-                }
-              />
-            ))}
-          </div>
-
-          {/* Déclaration + réassort */}
-          <div className={cn('rounded-3xl p-4', p.card)}>
-            <div className="flex items-center justify-between">
-              <p className={cn('text-xs font-bold', p.textMain)}>Ma déclaration</p>
-              <p className="text-sm font-extrabold text-[#06B6D4]">{formatFCFA(declareTotal)}</p>
-            </div>
-            <button
-              onClick={declare}
-              disabled={busy || !hasDeclaration}
-              className={cn('mt-2.5 w-full rounded-xl py-3 text-xs font-bold text-white transition disabled:opacity-50', p.btnTurquoise)}
-            >
-              {busy ? <Loader2 className="mx-auto size-4 animate-spin" /> : `Déclarer ma consommation${declareTotal > 0 ? ` · ${formatFCFA(declareTotal)}` : ''}`}
-            </button>
-            <button
-              onClick={restock}
-              disabled={busy}
-              className={cn('mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50', p.btnOutline)}
-            >
-              <RefreshCcw className="size-4" /> Demander un réassort
-            </button>
-          </div>
-
-          {/* Récap séjour minibar */}
-          {minibarOrders.length > 0 && (
-            <div className={cn('rounded-3xl p-4', p.card)}>
-              <p className={cn('text-xs font-bold', p.textMain)}>Vos consommations du séjour</p>
-              <div className="mt-2 space-y-1.5">
-                {minibarOrders.slice(0, 6).map((o) => (
-                  <div key={o.id} className={cn('flex items-center justify-between gap-2 rounded-xl px-3 py-1.5', p.cardSoft)}>
-                    <span className={cn('truncate text-[11px]', p.textMain)}>
-                      {(o.items ?? []).map((it) => `${it.qty}× ${it.name}`).join(', ')}
-                    </span>
-                    <span className="shrink-0 text-[11px] font-bold text-[#06B6D4]">{formatFCFA(o.total)}</span>
-                  </div>
-                ))}
-              </div>
-              <p className={cn('mt-2 border-t pt-2 text-right text-xs font-extrabold', p.divider, p.textMain)}>
-                Total minibar : {formatFCFA(minibarTotal)}
-              </p>
-            </div>
-          )}
-          </>
           )}
         </>
       )}
 
-      {/* Modal PIN — requis pour consommation + inventaire */}
+      {/* Modal PIN — requis pour consommation */}
       {pinPrompt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setPinPrompt(null)}>
           <div className={cn('mx-4 w-full max-w-xs rounded-3xl p-5 shadow-2xl', p.card)} onClick={(e) => e.stopPropagation()}>
@@ -2968,7 +3291,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
               </span>
               <h3 className={cn('text-sm font-bold', p.textMain)}>Code PIN chambre</h3>
               <p className={cn('mt-0.5 text-[10px]', p.textSoft)}>
-                {pinPrompt === 'consume' ? 'Saisissez votre PIN pour valider la consommation.' : 'Saisissez votre PIN pour valider l\'inventaire.'}
+                Saisissez votre PIN pour valider la consommation.
               </p>
             </div>
             <input
@@ -2978,7 +3301,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
               autoFocus
               value={pinInput}
               onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4)); setPinError(false) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { void (pinPrompt === 'consume' ? declareWithPin() : submitInventoryWithPin()) } }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { void declareWithPin() } }}
               className={cn('w-full rounded-xl border px-4 py-3 text-center text-2xl font-black tracking-[0.5em]', p.input, pinError && 'border-[#DC2626]')}
               placeholder="••••"
             />
@@ -2993,11 +3316,11 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
                 Annuler
               </button>
               <button
-                onClick={() => { void (pinPrompt === 'consume' ? declareWithPin() : submitInventoryWithPin()) }}
-                disabled={pinInput.length !== 4 || busy || invBusy}
-                className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition disabled:opacity-50', p.btnTurquoise, 'text-white')}
+                onClick={() => { void declareWithPin() }}
+                disabled={pinInput.length !== 4 || busy}
+                className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold text-white transition disabled:opacity-50', p.btnTurquoise)}
               >
-                {(busy || invBusy) ? <Loader2 className="mx-auto size-4 animate-spin" /> : 'Valider'}
+                {busy ? <Loader2 className="mx-auto size-4 animate-spin" /> : 'Valider'}
               </button>
             </div>
           </div>

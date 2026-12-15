@@ -120,6 +120,57 @@ export function categoryImageSources(category: string): string[] {
   return [...(DISH_CATEGORY_IMAGES[category] ?? []), DISH_FALLBACK]
 }
 
+/* ─── Minibar — images spécifiques par catégorie d'article ────────────────── */
+
+/** Photos Unsplash dédiées aux articles du minibar (pas de plats). */
+const MINIBAR_CATEGORY_IMAGES: Record<string, string[]> = {
+  // Boissons non alcoolisées — eau, jus, soda
+  drink: [
+    U('photo-1548839140-29a749e1cf4d'), // bouteille d'eau
+    U('photo-1600271886742-f049cd451bba'), // jus orange
+    U('photo-1622597467836-f3285f2131b8'), // smoothie
+    U('photo-1437418747212-8d9709afab22'), // boisson verre
+  ],
+  // Alcool — bière, vin, spiritueux
+  alcohol: [
+    U('photo-1608270586620-248524c67de9'), // bière
+    U('photo-1510812431401-41d2bd2722f3'), // vin rouge verre
+    U('photo-1569529465845-1b6eebac3a17'), // bouteille vin
+    U('photo-1474540418867-9ad1d9c82c3a'), // spiritueux
+  ],
+  // Snacks — noix, chips, biscuits
+  snack: [
+    U('photo-1598103428210-1d0b2d1d3b1d'), // noix
+    U('photo-1566478989037-eec170784d0b'), // chips
+    U('photo-1558961363-fa8fdf82db35'), // biscuits/cookies
+    U('photo-1598373182133-52452f7691ef'), // chocolat
+  ],
+  // Articles de courtoisie — kit de couture, brosse à dents, etc.
+  care: [
+    U('photo-1556228720-195a672e8a03'), // trousse de toilette
+    U('photo-1584308669184-4b936aefefc3'), // brosse à dents
+    U('photo-1631730486572-226d1f595b68'), // kit couture
+    U('photo-1610557892470-55d9e80c0bce'), // savon/cosmétique
+  ],
+}
+
+const MINIBAR_FALLBACK = U('photo-1548839140-29a749e1cf4d')
+
+/**
+ * Chaîne d'images pour un article du minibar.
+ * Ordre : photo choisie par l'hôtelier (photoUrl) → image par catégorie
+ * (drink / alcohol / snack / care) → image générique minibar.
+ * N'utilise PAS dishImageSources : les photos de plats ne conviennent
+ * pas aux articles de minibar (eau, bière, chips, kit de couture).
+ */
+export function minibarImageSources(item: { name: string; category: string; photoUrl?: string | null }): string[] {
+  const sources: string[] = []
+  if (item.photoUrl) sources.push(item.photoUrl)
+  sources.push(...(MINIBAR_CATEGORY_IMAGES[item.category] ?? []))
+  sources.push(MINIBAR_FALLBACK)
+  return sources
+}
+
 /* ─── Images LOCALES fournies par l'hôtelier (upload) ─────────────────────── */
 // Photos officielles de l'hôtel, servies en statique depuis /uploads/hotel/.
 // Placées en TÊTE de chaque chaîne : si elles chargent, elles gagnent ;
