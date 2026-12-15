@@ -30,6 +30,7 @@ import {
   ShieldCheck, RefreshCcw, ExternalLink, Timer, PackageOpen,
   Home, Search, Wifi, Car, ConciergeBell, MapPin,
   Copy, KeyRound, Compass, Volume2, VolumeX,
+  Camera, ImagePlus, FileText, Printer,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { parler, setTtsLang, setTtsMuted } from '@/lib/staff-tts'
+import { jsPDF } from 'jspdf'
 import { detectHotelLang, makeHotelT, buildWelcomeVoice, ttsLangCode, type HotelLang } from '@/lib/hotel-i18n'
 import {
   HERO_IMAGES, HERO_HOTEL,
@@ -1824,7 +1826,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'concierge') return <ConciergeChat qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
   if (view === 'capsule') return <VoiceReviewView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'minibar') return <MinibarView qrToken={qrToken} location={location} stay={stay} refresh={refresh} onBack={() => setView('home')} />
-  if (view === 'orders') return <MyOrdersView qrToken={qrToken} onBack={() => setView('home')} />
+  if (view === 'orders') return <MyOrdersView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'lostfound') return <LostItemView qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'ai_concierge') return <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} setView={setView} currentPage={view} />
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
@@ -4854,11 +4856,13 @@ function OrderTracker({ status, createdAt, p }: {
   )
 }
 
-function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void }) {
+function MyOrdersView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { p } = useContext(HotelThemeCtx)
+  const { toast } = useToast()
   const [orders, setOrders] = useState<MyOrder[]>([])
   const [requests, setRequests] = useState<MyRequest[]>([])
   const [loading, setLoading] = useState(true)
+  const [paying, setPaying] = useState(false)
 
   const fetchData = useCallback(async () => {
     try {
@@ -4895,16 +4899,217 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
   // --- Sous-onglets Commandes / Demandes ---
   const [stayTab, setStayTab] = useState<'orders' | 'requests'>('orders')
 
-  // Grouper les commandes par jour
+  // Grouper les commandes par jour (clé YYYY-MM-DD pour tri chronologique réel)
   const ordersByDay = useMemo(() => {
-    const groups: Record<string, typeof orders> = {}
+    const groups: Record<string, { date: Date; orders: typeof orders }> = {}
     for (const o of orders) {
-      const day = new Date(o.createdAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
-      if (!groups[day]) groups[day] = []
-      groups[day].push(o)
+      const d = new Date(o.createdAt)
+      const dayKey = d.toISOString().slice(0, 10) // YYYY-MM-DD
+      if (!groups[dayKey]) groups[dayKey] = { date: d, orders: [] }
+      groups[dayKey].orders.push(o)
     }
-    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]))
+    return Object.entries(groups)
+      .sort((a, b) => b[0].localeCompare(a[0])) // tri par YYYY-MM-DD = chronologique inverse
+      .map(([key, val]) => {
+        const dayLabel = val.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+        return [dayLabel, val.orders] as const
+      })
   }, [orders])
+
+  // --- Récapitulatif des dépenses (calculé une fois pour les boutons + l'affichage) ---
+  const servedOrders = useMemo(() => orders.filter((o) => o.status === 'served'), [orders])
+  const totalSpent = useMemo(() => servedOrders.reduce((sum, o) => sum + (o.total || 0), 0), [servedOrders])
+  const pendingTotal = useMemo(
+    () => orders.filter((o) => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready').reduce((sum, o) => sum + (o.total || 0), 0),
+    [orders],
+  )
+
+  // --- 1a. Payer à l'hôtel — alerte réception ---
+  const handlePayAtHotel = async () => {
+    if (totalSpent <= 0) {
+      toast({ title: 'Aucun montant à payer', description: 'Vous n\'avez pas de commandes servies.', variant: 'destructive' })
+      return
+    }
+    setPaying(true)
+    try {
+      const locRef = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
+      const res = await fetch('/api/hotel/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'reception',
+          message: `Demande de paiement: ${totalSpent.toLocaleString('fr-FR')} FCFA — ${locRef}`,
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        try { parler('La réception a été notifiée pour votre paiement.') } catch { /* ignore */ }
+        toast({ title: 'La réception a été notifiée pour votre paiement', description: `${totalSpent.toLocaleString('fr-FR')} FCFA — un membre de la réception vous contacte.` })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  // --- 1a. Télécharger facture PDF ---
+  const handleDownloadInvoice = () => {
+    if (servedOrders.length === 0) {
+      toast({ title: 'Aucune facture à générer', description: 'Vous n\'avez pas encore de commandes servies.', variant: 'destructive' })
+      return
+    }
+    try {
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+      const W = 210
+      const locRef = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
+      const now = new Date()
+
+      // En-tête
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(22)
+      doc.setTextColor(168, 85, 247) // violet premium
+      doc.text('FACTURE — Récapitulatif de séjour', W / 2, 24, { align: 'center' })
+
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(11)
+      doc.setTextColor(60, 60, 60)
+      doc.text(`Émise le : ${now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, W / 2, 33, { align: 'center' })
+      doc.text(`Emplacement : ${locRef}`, W / 2, 39, { align: 'center' })
+      if (location.guestName) {
+        doc.text(`Client : ${location.guestName}`, W / 2, 45, { align: 'center' })
+      }
+
+      // Tableau des commandes
+      let y = 58
+      doc.setDrawColor(168, 85, 247)
+      doc.setLineWidth(0.4)
+      doc.setFillColor(245, 240, 252)
+      doc.rect(14, y - 6, W - 28, 9, 'F')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(45, 27, 78)
+      doc.text('Réf', 18, y)
+      doc.text('Date', 60, y)
+      doc.text('Lieu', 100, y)
+      doc.text('Statut', 130, y)
+      doc.text('Montant', W - 18, y, { align: 'right' })
+      y += 8
+
+      doc.setFont('helvetica', 'normal')
+      doc.setTextColor(40, 40, 40)
+      for (const o of servedOrders) {
+        if (y > 270) {
+          doc.addPage()
+          y = 20
+        }
+        doc.text(String(o.orderRef ?? '').slice(0, 16), 18, y)
+        doc.text(new Date(o.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }), 60, y)
+        const li = LOC_INFO[o.loc ?? 'room'] ?? { label: o.loc ?? '' }
+        doc.text(String(li.label).slice(0, 16), 100, y)
+        doc.text('Servie', 130, y)
+        doc.text(`${(o.total || 0).toLocaleString('fr-FR')} FCFA`, W - 18, y, { align: 'right' })
+        y += 7
+      }
+
+      // Total
+      y += 4
+      doc.setDrawColor(168, 85, 247)
+      doc.setLineWidth(0.6)
+      doc.line(14, y, W - 14, y)
+      y += 8
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(14)
+      doc.setTextColor(45, 27, 78)
+      doc.text('TOTAL À PAYER', 18, y)
+      doc.text(`${totalSpent.toLocaleString('fr-FR')} FCFA`, W - 18, y, { align: 'right' })
+
+      // Pied
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9)
+      doc.setTextColor(140, 140, 140)
+      doc.text('Présentez cette facture à la réception pour régler votre séjour.', W / 2, 285, { align: 'center' })
+
+      const safeRef = String(locRef).replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()
+      doc.save(`facture-${safeRef}-${now.toISOString().slice(0, 10)}.pdf`)
+      toast({ title: 'Facture téléchargée', description: `${totalSpent.toLocaleString('fr-FR')} FCFA — ${servedOrders.length} commande(s)` })
+    } catch {
+      // Fallback : ouvrir une fenêtre d'impression
+      try {
+        const printWin = window.open('', '_blank')
+        if (!printWin) {
+          toast({ title: 'Impossible d\'ouvrir la facture', description: 'Autorisez les pop-ups ou réessayez.', variant: 'destructive' })
+          return
+        }
+        const rows = servedOrders.map((o) => `<tr><td>${o.orderRef}</td><td>${new Date(o.createdAt).toLocaleDateString('fr-FR')}</td><td>Servie</td><td style="text-align:right">${(o.total || 0).toLocaleString('fr-FR')} FCFA</td></tr>`).join('')
+        printWin.document.write(`<html><head><title>Facture</title></head><body style="font-family:sans-serif;padding:24px">
+          <h1 style="color:#A855F7">Facture — Récapitulatif de séjour</h1>
+          <p>Émise le ${new Date().toLocaleDateString('fr-FR')}</p>
+          <p>Emplacement : ${location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)}</p>
+          <table border="1" cellpadding="8" cellspacing="0" style="border-collapse:collapse;width:100%;margin-top:16px"><thead><tr><th>Réf</th><th>Date</th><th>Statut</th><th>Montant</th></tr></thead><tbody>${rows}</tbody></table>
+          <h2 style="margin-top:16px;text-align:right">TOTAL : ${totalSpent.toLocaleString('fr-FR')} FCFA</h2>
+          <script>window.print()</script>
+        </body></html>`)
+        printWin.document.close()
+      } catch {
+        toast({ title: 'Génération de la facture impossible', variant: 'destructive' })
+      }
+    }
+  }
+
+  // --- 1c. Signaler un problème sur une commande ---
+  const [contestBusy, setContestBusy] = useState<Record<string, boolean>>({})
+  const handleContestOrder = async (orderRef: string, orderId: string) => {
+    setContestBusy((s) => ({ ...s, [orderId]: true }))
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'other',
+          details: `Contestation commande ${orderRef} — client demandant à être recontacté par la réception`,
+          guestName: location.guestName ?? undefined,
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        try { parler('Votre signalement a été envoyé à la réception.') } catch { /* ignore */ }
+        toast({ title: 'Signalement envoyé', description: `Réf ${json.data.request?.requestRef ?? ''} — la réception vous recontacte.` })
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    } finally {
+      setContestBusy((s) => ({ ...s, [orderId]: false }))
+    }
+  }
+
+  // --- 1d. Répartition des demandes par type ---
+  const requestsByType = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const r of requests) {
+      counts[r.type] = (counts[r.type] ?? 0) + 1
+    }
+    return counts
+  }, [requests])
+
+  const REQUEST_TYPE_META: Record<string, { emoji: string; label: string }> = {
+    housekeeping: { emoji: '🧹', label: 'Ménage' },
+    spa: { emoji: '💆', label: 'Spa' },
+    laundry: { emoji: '🧺', label: 'Blanchisserie' },
+    restaurant_booking: { emoji: '🍽️', label: 'Réservation' },
+    concierge: { emoji: '🛎️', label: 'Conciergerie' },
+    wakeup: { emoji: '⏰', label: 'Réveil' },
+    dnd: { emoji: '🚫', label: 'DND' },
+    dnd_off: { emoji: '✅', label: 'Fin DND' },
+    other: { emoji: '📝', label: 'Autre' },
+  }
 
   // Emoji + label par lieu
   const LOC_INFO: Record<string, { emoji: string; label: string }> = {
@@ -4923,14 +5128,12 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
 
       {/* Récapitulatif des dépenses */}
       {orders.length > 0 && (() => {
-        const totalSpent = orders.filter(o => o.status === 'served').reduce((sum, o) => sum + (o.total || 0), 0)
-        const pendingTotal = orders.filter(o => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready').reduce((sum, o) => sum + (o.total || 0), 0)
         return (
           <div className={cn('rounded-2xl p-4', p.card)}>
             <div className="flex items-center justify-between">
               <div>
                 <p className={cn('text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Total dépensé</p>
-                <p className="text-2xl font-extrabold text-[#06B6D4]">{totalSpent.toLocaleString('fr-FR')} FCFA</p>
+                <p className="text-2xl font-extrabold text-[#A855F7]">{totalSpent.toLocaleString('fr-FR')} FCFA</p>
               </div>
               <div className="text-right">
                 <p className={cn('text-[10px]', p.textSoft)}>{orders.length} commande{orders.length > 1 ? 's' : ''}</p>
@@ -4940,6 +5143,25 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
             {pendingTotal > 0 && (
               <p className={cn('mt-2 text-[10px]', p.textSoft)}>En attente : {pendingTotal.toLocaleString('fr-FR')} FCFA</p>
             )}
+            {/* 1a. Boutons Payer à l'hôtel + Télécharger facture */}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                onClick={handlePayAtHotel}
+                disabled={paying || totalSpent <= 0}
+                className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#A855F7] to-[#C084FC] text-xs font-bold text-white shadow-md transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+              >
+                {paying ? <Loader2 className="size-4 animate-spin" /> : <span>💳</span>}
+                Payer à l'hôtel
+              </button>
+              <button
+                onClick={handleDownloadInvoice}
+                disabled={servedOrders.length === 0}
+                className={cn('flex h-12 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50', p.btnOutline)}
+              >
+                <FileText className="size-4" />
+                Télécharger facture
+              </button>
+            </div>
           </div>
         )
       })()}
@@ -4948,13 +5170,13 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
       <div className="flex gap-2">
         <button
           onClick={() => setStayTab('orders')}
-          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'orders' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}
+          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'orders' ? 'bg-[#A855F7] text-white' : cn(p.cardSoft, p.textMain))}
         >
           📋 Commandes ({orders.length})
         </button>
         <button
           onClick={() => setStayTab('requests')}
-          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'requests' ? 'bg-[#06B6D4] text-white' : cn(p.cardSoft, p.textMain))}
+          className={cn('flex-1 rounded-xl py-2.5 text-xs font-bold transition', stayTab === 'requests' ? 'bg-[#A855F7] text-white' : cn(p.cardSoft, p.textMain))}
         >
           🛎️ Demandes ({requests.length})
         </button>
@@ -4962,7 +5184,7 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
 
       {loading ? (
         <div className={cn('flex flex-col items-center justify-center gap-2 py-10', p.cardSoft)}>
-          <Loader2 className="size-6 animate-spin text-[#06B6D4]" />
+          <Loader2 className="size-6 animate-spin text-[#A855F7]" />
           <p className={cn('text-xs', p.textSoft)}>Chargement…</p>
         </div>
       ) : stayTab === 'orders' ? (
@@ -4987,7 +5209,7 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
                 <div key={day}>
                   {/* En-tête du jour */}
                   <div className={cn('mb-2 flex items-center gap-2 rounded-xl px-3 py-2', p.cardSoft)}>
-                    <CalendarCheck className="size-4 text-[#06B6D4]" />
+                    <CalendarCheck className="size-4 text-[#A855F7]" />
                     <p className={cn('text-xs font-bold capitalize', p.textMain)}>{day}</p>
                     <span className={cn('ml-auto text-[10px]', p.textSoft)}>
                       {dayOrders.length} commande{dayOrders.length > 1 ? 's' : ''} · {dayOrders.reduce((s, o) => s + (o.total || 0), 0).toLocaleString('fr-FR')} FCFA
@@ -5025,7 +5247,7 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
                               <div className={cn('space-y-1 px-4 pb-3', p.divider)}>
                                 {items.map((it, i) => (
                                   <div key={i} className="flex items-center gap-2">
-                                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#06B6D4]/20 text-[10px] font-bold text-[#06B6D4]">
+                                    <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#A855F7]/20 text-[10px] font-bold text-[#A855F7]">
                                       {it.qty}
                                     </span>
                                     <span className={cn('flex-1 text-xs font-medium', p.textMain)}>{it.name}</span>
@@ -5040,6 +5262,17 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
                                   <span className={cn('text-[10px]', p.textSoft)}>{o.paymentMode === 'room' ? 'Sur la chambre' : 'Sur place'}</span>
                                   <span className={cn('text-sm font-bold', p.textMain)}>{(o.total || 0).toLocaleString('fr-FR')} FCFA</span>
                                 </div>
+                              </div>
+                              {/* 1c. Bouton Signaler un problème */}
+                              <div className={cn('border-t px-4 py-2', p.divider)}>
+                                <button
+                                  onClick={() => handleContestOrder(o.orderRef, o.id)}
+                                  disabled={contestBusy[o.id]}
+                                  className={cn('flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition active:scale-[0.99]', p.cardSoft, p.textSoft, 'hover:text-[#F87171]')}
+                                >
+                                  {contestBusy[o.id] ? <Loader2 className="size-3.5 animate-spin" /> : <AlertTriangle className="size-3.5" />}
+                                  Signaler un problème
+                                </button>
                               </div>
                             </div>
                           )
@@ -5061,29 +5294,51 @@ function MyOrdersView({ qrToken, onBack }: { qrToken: string; onBack: () => void
             <p className={cn('mt-1 text-[11px]', p.textSoft)}>Vos demandes (ménage, spa, départ...) apparaîtront ici.</p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {requests.map((r) => {
-              const info = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#8A94B8' }
-              return (
-                <div key={r.id} className={cn('rounded-2xl px-4 py-3', p.card)}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className={cn('text-sm font-bold', p.textMain)}>
-                        {REQUEST_TYPE_LABELS[r.type] ?? r.type}
-                        {r.preferredTime && <span className={cn(' ml-2 text-[10px] font-semibold', p.textSoft)}>· {r.preferredTime}</span>}
-                      </p>
-                      <p className={cn('text-[10px] font-semibold', p.textSoft)}>
-                        {r.requestRef} · {new Date(r.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
-                      {info.label}
+          <div className="space-y-3">
+            {/* 1d. Répartition des demandes par type */}
+            <div className={cn('rounded-2xl p-3', p.card)}>
+              <p className={cn('mb-2 text-[10px] font-bold uppercase tracking-wide', p.textSoft)}>Répartition par type</p>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(requestsByType).map(([type, count]) => {
+                  const meta = REQUEST_TYPE_META[type] ?? { emoji: '📝', label: type }
+                  return (
+                    <span
+                      key={type}
+                      className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold', p.chip)}
+                    >
+                      <span>{meta.emoji}</span>
+                      <span>{meta.label}</span>
+                      <span className={cn('ml-0.5 rounded-full bg-[#A855F7] px-1.5 text-[9px] text-white')}>{count}</span>
                     </span>
+                  )
+                })}
+              </div>
+            </div>
+            {/* Liste des demandes */}
+            <div className="space-y-2">
+              {requests.map((r) => {
+                const info = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#8A94B8' }
+                return (
+                  <div key={r.id} className={cn('rounded-2xl px-4 py-3', p.card)}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className={cn('text-sm font-bold', p.textMain)}>
+                          {REQUEST_TYPE_LABELS[r.type] ?? r.type}
+                          {r.preferredTime && <span className={cn(' ml-2 text-[10px] font-semibold', p.textSoft)}>· {r.preferredTime}</span>}
+                        </p>
+                        <p className={cn('text-[10px] font-semibold', p.textSoft)}>
+                          {r.requestRef} · {new Date(r.createdAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: info.color }}>
+                        {info.label}
+                      </span>
+                    </div>
+                    {r.details && <p className={cn('mt-2 text-[11px]', p.textSoft)}>{r.details}</p>}
                   </div>
-                  {r.details && <p className={cn('mt-2 text-[11px]', p.textSoft)}>{r.details}</p>}
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
         )
       )}
@@ -5124,18 +5379,46 @@ const GUEST_LOST_STATUS_INFO: Record<string, { label: string; cls: string }> = {
 function LostItemView({ qrToken, location, onBack }: { qrToken: string; location: HotelLocationInfo; onBack: () => void }) {
   const { p } = useContext(HotelThemeCtx)
   const { toast } = useToast()
-  const defaultLocation = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
-  const [form, setForm] = useState({
-    itemName: '',
-    description: '',
-    location: defaultLocation,
-    guestName: location.guestName ?? '',
-    contact: location.guestPhone ?? '',
-  })
+
+  // --- Catalogues (catégories + lieux + dates) ---
+  const CATEGORIES: Array<{ id: string; emoji: string; label: string }> = [
+    { id: 'electronique', emoji: '📱', label: 'Électronique' },
+    { id: 'vetement', emoji: '👕', label: 'Vêtement' },
+    { id: 'document', emoji: '📄', label: 'Document' },
+    { id: 'bijou', emoji: '💍', label: 'Bijou' },
+    { id: 'cles', emoji: '🔑', label: 'Clés' },
+    { id: 'sac', emoji: '👜', label: 'Sac' },
+    { id: 'autre', emoji: '📦', label: 'Autre' },
+  ]
+
+  const roomLabel = location.loc === 'room' ? `Chambre ${location.ref}` : (location.label ?? location.ref)
+  const LOCATIONS: Array<{ id: string; emoji: string; label: string }> = [
+    { id: 'room', emoji: '🛏️', label: roomLabel },
+    { id: 'pool', emoji: '🏊', label: 'Piscine' },
+    { id: 'restaurant', emoji: '🍽️', label: 'Restaurant' },
+    { id: 'parking', emoji: '🚗', label: 'Parking' },
+    { id: 'reception', emoji: '🛎️', label: 'Réception' },
+  ]
+
+  const DATES: Array<{ id: string; label: string }> = [
+    { id: 'today', label: "Aujourd'hui" },
+    { id: 'yesterday', label: 'Hier' },
+    { id: 'week', label: 'Cette semaine' },
+  ]
+
+  // --- État du formulaire ---
+  const [category, setCategory] = useState<string | null>(null)
+  const [description, setDescription] = useState('')
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [locId, setLocId] = useState<string>(location.loc === 'room' ? 'room' : 'reception')
+  const [dateId, setDateId] = useState<string>('today')
   const [sending, setSending] = useState(false)
   const [sentItem, setSentItem] = useState<GuestLostItem | null>(null)
   const [mine, setMine] = useState<GuestLostItem[]>([])
   const [loadingMine, setLoadingMine] = useState(true)
+  const fileCameraRef = useRef<HTMLInputElement>(null)
+  const fileGalleryRef = useRef<HTMLInputElement>(null)
 
   const fetchMine = useCallback(async () => {
     try {
@@ -5150,11 +5433,46 @@ function LostItemView({ qrToken, location, onBack }: { qrToken: string; location
     fetchMine()
   }, [fetchMine])
 
-  const handleSubmit = async () => {
-    if (!form.itemName.trim()) {
-      toast({ title: 'Indiquez l\'objet perdu', description: 'Exemple : chargeur, bijou, livre…', variant: 'destructive' })
+  // --- Upload photo (caméra ou galerie) ---
+  const handlePhotoUpload = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop volumineuse', description: 'Max 8 Mo.', variant: 'destructive' })
       return
     }
+    setUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('qrToken', qrToken)
+      const upRes = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const upJson = await upRes.json()
+      if (upJson?.ok && upJson.data?.url) {
+        setPhotoUrl(upJson.data.url)
+        toast({ title: 'Photo ajoutée', description: 'Votre image a été jointe à la déclaration.' })
+      } else {
+        toast({ title: 'Upload impossible', description: upJson?.error ?? 'Réessayez.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Upload impossible.', variant: 'destructive' })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleSubmit = async () => {
+    if (!category) {
+      toast({ title: 'Sélectionnez une catégorie', description: 'Choisissez le type d\'objet égaré.', variant: 'destructive' })
+      return
+    }
+    if (!description.trim()) {
+      toast({ title: 'Description requise', description: 'Décrivez l\'objet pour faciliter la recherche.', variant: 'destructive' })
+      return
+    }
+    const catLabel = CATEGORIES.find((c) => c.id === category)?.label ?? 'Objet'
+    const locLabel = LOCATIONS.find((l) => l.id === locId)?.label ?? roomLabel
+    const dateLabel = DATES.find((d) => d.id === dateId)?.label ?? "Aujourd'hui"
+
     setSending(true)
     try {
       const res = await fetch('/api/hotel/lostfound', {
@@ -5163,18 +5481,23 @@ function LostItemView({ qrToken, location, onBack }: { qrToken: string; location
         body: JSON.stringify({
           qrToken,
           kind: 'lost',
-          itemName: form.itemName.trim(),
-          description: form.description.trim() || undefined,
-          location: form.location.trim() || undefined,
-          guestName: form.guestName.trim() || undefined,
-          contact: form.contact.trim() || undefined,
+          itemName: `${catLabel} — ${description.trim()}`,
+          description: `${description.trim()} (Vu ${dateLabel})`,
+          location: locLabel,
+          guestName: location.guestName ?? undefined,
+          contact: location.guestPhone ?? undefined,
+          photoUrl: photoUrl ?? undefined,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
         const item = json.data.item as GuestLostItem
         setSentItem(item)
-        setForm((f) => ({ ...f, itemName: '', description: '' }))
+        // Reset form
+        setCategory(null)
+        setDescription('')
+        setPhotoUrl(null)
+        setDateId('today')
         try { parler('Votre déclaration a été transmise à la réception. Nous revenons vers vous rapidement.') } catch { /* ignore */ }
         toast({ title: 'Déclaration transmise', description: 'La réception a été notifiée.' })
         fetchMine()
@@ -5206,7 +5529,7 @@ function LostItemView({ qrToken, location, onBack }: { qrToken: string; location
 
       {/* NOTIFICATION VISUELLE — confirmation de déclaration */}
       {sentItem && (
-        <div className="flex items-start gap-3 rounded-3xl bg-gradient-to-r from-[#059669] to-[#10B981] p-4 text-white shadow-lg" role="status">
+        <div className="flex items-start gap-3 rounded-3xl bg-gradient-to-r from-[#A855F7] to-[#C084FC] p-4 text-white shadow-lg" role="status">
           <span className="mt-0.5 flex size-10 shrink-0 animate-pulse items-center justify-center rounded-full bg-white/20">
             <CheckCircle2 className="size-6" />
           </span>
@@ -5226,65 +5549,152 @@ function LostItemView({ qrToken, location, onBack }: { qrToken: string; location
         </div>
       )}
 
-      {/* Formulaire de déclaration */}
-      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+      {/* Formulaire de déclaration — refactor UX : catégories + photo + boutons */}
+      <div className={cn('space-y-4 rounded-3xl p-4', p.card)}>
         <p className={cn('text-sm font-bold', p.textMain)}>Déclarer un objet perdu</p>
+
+        {/* Catégories — grille 3 colonnes */}
         <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Objet perdu *</label>
-          <Input
-            className="mt-1.5"
-            value={form.itemName}
-            onChange={(e) => setForm((f) => ({ ...f, itemName: e.target.value }))}
-            placeholder="Chargeur iPhone, bijou, livre…"
-            aria-label="Nom de l'objet perdu"
-          />
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Catégorie *</label>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setCategory(c.id)}
+                className={cn(
+                  'flex h-16 flex-col items-center justify-center gap-1 rounded-2xl border-2 text-center text-[11px] font-bold transition active:scale-[0.97]',
+                  category === c.id
+                    ? 'border-[#A855F7] bg-[#A855F7]/15 ' + p.textMain
+                    : cn(p.cardSoft, p.textSoft, 'hover:' + p.textMain),
+                )}
+                aria-pressed={category === c.id}
+              >
+                <span className="text-xl">{c.emoji}</span>
+                <span className="leading-tight">{c.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* Description — input simple */}
         <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Où l'avez-vous vu pour la dernière fois ?</label>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description *</label>
           <Input
-            className="mt-1.5"
-            value={form.location}
-            onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-            placeholder="Chambre, piscine, restaurant…"
-            aria-label="Lieu où l'objet a été égaré"
-          />
-        </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Votre nom</label>
-          <Input
-            className="mt-1.5"
-            value={form.guestName}
-            onChange={(e) => setForm((f) => ({ ...f, guestName: e.target.value }))}
-            placeholder="Nom du voyageur"
-            aria-label="Votre nom"
-          />
-        </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Contact (téléphone / email)</label>
-          <Input
-            className="mt-1.5"
-            value={form.contact}
-            onChange={(e) => setForm((f) => ({ ...f, contact: e.target.value }))}
-            placeholder="Pour vous prévenir dès que l'objet est retrouvé"
-            aria-label="Votre contact"
-          />
-        </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description</label>
-          <Textarea
-            className="mt-1.5 min-h-[64px]"
-            value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            placeholder="Couleur, marque, signes distinctifs…"
+            className={cn('mt-1.5 h-12', p.input)}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Chargeur iPhone blanc avec câble..."
             aria-label="Description de l'objet"
           />
         </div>
+
+        {/* Photo — boutons caméra + galerie */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textSoft)}>Photo (optionnel)</label>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => fileCameraRef.current?.click()}
+              disabled={uploading}
+              className={cn('flex h-12 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition active:scale-[0.98] disabled:opacity-50', p.cardSoft, p.textMain)}
+            >
+              {uploading ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
+              Prendre une photo
+            </button>
+            <button
+              type="button"
+              onClick={() => fileGalleryRef.current?.click()}
+              disabled={uploading}
+              className={cn('flex h-12 items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition active:scale-[0.98] disabled:opacity-50', p.cardSoft, p.textMain)}
+            >
+              <ImagePlus className="size-4" />
+              Galerie
+            </button>
+          </div>
+          {/* Hidden file inputs — caméra = capture="environment" */}
+          <input
+            ref={fileCameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+          />
+          <input
+            ref={fileGalleryRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+          />
+          {/* Aperçu de la photo */}
+          {photoUrl && (
+            <div className="relative mt-2 inline-block">
+              <img src={photoUrl} alt="Aperçu de l'objet" className="h-24 w-24 rounded-xl object-cover ring-1 ring-[#A855F7]/30" />
+              <button
+                type="button"
+                onClick={() => setPhotoUrl(null)}
+                className="absolute -right-2 -top-2 flex size-6 items-center justify-center rounded-full bg-[#F87171] text-white shadow-md"
+                aria-label="Retirer la photo"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Lieu — boutons (pré-sélection Chambre si room) */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Lieu présumé *</label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {LOCATIONS.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => setLocId(l.id)}
+                className={cn(
+                  'flex h-12 items-center gap-1.5 rounded-xl border-2 px-3 text-xs font-bold transition active:scale-[0.98]',
+                  locId === l.id
+                    ? 'border-[#A855F7] bg-[#A855F7]/15 ' + p.textMain
+                    : cn(p.cardSoft, p.textSoft),
+                )}
+                aria-pressed={locId === l.id}
+              >
+                <span>{l.emoji}</span>
+                <span>{l.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Date — boutons */}
+        <div>
+          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Date de la perte *</label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {DATES.map((d) => (
+              <button
+                key={d.id}
+                onClick={() => setDateId(d.id)}
+                className={cn(
+                  'flex h-12 items-center rounded-xl border-2 px-4 text-xs font-bold transition active:scale-[0.98]',
+                  dateId === d.id
+                    ? 'border-[#A855F7] bg-[#A855F7]/15 ' + p.textMain
+                    : cn(p.cardSoft, p.textSoft),
+                )}
+                aria-pressed={dateId === d.id}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Submit */}
         <Button
           onClick={handleSubmit}
-          disabled={sending}
-          className="h-11 w-full bg-gradient-to-r from-[#059669] to-[#10B981] text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-[0.99]"
+          disabled={sending || uploading}
+          className="h-12 w-full bg-gradient-to-r from-[#A855F7] to-[#C084FC] text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 active:scale-[0.99]"
         >
-          {sending ? <Loader2 className="size-4 animate-spin" /> : <PackageOpen className="size-4" />}
+          {sending ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />}
           Déclarer l'objet perdu
         </Button>
         <p className={cn('text-center text-[10px] font-medium', p.textSoft)}>
@@ -5324,12 +5734,114 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
   const { toast } = useToast()
   const { p } = useContext(HotelThemeCtx)
   const [type, setType] = useState<string | null>(null)
+  const [subcategory, setSubcategory] = useState<string | null>(null)
+  const [urgency, setUrgency] = useState<'low' | 'medium' | 'high' | null>(null)
   const [description, setDescription] = useState('')
-  const [guestName, setGuestName] = useState(location.guestName ?? '')
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [incidentRef, setIncidentRef] = useState<string | null>(null)
+  const filePhotoRef = useRef<HTMLInputElement>(null)
 
+  // --- Sous-catégories par type ---
+  const SUBCATEGORIES: Record<string, Array<{ id: string; emoji: string; label: string }>> = {
+    maintenance: [
+      { id: 'clim', emoji: '❄️', label: 'Clim en panne' },
+      { id: 'tv', emoji: '📺', label: 'TV ne marche pas' },
+      { id: 'fuite', emoji: '💧', label: 'Fuite d\'eau' },
+      { id: 'porte', emoji: '🚪', label: 'Porte bloquée' },
+      { id: 'ampoule', emoji: '💡', label: 'Ampoule grillée' },
+      { id: 'autre_maint', emoji: '🔧', label: 'Autre' },
+    ],
+    cleanliness: [
+      { id: 'wc', emoji: '🚽', label: 'WC sale' },
+      { id: 'draps', emoji: '🛏️', label: 'Draps sales' },
+      { id: 'produits', emoji: '🧴', label: 'Produits manquants' },
+      { id: 'poubelle', emoji: '🗑️', label: 'Poubelle pleine' },
+      { id: 'autre_clean', emoji: '🧹', label: 'Autre' },
+    ],
+    noise: [
+      { id: 'voisin', emoji: '🎵', label: 'Voisin bruyant' },
+      { id: 'travaux', emoji: '🔧', label: 'Travaux' },
+      { id: 'evenement', emoji: '🎉', label: 'Événement' },
+      { id: 'autre_noise', emoji: '🔊', label: 'Autre' },
+    ],
+    safety: [
+      { id: 'porte_ferme', emoji: '🔒', label: 'Porte ne ferme pas' },
+      { id: 'intrusion', emoji: '🚨', label: 'Intrusion' },
+      { id: 'securite_pers', emoji: '📍', label: 'Sécurité personne' },
+      { id: 'autre_safety', emoji: '⚠️', label: 'Autre' },
+    ],
+    other: [],
+  }
+
+  const URGENCIES: Array<{ id: 'low' | 'medium' | 'high'; emoji: string; label: string; ring: string; bg: string }> = [
+    { id: 'low', emoji: '🟢', label: 'Faible', ring: 'border-[#10B981]', bg: 'bg-[#10B981]/15' },
+    { id: 'medium', emoji: '🟡', label: 'Moyen', ring: 'border-[#F59E0B]', bg: 'bg-[#F59E0B]/15' },
+    { id: 'high', emoji: '🔴', label: 'Urgent', ring: 'border-[#F87171]', bg: 'bg-[#F87171]/15' },
+  ]
+
+  const URGENCY_LABEL_MAP: Record<string, string> = {
+    low: 'Faible',
+    medium: 'Moyenne',
+    high: 'Élevée',
+  }
+
+  // Réinitialise la sous-catégorie quand on change de type
+  const selectType = (t: string) => {
+    setType(t)
+    setSubcategory(null)
+    try { parler(`Vous signalez ${INCIDENT_TYPES.find((it) => it.id === t)?.label ?? ''}`) } catch { /* ignore */ }
+  }
+
+  // --- Upload photo ---
+  const handlePhotoUpload = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: 'Image trop volumineuse', description: 'Max 8 Mo.', variant: 'destructive' })
+      return
+    }
+    setUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('qrToken', qrToken)
+      const upRes = await fetch('/api/hotel/upload', { method: 'POST', body: fd })
+      const upJson = await upRes.json()
+      if (upJson?.ok && upJson.data?.url) {
+        setPhotoUrl(upJson.data.url)
+        toast({ title: 'Photo ajoutée', description: 'Votre image a été jointe au signalement.' })
+      } else {
+        toast({ title: 'Upload impossible', description: upJson?.error ?? 'Réessayez.', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', description: 'Upload impossible.', variant: 'destructive' })
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  // --- Submit ---
   const handleSubmit = async () => {
     if (!type) return
+    // Pour 'other', description obligatoire ; sinon sous-catégorie obligatoire
+    if (type === 'other' && !description.trim()) {
+      toast({ title: 'Description requise', description: 'Décrivez votre signalement.', variant: 'destructive' })
+      return
+    }
+    if (type !== 'other' && !subcategory) {
+      toast({ title: 'Sélectionnez une sous-catégorie', description: 'Précisez la nature du problème.', variant: 'destructive' })
+      return
+    }
+
+    // Compilation de la description
+    const parts: string[] = []
+    if (urgency) parts.push(`[Urgence: ${URGENCY_LABEL_MAP[urgency]}]`)
+    if (subcategory) parts.push(`Sous-catégorie: ${subcategory}`)
+    if (description.trim()) parts.push(description.trim())
+    if (photoUrl) parts.push(`Photo: ${photoUrl}`)
+    const compiledDesc = parts.join(' · ')
+
     setSubmitting(true)
     try {
       const res = await fetch('/api/hotel/incidents', {
@@ -5338,15 +5850,17 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
         body: JSON.stringify({
           qrToken,
           type,
-          description: description.trim() || undefined,
-          guestName: guestName.trim() || undefined,
+          description: compiledDesc || undefined,
+          photoUrl: photoUrl ?? undefined,
+          guestName: location.guestName ?? undefined,
         }),
       })
       const json = await res.json()
       if (json?.ok) {
-        try { parler("Votre signalement a été envoyé. L'équipe intervient.") } catch { /* ignore */ }
-        toast({ title: 'Signalement envoyé', description: `Réf ${json.data.incident?.incidentRef ?? ''}` })
-        onBack()
+        const ref = json.data.incident?.incidentRef ?? ''
+        setIncidentRef(ref)
+        try { parler("Votre signalement a été envoyé. Un technicien va vous contacter sous 15 minutes.") } catch { /* ignore */ }
+        toast({ title: 'Signalement envoyé', description: `Réf ${ref}` })
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }
@@ -5357,20 +5871,47 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
     }
   }
 
+  // --- Écran de succès ---
+  if (incidentRef) {
+    return (
+      <div className="space-y-4">
+        <div className={cn('rounded-3xl p-6 shadow-md', p.card)}>
+          <div className="text-center space-y-4">
+            <div className="mx-auto flex size-20 items-center justify-center rounded-full bg-[#10B981]/15">
+              <CheckCircle2 className="size-10 text-[#10B981]" />
+            </div>
+            <h2 className={cn('text-xl font-bold', p.textMain)}>Signalement envoyé !</h2>
+            <p className={cn('text-sm', p.textSoft)}>
+              Un technicien va vous contacter sous 15 minutes.
+            </p>
+            <p className={cn('text-xs font-mono', p.textSoft)}>N° de suivi : {incidentRef}</p>
+            <Button onClick={onBack} className={cn('w-full py-5', p.btnTurquoise)}>
+              <Home className="size-5" /> Retour à l&apos;accueil
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const subcats = type ? SUBCATEGORIES[type] ?? [] : []
+  const showDescription = type === 'other' || subcats.length === 0 || !!subcategory
+
   return (
     <div className="space-y-4">
       <Button size="sm" variant="ghost" onClick={onBack} className={p.textMain}>
         <ArrowLeft className="size-4" /> Retour
       </Button>
       <h2 className={cn('text-lg font-bold text-[#F87171]')}>Signalement</h2>
-      <div className={cn('space-y-3 rounded-3xl p-4', p.card)}>
+      <div className={cn('space-y-4 rounded-3xl p-4', p.card)}>
+        {/* Type — cartes existantes */}
         <div>
           <label className={cn('text-xs font-bold uppercase', p.textMain)}>Type de problème</label>
           <div className="mt-2 space-y-4">
             {INCIDENT_TYPES.map((t) => (
               <button
                 key={t.id}
-                onClick={() => { setType(t.id); try { parler(`Vous signalez ${t.label}`) } catch { /* ignore */ } }}
+                onClick={() => selectType(t.id)}
                 className={cn(
                   'group relative block w-full overflow-hidden rounded-[28px] text-left shadow-md transition active:scale-[0.99]',
                   type === t.id ? 'ring-2 ring-[#F87171]' : 'ring-1 ring-black/5',
@@ -5399,18 +5940,116 @@ function IncidentReport({ qrToken, location, onBack }: { qrToken: string; locati
             ))}
           </div>
         </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Description</label>
-          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => { try { parler('Décrivez le problème.') } catch { /* ignore */ } }}
-            className={cn('mt-1', p.input)} placeholder="Décrivez le problème..." rows={3} />
-        </div>
-        <div>
-          <label className={cn('text-xs font-bold uppercase', p.textMain)}>Nom (optionnel)</label>
-          <input value={guestName} onChange={(e) => setGuestName(e.target.value)}
-            className={cn('mt-1 w-full rounded-lg border px-3 py-2 text-sm', p.input)} placeholder="Votre nom" />
-        </div>
+
+        {/* Sous-catégories — boutons (sauf 'other') */}
+        {type && subcats.length > 0 && (
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Précision *</label>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {subcats.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setSubcategory(s.label)}
+                  className={cn(
+                    'flex h-12 items-center gap-1.5 rounded-xl border-2 px-3 text-left text-xs font-bold transition active:scale-[0.98]',
+                    subcategory === s.label
+                      ? cn('border-[#F87171] ' + s.bg, p.textMain)
+                      : cn(p.cardSoft, p.textSoft),
+                  )}
+                  aria-pressed={subcategory === s.label}
+                >
+                  <span className="text-base">{s.emoji}</span>
+                  <span className="leading-tight">{s.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Niveau d'urgence — 3 boutons colorés */}
+        {type && (
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>Niveau d&apos;urgence</label>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {URGENCIES.map((u) => (
+                <button
+                  key={u.id}
+                  onClick={() => setUrgency(u.id)}
+                  className={cn(
+                    'flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-[11px] font-bold transition active:scale-[0.98]',
+                    urgency === u.id
+                      ? cn(u.ring + ' ' + u.bg, p.textMain)
+                      : cn(p.cardSoft, p.textSoft),
+                  )}
+                  aria-pressed={urgency === u.id}
+                >
+                  <span className="text-base">{u.emoji}</span>
+                  <span>{u.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Photo — bouton upload */}
+        {type && (
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textSoft)}>Photo (optionnel)</label>
+            <button
+              type="button"
+              onClick={() => filePhotoRef.current?.click()}
+              disabled={uploading}
+              className={cn('mt-2 flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition active:scale-[0.98] disabled:opacity-50', p.cardSoft, p.textMain)}
+            >
+              {uploading ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
+              {photoUrl ? 'Changer la photo' : 'Ajouter une photo'}
+            </button>
+            <input
+              ref={filePhotoRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+            />
+            {photoUrl && (
+              <div className="relative mt-2 inline-block">
+                <img src={photoUrl} alt="Aperçu du signalement" className="h-24 w-24 rounded-xl object-cover ring-1 ring-[#F87171]/30" />
+                <button
+                  type="button"
+                  onClick={() => setPhotoUrl(null)}
+                  className="absolute -right-2 -top-2 flex size-6 items-center justify-center rounded-full bg-[#F87171] text-white shadow-md"
+                  aria-label="Retirer la photo"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Description — optionnelle si sous-catégorie, obligatoire si 'other' */}
+        {type && showDescription && (
+          <div>
+            <label className={cn('text-xs font-bold uppercase', p.textMain)}>
+              Description {type === 'other' ? '*' : '(optionnel)'}
+            </label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              onFocus={() => { try { parler('Décrivez le problème.') } catch { /* ignore */ } }}
+              className={cn('mt-1', p.input)}
+              placeholder="Décrivez le problème..."
+              rows={3}
+            />
+          </div>
+        )}
       </div>
-      <Button onClick={handleSubmit} disabled={submitting || !type} className="w-full bg-[#F87171] py-5 text-white hover:bg-[#DC2626]">
+      <Button
+        onClick={handleSubmit}
+        disabled={submitting || !type || uploading || (type !== 'other' && !subcategory) || (type === 'other' && !description.trim())}
+        className="w-full bg-[#F87171] py-5 text-white hover:bg-[#DC2626]"
+      >
         {submitting ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
         Envoyer le signalement
       </Button>

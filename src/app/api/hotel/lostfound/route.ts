@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
     guestName?: unknown
     contact?: unknown
     handledBy?: unknown
+    photoUrl?: unknown
   }
 
   const str = (v: unknown, max = 500) =>
@@ -146,6 +147,7 @@ export async function POST(req: NextRequest) {
         location: str(b.location, 200),
         guestName: str(b.guestName, 200),
         contact: str(b.contact, 200),
+        photoUrl: str(b.photoUrl, 2000),
         qrToken: location.qrToken,
       },
     })
