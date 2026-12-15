@@ -2698,21 +2698,14 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
       toast({ title: 'Cochez les produits', description: 'Indiquez ce qui est présent ou manquant.' })
       return
     }
-    // PIN de session : saisi 1 fois après le splash, stocké en sessionStorage.
-    const storedPin = (() => { try { return sessionStorage.getItem('hotel_pin_' + qrToken) } catch { return null } })()
-    if (storedPin) {
-      setPinInput(storedPin)
-      void submitInventoryWithPin()
-    } else {
-      setPinPrompt('inventory')
-      setPinInput('')
-      setPinError(false)
-    }
+    // Les inventaires ne nécessitent PAS de PIN (c'est une demande de
+    // service, pas une transaction financière). Le PIN n'est exigé que
+    // pour les commandes (room service, minibar) via /api/hotel/orders.
+    void submitInventoryWithPin()
   }
 
-  // Soumet l'inventaire avec le PIN (appelé après saisie)
+  // Soumet l'inventaire (pas de PIN requis — c'est une demande de service)
   const submitInventoryWithPin = async () => {
-    if (pinInput.length !== 4) { setPinError(true); return }
     setInvBusy(true)
     try {
       const missing = items.filter((i) => inventory[i.id] === 'missing')
@@ -2727,7 +2720,6 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
           qrToken,
           type: 'other',
           details,
-          pin: pinInput,
           guestName: location.guestName ?? undefined,
         }),
       })
@@ -2735,14 +2727,7 @@ function MinibarView({ qrToken, location, stay, refresh, onBack }: {
       if (json?.ok) {
         toast({ title: 'Inventaire envoyé', description: `Réf ${json.data.request?.requestRef ?? ''} — la réception vérifie.` })
         try { parler('Inventaire envoyé à la réception. Merci.') } catch { /* ignore */ }
-        // Mémorise le PIN pour la session (plus de ressaisie aux prochaines commandes)
-        try { sessionStorage.setItem('hotel_pin_' + qrToken, pinInput) } catch { /* ignore */ }
         setInventory({})
-        setPinPrompt(null)
-      } else if (json?.needPin) {
-        // PIN erroné — on purge la session et on bascule sur la saisie manuelle.
-        try { sessionStorage.removeItem('hotel_pin_' + qrToken) } catch { /* ignore */ }
-        setPinError(true)
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Envoi impossible', variant: 'destructive' })
       }

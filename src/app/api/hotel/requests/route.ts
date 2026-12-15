@@ -177,16 +177,15 @@ export async function POST(req: NextRequest) {
     return fail('qrToken requis', 400)
   }
 
-  // Vérifier le PIN si la chambre en a un (sécurité minibar/inventaire)
+  // NB : pas de vérification PIN sur les demandes de service (ménage,
+  // départ tardif, bagages, etc.). Le PIN n'est exigé QUE pour les
+  // commandes (room service, minibar) via /api/hotel/orders — ce sont
+  // des transactions financières facturées à la chambre. Les demandes
+  // de service ne sont pas financières : le client a déjà prouvé qu'il
+  // est dans la chambre en scannant le QR code + en saisissant le PIN
+  // après le splash (porte PIN premium). Il ne doit pas le retaper.
   const location = await db.hotelLocation.findUnique({ where: { qrToken: b.qrToken.trim() } })
   if (!location) return fail('Emplacement introuvable', 404)
-
-  if (location.loc === 'room' && location.roomPin) {
-    const pin = typeof b.pin === 'string' ? b.pin.trim().slice(0, 4) : ''
-    if (!pin || pin !== location.roomPin) {
-      return fail('Code PIN requis', 403, { needPin: true })
-    }
-  }
 
   if (typeof b.type !== 'string' || !VALID_TYPES.has(b.type)) {
     return fail(
