@@ -199,11 +199,55 @@ export async function POST(req: NextRequest) {
     type?: string
     message?: string
     guestName?: string
+    // Staff-initiated emergency (SOS button in PWA staff)
+    staffId?: unknown
+    staffName?: unknown
     // Flash alert fields
     title?: unknown
     emoji?: unknown
     targetLoc?: unknown
     endAt?: unknown
+  }
+
+  // --- Staff SOS (authentifié via staffId, pas de cookie NextAuth) ---
+  // Le bouton SOS de la PWA staff crée une alerte « emergency » rattachée
+  // à l'hôtel du staff (sans emplacement QR spécifique).
+  // Détection : la présence de staffId indique un appel depuis la PWA staff.
+  if (typeof b.staffId === 'string' && b.staffId.trim().length > 0) {
+    const staffId = b.staffId.trim()
+    const staff = await db.hotelStaff.findUnique({
+      where: { id: staffId },
+      select: { id: true, hotelId: true, name: true, active: true },
+    })
+    if (!staff) return fail('Employé introuvable', 404)
+    if (!staff.active) return fail('Compte désactivé', 403)
+    if (b.type !== 'emergency') {
+      return fail('type invalide (SOS staff → emergency uniquement)', 400)
+    }
+
+    const alertRef = await genUniqueAlertRef()
+    const staffName = staff.name
+    const message =
+      typeof b.message === 'string' && b.message.trim().length > 0
+        ? b.message.trim().slice(0, 500)
+        : `SOS déclenché par ${staffName}`
+
+    const alert = await db.hotelAlert.create({
+      data: {
+        hotelId: staff.hotelId,
+        qrToken: null,
+        locationId: null,
+        alertRef,
+        type: 'emergency',
+        message,
+        loc: null,
+        locRef: null,
+        guestName: staffName,
+        status: 'new',
+      },
+    })
+
+    return ok({ alert: serializeAlert(alert) }, 201)
   }
 
   // --- Flash Alert (guarded) ---

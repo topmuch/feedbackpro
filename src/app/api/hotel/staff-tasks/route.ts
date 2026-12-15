@@ -118,6 +118,8 @@ type StaffTask = {
   loc: string | null
   locRef: string | null
   details: string | null
+  incidentType: string | null
+  photoUrl: string | null
   createdAt: string
   assignedTo: string | null
 }
@@ -226,6 +228,8 @@ export async function GET(req: NextRequest) {
       loc: r.loc,
       locRef: r.locRef,
       details: r.details,
+      incidentType: null,
+      photoUrl: null,
       createdAt: r.createdAt.toISOString(),
       assignedTo: r.assignedTo,
     })
@@ -240,6 +244,8 @@ export async function GET(req: NextRequest) {
       loc: r.loc,
       locRef: r.locRef,
       details: r.details,
+      incidentType: null,
+      photoUrl: null,
       createdAt: r.createdAt.toISOString(),
       assignedTo: r.assignedTo,
     })
@@ -254,6 +260,8 @@ export async function GET(req: NextRequest) {
       loc: i.loc,
       locRef: i.locRef,
       details: i.description,
+      incidentType: i.type,
+      photoUrl: i.photoUrl,
       createdAt: i.createdAt.toISOString(),
       assignedTo: i.assignedTo,
     })
@@ -268,6 +276,8 @@ export async function GET(req: NextRequest) {
       loc: i.loc,
       locRef: i.locRef,
       details: i.description,
+      incidentType: i.type,
+      photoUrl: i.photoUrl,
       createdAt: i.createdAt.toISOString(),
       assignedTo: i.assignedTo,
     })
