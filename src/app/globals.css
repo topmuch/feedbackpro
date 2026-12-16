@@ -997,3 +997,157 @@ body {
 .tpl-wrapper .to-\[\#A855F7\] { --tw-gradient-to: var(--tpl-accent) !important; }
 .tpl-wrapper .via-\[\#A855F7\] { --tw-gradient-via: var(--tpl-accent) !important; }
 
+/* ============================================================
+   TEMPLATE PALACE — Glassmorphism & Or
+   ============================================================ */
+.tpl-palace .tpl-glass {
+  background: rgba(30, 18, 53, 0.45) !important;
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid rgba(201, 169, 97, 0.2) !important;
+  box-shadow: 0 8px 32px rgba(201, 169, 97, 0.06), 0 1px 0 rgba(201, 169, 97, 0.1) inset !important;
+}
+.tpl-palace .tpl-divider-gold {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 169, 97, 0.4), transparent);
+  margin: 1.5rem 0;
+}
+.tpl-palace .tpl-service-card {
+  background: rgba(30, 18, 53, 0.5);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(201, 169, 97, 0.15);
+  border-radius: 24px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+.tpl-palace .tpl-service-card:hover {
+  border-color: rgba(201, 169, 97, 0.4);
+  box-shadow: 0 8px 40px rgba(201, 169, 97, 0.12);
+  transform: translateY(-2px);
+}
+.tpl-palace .tpl-hero-title {
+  font-family: 'Playfair Display', Georgia, serif !important;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+.tpl-palace .tpl-section-label {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--tpl-accent);
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+.tpl-palace .tpl-gold-badge {
+  background: linear-gradient(135deg, rgba(201, 169, 97, 0.15), rgba(201, 169, 97, 0.05));
+  border: 1px solid rgba(201, 169, 97, 0.25);
+  color: #C9A961;
+}
+
+/* ============================================================
+   TEMPLATE TROPICAL — Organique & Chaleureux
+   ============================================================ */
+.tpl-tropical .tpl-organic-card {
+  background: rgba(15, 44, 33, 0.6) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 175, 55, 0.12) !important;
+  border-radius: 28px 20px 28px 20px;
+  transition: all 0.3s ease;
+  box-shadow: 0 6px 24px rgba(16, 185, 129, 0.05) !important;
+}
+.tpl-tropical .tpl-organic-card:hover {
+  border-radius: 20px 28px 20px 28px;
+  border-color: rgba(212, 175, 55, 0.3) !important;
+  box-shadow: 0 10px 36px rgba(16, 185, 129, 0.1) !important;
+}
+.tpl-tropical .tpl-wave-divider {
+  width: 100%;
+  height: 20px;
+  opacity: 0.15;
+}
+.tpl-tropical .tpl-hero-title {
+  font-family: 'Cormorant Garamond', Georgia, serif !important;
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.02em;
+}
+.tpl-tropical .tpl-section-label {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.1rem;
+  font-style: italic;
+  color: var(--tpl-accent);
+  letter-spacing: 0.05em;
+}
+.tpl-tropical .tpl-leaf-accent::before {
+  content: '🌿 ';
+  opacity: 0.7;
+}
+.tpl-tropical .tpl-service-card {
+  background: rgba(15, 44, 33, 0.55);
+  border: 1px solid rgba(212, 175, 55, 0.1);
+  border-radius: 24px 16px 24px 16px;
+  overflow: hidden;
+  transition: all 0.35s ease;
+}
+.tpl-tropical .tpl-service-card:hover {
+  border-radius: 16px 24px 16px 24px;
+  border-color: rgba(212, 175, 55, 0.3);
+  transform: translateY(-1px) rotate(-0.3deg);
+}
+
+/* ============================================================
+   TEMPLATE MINIMAL — Épuré & Platine
+   ============================================================ */
+.tpl-minimal .tpl-flat-section {
+  border-top: 1px solid rgba(229, 228, 226, 0.08);
+  padding: 2rem 0;
+}
+.tpl-minimal .tpl-flat-section:first-child {
+  border-top: none;
+}
+.tpl-minimal .tpl-minimal-card {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transition: opacity 0.2s ease;
+}
+.tpl-minimal .tpl-minimal-card:hover {
+  opacity: 0.7;
+}
+.tpl-minimal .tpl-hero-title {
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-weight: 200;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  font-size: 1.5rem;
+}
+.tpl-minimal .tpl-section-label {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 0.65rem;
+  font-weight: 300;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--tpl-text-soft);
+  margin-bottom: 1rem;
+}
+.tpl-minimal .tpl-service-card {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(229, 228, 226, 0.06);
+  border-radius: 0;
+  transition: all 0.2s ease;
+}
+.tpl-minimal .tpl-service-card:hover {
+  border-bottom-color: rgba(229, 228, 226, 0.2);
+  padding-left: 0.5rem;
+}
+.tpl-minimal .tpl-minimal-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
