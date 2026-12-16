@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600;700&display=swap");
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800;900&family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -956,3 +956,44 @@ body {
 .hotel-dashboard-root:not(.hotel-dark) {
   background-color: #F3EFFA;
 }
+
+/* ============================================================
+   HÔTEL — Templates de Design Luxe
+   ------------------------------------------------------------
+   3 templates (palace, tropical, minimal) appliqués à la PWA
+   client via la classe .tpl-wrapper + variables CSS --tpl-*.
+   Les classes Tailwind existantes (#A855F7) sont surchargées
+   pour hériter automatiquement de l'accent du template.
+   ============================================================ */
+.tpl-wrapper {
+  font-family: var(--tpl-font-body, 'Inter', system-ui, sans-serif);
+  background: var(--tpl-bg-gradient);
+  color: var(--tpl-text);
+  min-height: 100vh;
+}
+.tpl-wrapper h1, .tpl-wrapper h2, .tpl-wrapper h3,
+.tpl-wrapper .tpl-title {
+  font-family: var(--tpl-font-title, 'Inter', system-ui, sans-serif) !important;
+  letter-spacing: 0.01em;
+}
+.tpl-card {
+  background: var(--tpl-card) !important;
+  border-color: var(--tpl-card-border) !important;
+  box-shadow: var(--tpl-shadow);
+}
+.tpl-text-main { color: var(--tpl-text) !important; }
+.tpl-text-soft { color: var(--tpl-text-soft) !important; }
+.tpl-accent { color: var(--tpl-accent) !important; }
+.tpl-accent-bg { background-color: var(--tpl-accent) !important; }
+.tpl-accent-border { border-color: var(--tpl-accent) !important; }
+
+/* --- Surcharges automatiques : toutes les classes Tailwind #A855F7
+   héritent de l'accent du template actif (palace / tropical / minimal). --- */
+.tpl-wrapper .bg-\[\#A855F7\] { background-color: var(--tpl-accent) !important; }
+.tpl-wrapper .text-\[\#A855F7\] { color: var(--tpl-accent) !important; }
+.tpl-wrapper .border-\[\#A855F7\] { border-color: var(--tpl-accent) !important; }
+.tpl-wrapper .ring-\[\#A855F7\] { --tw-ring-color: var(--tpl-accent) !important; }
+.tpl-wrapper .from-\[\#A855F7\] { --tw-gradient-from: var(--tpl-accent) !important; }
+.tpl-wrapper .to-\[\#A855F7\] { --tw-gradient-to: var(--tpl-accent) !important; }
+.tpl-wrapper .via-\[\#A855F7\] { --tw-gradient-via: var(--tpl-accent) !important; }
+

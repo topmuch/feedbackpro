@@ -19,7 +19,7 @@
 //   • Grandes images héro + grilles de photos (plats circulaires)
 // ============================================================
 
-import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, createContext, useContext, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import {
   Loader2, ArrowLeft, ArrowRight, Phone, MessageCircle, Plus, Minus,
   ShoppingBag, AlertTriangle, Star, Navigation, Send,
@@ -48,6 +48,7 @@ import {
   incidentImageSources, tourismImageSources,
   minibarImageSources,
 } from '@/lib/hotel-images'
+import { getTemplate } from '@/lib/hotel-templates'
 
 // --- Types ---
 
@@ -78,6 +79,7 @@ type HotelConfig = {
   wifiNetwork?: string | null
   wifiPassword?: string | null
   assistantName?: string | null
+  designTemplate?: string | null
 }
 
 type HotelFlashAlert = {
@@ -1016,12 +1018,24 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     : loc === 'spa' ? t('spa')
     : ''
 
+  // --- Template de design luxe (palace / tropical / minimal) ---
+  // Les variables CSS --tpl-* sont appliquées au wrapper racine et
+  // surchargent automatiquement l'accent violet (#A855F7) par la
+  // couleur du template (or, sable doré, ou platine).
+  const tpl = getTemplate(config.designTemplate)
+  const tplStyle = Object.entries(tpl.cssVars).reduce<CSSProperties>(
+    (acc, [k, v]) => ({ ...acc, [k]: v }),
+    {},
+  )
+
   return (
     <HotelThemeCtx.Provider value={{ theme, toggle: toggleTheme, p }}>
       {/* dash-rounded : restaure les arrondis Tailwind (globals.css) — le thème global écrase
           --radius-* à 0px pour les dashboards smart-home ; les pages invités QR doivent rester
-          douces et arrondies (cartes, images, boutons). */}
-      <div className={cn('dash-rounded min-h-screen transition-colors', p.page)}>
+          douces et arrondies (cartes, images, boutons).
+          tpl-wrapper : applique le template de design luxe (palace/tropical/minimal) via
+          les variables CSS --tpl-* (couleurs, polices, ombres). */}
+      <div className={cn('dash-rounded tpl-wrapper min-h-screen transition-colors', p.page)} style={tplStyle}>
         {/* Header — sombre / clair */}
         <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">

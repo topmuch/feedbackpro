@@ -58,6 +58,7 @@ function serializeHotel(h: {
   spaHours: string | null
   receptionHours: string | null
   assistantName: string | null
+  designTemplate: string | null
 }) {
   return {
     id: h.id,
@@ -93,6 +94,7 @@ function serializeHotel(h: {
     spaHours: h.spaHours,
     receptionHours: h.receptionHours,
     assistantName: h.assistantName,
+    designTemplate: h.designTemplate,
   }
 }
 
@@ -156,6 +158,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.spaHours === 'string') data.spaHours = b.spaHours.trim().slice(0, 80) || null
   if (typeof b.receptionHours === 'string') data.receptionHours = b.receptionHours.trim().slice(0, 80) || null
   if (typeof b.assistantName === 'string') data.assistantName = b.assistantName.trim().slice(0, 60) || null
+  if (typeof b.designTemplate === 'string' && ['palace', 'tropical', 'minimal'].includes(b.designTemplate)) data.designTemplate = b.designTemplate
 
   if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
 

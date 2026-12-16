@@ -118,6 +118,7 @@ export async function GET(req: NextRequest) {
       wifiNetwork: hotel.wifiNetwork,
       wifiPassword: hotel.wifiPassword,
       assistantName: hotel.assistantName,
+      designTemplate: hotel.designTemplate,
     },
     location: {
       id: location.id,

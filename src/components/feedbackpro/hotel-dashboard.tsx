@@ -49,6 +49,7 @@ import {
   dishImageSources,
   tourismImageSources,
 } from '@/lib/hotel-images'
+import { HOTEL_TEMPLATES } from '@/lib/hotel-templates'
 
 /** Image intelligente — chaîne de secours Unsplash, jamais cassée. */
 function ImgSmart({ sources, alt, className }: { sources: string[]; alt: string; className?: string }) {
@@ -284,6 +285,7 @@ type HotelSettings = {
   spaHours: string | null
   receptionHours: string | null
   assistantName: string | null
+  designTemplate: string | null
 }
 
 type HotelFlashAlert = {
@@ -6234,7 +6236,7 @@ function SettingsTab() {
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
     wifiNetwork: '', wifiPassword: '',
-    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '', assistantName: '',
+    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '', assistantName: '', designTemplate: 'palace',
   })
 
   const loadSettings = useCallback(async () => {
@@ -6266,6 +6268,7 @@ function SettingsTab() {
           spaHours: h.spaHours ?? '',
           receptionHours: h.receptionHours ?? '',
           assistantName: h.assistantName ?? '',
+          designTemplate: h.designTemplate ?? 'palace',
         })
       }
     } catch { /* ignore */ }
@@ -6334,6 +6337,7 @@ function SettingsTab() {
           spaHours: form.spaHours.trim() || null,
           receptionHours: form.receptionHours.trim() || null,
           assistantName: form.assistantName.trim() || null,
+          designTemplate: form.designTemplate,
         }),
       })
       const json = await res.json()
@@ -6442,6 +6446,37 @@ function SettingsTab() {
               <Label className="text-xs font-semibold text-[#1A1A1A]/70">Réception</Label>
               <Input className="mt-1" value={form.receptionHours} onChange={(e) => setForm((f) => ({ ...f, receptionHours: e.target.value }))} placeholder="24h/24" />
             </div>
+          </div>
+        </div>
+
+        {/* Template de design — style visuel de l'application client (PWA QR) */}
+        <div className="mt-5 rounded-xl border border-[#EAE5DC] p-4">
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#1A1A1A]/50">
+            <Sparkles className="size-3.5" /> Design de l&apos;application
+          </p>
+          <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Choisissez le style visuel de l&apos;application client (QR code).</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {HOTEL_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, designTemplate: tpl.id }))}
+                className={cn(
+                  'rounded-xl border-2 p-3 text-left transition',
+                  form.designTemplate === tpl.id ? 'border-[#7C3AED] ring-2 ring-[#7C3AED]/20' : 'border-[#EAE5DC] hover:border-[#7C3AED]/30',
+                )}
+              >
+                {/* Aperçu visuel — fond + texte + accent du template */}
+                <div className="mb-2 flex h-16 items-center justify-center rounded-lg" style={{ background: tpl.preview.bg }}>
+                  <div className="flex flex-col items-center">
+                    <span className="text-xs font-bold" style={{ color: tpl.preview.text, fontFamily: tpl.fontTitle }}>{tpl.label}</span>
+                    <span className="mt-1 h-1.5 w-8 rounded-full" style={{ background: tpl.preview.accent }} />
+                  </div>
+                </div>
+                <p className="text-[11px] font-bold text-[#1A1A1A]">{tpl.label}</p>
+                <p className="mt-0.5 text-[9px] leading-snug text-[#1A1A1A]/50">{tpl.description}</p>
+              </button>
+            ))}
           </div>
         </div>
 
