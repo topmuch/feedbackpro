@@ -1995,15 +1995,20 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   // --- Routing par template de design (4 applications mobiles) ---
   // classic (défaut) : conserve le routing qrTheme existant (mint → MintHome, sinon accueil classic).
   // editorial / artisan / beauty : 3 nouveaux designs basés sur des mockups mobiles.
-  const VALID_TEMPLATES = new Set(['classic', 'editorial', 'artisan', 'beauty'])
-  const tplId = (VALID_TEMPLATES.has(config.designTemplate ?? '') ? config.designTemplate : 'classic') as 'classic' | 'editorial' | 'artisan' | 'beauty'
-  if (tplId === 'editorial' && typeof EditorialHome !== 'undefined') {
+  // SÉCURITÉ : on ne route vers un template custom QUE si la valeur est
+  // explicitement valide. Toute valeur invalide/obsolète → classic.
+  const tplId = (() => {
+    const v = config.designTemplate
+    if (v === 'editorial' || v === 'artisan' || v === 'beauty') return v
+    return 'classic'
+  })()
+  if (tplId === 'editorial') {
     return <EditorialHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'artisan' && typeof ArtisanHome !== 'undefined') {
+  if (tplId === 'artisan') {
     return <ArtisanHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'beauty' && typeof BeautyHome !== 'undefined') {
+  if (tplId === 'beauty') {
     return <BeautyHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
 
