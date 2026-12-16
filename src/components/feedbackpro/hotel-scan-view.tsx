@@ -1995,14 +1995,15 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   // --- Routing par template de design (4 applications mobiles) ---
   // classic (défaut) : conserve le routing qrTheme existant (mint → MintHome, sinon accueil classic).
   // editorial / artisan / beauty : 3 nouveaux designs basés sur des mockups mobiles.
-  const tplId = (config.designTemplate ?? 'classic') as 'classic' | 'editorial' | 'artisan' | 'beauty'
-  if (tplId === 'editorial') {
+  const VALID_TEMPLATES = new Set(['classic', 'editorial', 'artisan', 'beauty'])
+  const tplId = (VALID_TEMPLATES.has(config.designTemplate ?? '') ? config.designTemplate : 'classic') as 'classic' | 'editorial' | 'artisan' | 'beauty'
+  if (tplId === 'editorial' && typeof EditorialHome !== 'undefined') {
     return <EditorialHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'artisan') {
+  if (tplId === 'artisan' && typeof ArtisanHome !== 'undefined') {
     return <ArtisanHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'beauty') {
+  if (tplId === 'beauty' && typeof BeautyHome !== 'undefined') {
     return <BeautyHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
 
