@@ -1040,7 +1040,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           les variables CSS --tpl-* (couleurs, polices, ombres). */}
       <div className={cn('dash-rounded tpl-wrapper min-h-screen transition-colors', p.page)} style={tplStyle}>
         {/* Header — sombre / clair */}
-        <header className={cn('sticky top-0 z-30 px-4 py-3 shadow-md', p.header)}>
+        <header className={cn('sticky top-0 z-40 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">
             {/* Logo de l'hôtel (paramétrable dans Paramètres du dashboard) —
                 fallback élégant : initiale de l'hôtel si aucun logo chargé */}
@@ -1098,7 +1098,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           </div>
         </header>
 
-        <main className="mx-auto max-w-md px-4 py-4 pb-24">
+        <main className={cn('mx-auto max-w-md px-4 py-4', tplId !== 'classic' && view === 'home' ? 'pb-32' : 'pb-24')}>
           {/* Flash Alerts — bannière PWA visible (événements, coupures, offres) */}
           {flashAlerts.length > 0 && (
             <div className="space-y-2">
@@ -1136,8 +1136,13 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
             : <SpaMode config={config} location={location} qrToken={qrToken} />)}
         </main>
 
-        {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence */}
-        {mint && loc === 'room' ? (
+        {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence
+            — MASQUÉ quand un template custom (editorial/artisan/beauty) est sur la home
+            car ces templates ont leur propre navigation en bas. */}
+        {(() => {
+          const hasCustomNav = tplId !== 'classic' && view === 'home'
+          if (hasCustomNav) return null
+          return mint && loc === 'room' ? (
           <footer className={cn('fixed bottom-0 left-0 right-0 z-30 px-4 py-1.5 shadow-lg', p.footer)}>
             <div className="mx-auto flex max-w-md items-center justify-between">
               {([
@@ -1189,10 +1194,12 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
               </button>
             </div>
           </footer>
-        )}
+        )
+        })()}
 
-        {/* Bulle flottante — Assistant IA Aminata (remplace le SOS) */}
-        {view !== 'ai_concierge' && (
+        {/* Bulle flottante — Assistant IA Aminata (remplace le SOS)
+            — MASQUÉE quand un template custom est sur la home (nav intégrée) */}
+        {view !== 'ai_concierge' && !(tplId !== 'classic' && view === 'home') && (
           <button
             onClick={() => { setView('ai_concierge'); try { parler(`Assistant ${config.assistantName ?? 'Aminata'}. Posez-moi vos questions sur votre séjour.`) } catch { /* ignore */ } }}
             className="fixed bottom-[72px] right-3 z-40 flex size-14 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#047857] text-white shadow-xl transition active:scale-95"
