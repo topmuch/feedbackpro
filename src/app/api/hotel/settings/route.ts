@@ -158,7 +158,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof b.spaHours === 'string') data.spaHours = b.spaHours.trim().slice(0, 80) || null
   if (typeof b.receptionHours === 'string') data.receptionHours = b.receptionHours.trim().slice(0, 80) || null
   if (typeof b.assistantName === 'string') data.assistantName = b.assistantName.trim().slice(0, 60) || null
-  if (typeof b.designTemplate === 'string' && ['palace', 'tropical', 'minimal'].includes(b.designTemplate)) data.designTemplate = b.designTemplate
+  if (typeof b.designTemplate === 'string' && ['classic', 'editorial', 'artisan', 'beauty'].includes(b.designTemplate)) data.designTemplate = b.designTemplate
 
   if (Object.keys(data).length === 0) return fail('Aucun champ à mettre à jour', 400)
 

@@ -958,12 +958,14 @@ body {
 }
 
 /* ============================================================
-   HÔTEL — Templates de Design Luxe
+   HÔTEL — Templates de Design (4 applications mobiles)
    ------------------------------------------------------------
-   3 templates (palace, tropical, minimal) appliqués à la PWA
-   client via la classe .tpl-wrapper + variables CSS --tpl-*.
-   Les classes Tailwind existantes (#A855F7) sont surchargées
-   pour hériter automatiquement de l'accent du template.
+   4 templates (classic, editorial, artisan, beauty) appliqués
+   à la PWA client via la classe .tpl-wrapper + variables CSS
+   --tpl-*. Les classes Tailwind existantes (#A855F7) sont
+   surchargées pour hériter automatiquement de l'accent du
+   template. Le template « classic » réutilise le routing
+   qrTheme existant (mint / classic) sans styles spécifiques.
    ============================================================ */
 .tpl-wrapper {
   font-family: var(--tpl-font-body, 'Inter', system-ui, sans-serif);
@@ -988,7 +990,7 @@ body {
 .tpl-accent-border { border-color: var(--tpl-accent) !important; }
 
 /* --- Surcharges automatiques : toutes les classes Tailwind #A855F7
-   héritent de l'accent du template actif (palace / tropical / minimal). --- */
+   héritent de l'accent du template actif. --- */
 .tpl-wrapper .bg-\[\#A855F7\] { background-color: var(--tpl-accent) !important; }
 .tpl-wrapper .text-\[\#A855F7\] { color: var(--tpl-accent) !important; }
 .tpl-wrapper .border-\[\#A855F7\] { border-color: var(--tpl-accent) !important; }
@@ -998,156 +1000,174 @@ body {
 .tpl-wrapper .via-\[\#A855F7\] { --tw-gradient-via: var(--tpl-accent) !important; }
 
 /* ============================================================
-   TEMPLATE PALACE — Glassmorphism & Or
+   TEMPLATE EDITORIAL — Luxe Mode Éditorial (dark + rouge)
+   Fond charbon #0F0F0F, rouge #B01E23, Playfair Display centré,
+   cartes circulaires, glassmorphism, pilule noire CTA.
    ============================================================ */
-.tpl-palace .tpl-glass {
-  background: rgba(30, 18, 53, 0.45) !important;
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
-  border: 1px solid rgba(201, 169, 97, 0.2) !important;
-  box-shadow: 0 8px 32px rgba(201, 169, 97, 0.06), 0 1px 0 rgba(201, 169, 97, 0.1) inset !important;
+.tpl-editorial {
+  background: var(--tpl-bg-gradient);
+  color: #F5F5F5;
+  font-family: 'Inter', system-ui, sans-serif;
 }
-.tpl-palace .tpl-divider-gold {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(201, 169, 97, 0.4), transparent);
-  margin: 1.5rem 0;
-}
-.tpl-palace .tpl-service-card {
-  background: rgba(30, 18, 53, 0.5);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(201, 169, 97, 0.15);
-  border-radius: 24px;
-  overflow: hidden;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-}
-.tpl-palace .tpl-service-card:hover {
-  border-color: rgba(201, 169, 97, 0.4);
-  box-shadow: 0 8px 40px rgba(201, 169, 97, 0.12);
-  transform: translateY(-2px);
-}
-.tpl-palace .tpl-hero-title {
-  font-family: 'Playfair Display', Georgia, serif !important;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-align: center;
-}
-.tpl-palace .tpl-section-label {
+.tpl-editorial .tpl-ed-eyebrow {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 0.7rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--tpl-accent);
-  text-align: center;
-  margin-bottom: 0.5rem;
-}
-.tpl-palace .tpl-gold-badge {
-  background: linear-gradient(135deg, rgba(201, 169, 97, 0.15), rgba(201, 169, 97, 0.05));
-  border: 1px solid rgba(201, 169, 97, 0.25);
-  color: #C9A961;
-}
-
-/* ============================================================
-   TEMPLATE TROPICAL — Organique & Chaleureux
-   ============================================================ */
-.tpl-tropical .tpl-organic-card {
-  background: rgba(15, 44, 33, 0.6) !important;
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 175, 55, 0.12) !important;
-  border-radius: 28px 20px 28px 20px;
-  transition: all 0.3s ease;
-  box-shadow: 0 6px 24px rgba(16, 185, 129, 0.05) !important;
-}
-.tpl-tropical .tpl-organic-card:hover {
-  border-radius: 20px 28px 20px 28px;
-  border-color: rgba(212, 175, 55, 0.3) !important;
-  box-shadow: 0 10px 36px rgba(16, 185, 129, 0.1) !important;
-}
-.tpl-tropical .tpl-wave-divider {
-  width: 100%;
-  height: 20px;
-  opacity: 0.15;
-}
-.tpl-tropical .tpl-hero-title {
-  font-family: 'Cormorant Garamond', Georgia, serif !important;
   font-weight: 600;
-  font-style: italic;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: rgba(245, 245, 245, 0.5);
+  text-align: center;
 }
-.tpl-tropical .tpl-section-label {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.1rem;
-  font-style: italic;
-  color: var(--tpl-accent);
-  letter-spacing: 0.05em;
+.tpl-editorial .tpl-ed-hero {
+  font-family: 'Playfair Display', Georgia, serif !important;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
-.tpl-tropical .tpl-leaf-accent::before {
-  content: '🌿 ';
-  opacity: 0.7;
+.tpl-editorial .tpl-ed-hotel {
+  font-family: 'Playfair Display', Georgia, serif;
+  color: #B01E23;
+  font-weight: 600;
 }
-.tpl-tropical .tpl-service-card {
-  background: rgba(15, 44, 33, 0.55);
-  border: 1px solid rgba(212, 175, 55, 0.1);
-  border-radius: 24px 16px 24px 16px;
-  overflow: hidden;
-  transition: all 0.35s ease;
+.tpl-editorial .tpl-ed-divider {
+  width: 40px;
+  height: 1px;
+  margin-left: auto;
+  margin-right: auto;
+  background: linear-gradient(90deg, transparent, rgba(176, 30, 35, 0.6), transparent);
 }
-.tpl-tropical .tpl-service-card:hover {
-  border-radius: 16px 24px 16px 24px;
-  border-color: rgba(212, 175, 55, 0.3);
-  transform: translateY(-1px) rotate(-0.3deg);
+.tpl-editorial .tpl-ed-bell {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  transition: all 0.25s ease;
+}
+.tpl-editorial .tpl-ed-bell:hover {
+  background: rgba(176, 30, 35, 0.25);
+  border-color: rgba(176, 30, 35, 0.4);
+}
+.tpl-editorial .tpl-ed-circle {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  transition: all 0.25s ease;
+}
+.tpl-editorial .tpl-ed-circle:hover {
+  background: rgba(176, 30, 35, 0.15);
+  border-color: rgba(176, 30, 35, 0.4);
+}
+.tpl-editorial .tpl-ed-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  transition: transform 0.3s ease;
+}
+.tpl-editorial .tpl-ed-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(176, 30, 35, 0.4);
+}
+.tpl-editorial .tpl-ed-cta {
+  background: #F5F5F5;
+  color: #0F0F0F;
+  border-radius: 28px;
+  box-shadow: 0 8px 24px rgba(245, 245, 245, 0.15);
+  transition: all 0.25s ease;
+}
+.tpl-editorial .tpl-ed-cta:hover {
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(245, 245, 245, 0.25);
+}
+.tpl-editorial .tpl-ed-glass {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* ============================================================
-   TEMPLATE MINIMAL — Épuré & Platine
+   TEMPLATE ARTISAN — Marketplace Chaleureux (cream + crimson)
+   Fond crème #F6F1EC, cramoisi #A93226, titres serif Playfair,
+   grille 2 colonnes, bannière promo sombre, barre d'onglets bas.
    ============================================================ */
-.tpl-minimal .tpl-flat-section {
-  border-top: 1px solid rgba(229, 228, 226, 0.08);
-  padding: 2rem 0;
-}
-.tpl-minimal .tpl-flat-section:first-child {
-  border-top: none;
-}
-.tpl-minimal .tpl-minimal-card {
-  background: transparent !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  transition: opacity 0.2s ease;
-}
-.tpl-minimal .tpl-minimal-card:hover {
-  opacity: 0.7;
-}
-.tpl-minimal .tpl-hero-title {
-  font-family: 'Inter', system-ui, sans-serif !important;
-  font-weight: 200;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  font-size: 1.5rem;
-}
-.tpl-minimal .tpl-section-label {
+.tpl-artisan {
+  background: var(--tpl-bg-gradient);
+  color: #2A1F1A;
   font-family: 'Inter', system-ui, sans-serif;
-  font-size: 0.65rem;
-  font-weight: 300;
-  letter-spacing: 0.35em;
-  text-transform: uppercase;
-  color: var(--tpl-text-soft);
-  margin-bottom: 1rem;
+  min-height: 100vh;
 }
-.tpl-minimal .tpl-service-card {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(229, 228, 226, 0.06);
-  border-radius: 0;
-  transition: all 0.2s ease;
+.tpl-artisan .tpl-art-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
-.tpl-minimal .tpl-service-card:hover {
-  border-bottom-color: rgba(229, 228, 226, 0.2);
-  padding-left: 0.5rem;
+.tpl-artisan .tpl-art-tabbar {
+  border-top: 1px solid rgba(42, 31, 26, 0.06);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-.tpl-minimal .tpl-minimal-list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
+
+/* ============================================================
+   TEMPLATE BEAUTY — Luxe Minimaliste (cream + black + ✦)
+   Fond crème #E8E4DC, noir #0D0D0D, Playfair Display + sparkles,
+   underscore "_", barres noires pleine largeur, nav pilule noire.
+   ============================================================ */
+.tpl-beauty {
+  background: var(--tpl-bg-gradient);
+  color: #0D0D0D;
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
 }
+.tpl-beauty .tpl-bty-vert {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+.tpl-beauty .tpl-bty-logo {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+}
+.tpl-beauty .tpl-bty-eyebrow {
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.tpl-beauty .tpl-bty-hero {
+  font-family: 'Playfair Display', Georgia, serif !important;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tpl-beauty .tpl-bty-underscore {
+  color: #0D0D0D;
+  font-weight: 400;
+  margin-left: 4px;
+  display: inline-block;
+  transform: translateY(2px);
+}
+.tpl-beauty .tpl-bty-section {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+}
+.tpl-beauty .tpl-bty-card-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+}
+.tpl-beauty .tpl-bty-list-name {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+.tpl-beauty .tpl-bty-card {
+  border-radius: 8px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.tpl-beauty .tpl-bty-card:hover {
+  background: #1A1A1A;
+  transform: translateY(-1px);
+}
+.tpl-beauty .tpl-bty-cta {
+  border-radius: 4px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.tpl-beauty .tpl-bty-cta:hover {
+  background: #1A1A1A;
+}
+.tpl-beauty .tpl-bty-nav {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
 

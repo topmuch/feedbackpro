@@ -2731,11 +2731,12 @@ model Hotel {
   //   classic : « Navy Signature » — design historique sombre/turquoise
   //   mint    : « Travel Mint » — nouveau design vert menthe façon OTA moderne
   qrTheme         String   @default("classic")
-  // --- Template de design luxe (choisi par l'hôtelier dans Paramètres) ---
-  //   palace  : « Palace Violet & Or » — violet profond, or fin, Playfair Display
-  //   tropical: « Resort Tropical » — vert profond, sable doré, Cormorant Garamond
-  //   minimal : « Minimal Luxe » — noir charbon, platine, épuré
-  designTemplate  String   @default("palace")
+  // --- Template de design (4 applications mobiles) ---
+  //   classic   : « Design Classique » — design historique restauré (qrTheme: classic/mint)
+  //   editorial : « Éditorial Luxe » — dark + rouge + Playfair (Vogue/fashion editorial)
+  //   artisan   : « Artisan Chaleureux » — cream + crimson + bottom tab bar (warm marketplace)
+  //   beauty    : « Beauty Élégance » — cream + black + sparkles ✦ (luxury minimalism)
+  designTemplate  String   @default("classic")
   status          String   @default("active")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

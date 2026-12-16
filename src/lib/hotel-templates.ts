@@ -1,18 +1,22 @@
 // ============================================================
-// Hôtel — Templates de Design Luxe
+// Hôtel — Templates de Design (4 applications mobiles)
 // ------------------------------------------------------------
-// 3 templates visuels pour la PWA client (QR scan) :
-//   • palace   — Violet profond & or fin (Playfair Display)
-//   • tropical — Vert profond & sable doré (Cormorant Garamond)
-//   • minimal  — Noir charbon & platine (Inter)
+// 4 templates visuels pour la PWA client (QR scan) :
+//   • classic   — Design historique restauré (qrTheme: classic/mint)
+//   • editorial — Éditorial Luxe : mode sombre #0F0F0F, rouge #B01E23,
+//                 Playfair Display, cartes circulaires, glassmorphism
+//   • artisan   — Artisan Chaleureux : crème #F6F1EC, cramoisi #A93226,
+//                 marketplace 2 colonnes, bottom tab bar
+//   • beauty    — Beauty Élégance : crème #E8E4DC, noir #0D0D0D,
+//                 Playfair + motifs ✦ (sparkles), underscore "_",
+//                 barre noire pleine largeur, navigation pilule noire
 //
 // Chaque template définit des variables CSS (--tpl-*) appliquées
-// au wrapper racine de la PWA. Les classes utilitaires Tailwind
-// (bg-[#A855F7] etc.) sont surchargées par .tpl-wrapper dans
-// globals.css pour hériter automatiquement de l'accent du template.
+// au wrapper racine de la PWA. Le sélecteur de design dans le
+// dashboard (SettingsTab) propose les 4 options.
 // ============================================================
 
-export type DesignTemplate = 'palace' | 'tropical' | 'minimal'
+export type DesignTemplate = 'classic' | 'editorial' | 'artisan' | 'beauty'
 
 export interface TemplateConfig {
   id: DesignTemplate
@@ -28,67 +32,88 @@ export interface TemplateConfig {
 
 export const HOTEL_TEMPLATES: TemplateConfig[] = [
   {
-    id: 'palace',
-    label: 'Palace Violet & Or',
-    description: 'Violet profond, or fin, typographie serif élégante. Inspiré Ritz, Crillon.',
-    fontTitle: "'Playfair Display', Georgia, serif",
-    fontBody: "'Inter', system-ui, sans-serif",
-    cssVars: {
-      '--tpl-bg': '#0F0820',
-      '--tpl-bg-gradient': 'linear-gradient(180deg, #0F0820, #1A0B2E, #0F0820)',
-      '--tpl-card': '#1E1235',
-      '--tpl-card-border': 'rgba(201, 169, 97, 0.15)',
-      '--tpl-text': '#E8DFF5',
-      '--tpl-text-soft': 'rgba(232, 223, 245, 0.6)',
-      '--tpl-accent': '#C9A961',
-      '--tpl-accent-hover': '#D4B872',
-      '--tpl-shadow': '0 8px 32px rgba(201, 169, 97, 0.08)',
-      '--tpl-font-title': "'Playfair Display', Georgia, serif",
-      '--tpl-font-body': "'Inter', system-ui, sans-serif",
-    },
-    preview: { bg: '#0F0820', accent: '#C9A961', text: '#E8DFF5', card: '#1E1235' },
-  },
-  {
-    id: 'tropical',
-    label: 'Resort Tropical',
-    description: 'Vert profond, sable doré, ambiance chaleureuse Sénégal. Typographie Cormorant.',
-    fontTitle: "'Cormorant Garamond', Georgia, serif",
-    fontBody: "'Inter', system-ui, sans-serif",
-    cssVars: {
-      '--tpl-bg': '#0A1F16',
-      '--tpl-bg-gradient': 'linear-gradient(180deg, #0A1F16, #0C271C, #08130E)',
-      '--tpl-card': '#0F2C21',
-      '--tpl-card-border': 'rgba(212, 175, 55, 0.12)',
-      '--tpl-text': '#E7F5EE',
-      '--tpl-text-soft': 'rgba(231, 245, 238, 0.6)',
-      '--tpl-accent': '#D4AF37',
-      '--tpl-accent-hover': '#E0C048',
-      '--tpl-shadow': '0 8px 32px rgba(16, 185, 129, 0.06)',
-      '--tpl-font-title': "'Cormorant Garamond', Georgia, serif",
-      '--tpl-font-body': "'Inter', system-ui, sans-serif",
-    },
-    preview: { bg: '#0A1F16', accent: '#D4AF37', text: '#E7F5EE', card: '#0F2C21' },
-  },
-  {
-    id: 'minimal',
-    label: 'Minimal Luxe',
-    description: 'Noir charbon, platine, épuré. Whitespace maximal. Inspiré Aman Resorts.',
+    id: 'classic',
+    label: 'Design Classique',
+    description: "Design historique restauré. Couleurs turquoise/corail, cartes photo pleine largeur, salutation et flash du jour.",
     fontTitle: "'Inter', system-ui, sans-serif",
     fontBody: "'Inter', system-ui, sans-serif",
     cssVars: {
-      '--tpl-bg': '#0A0A0A',
-      '--tpl-bg-gradient': 'linear-gradient(180deg, #0A0A0A, #141414, #0A0A0A)',
-      '--tpl-card': '#161616',
-      '--tpl-card-border': 'rgba(229, 228, 226, 0.08)',
-      '--tpl-text': '#E5E4E2',
-      '--tpl-text-soft': 'rgba(229, 228, 226, 0.5)',
-      '--tpl-accent': '#E5E4E2',
-      '--tpl-accent-hover': '#FFFFFF',
-      '--tpl-shadow': '0 8px 32px rgba(0, 0, 0, 0.3)',
+      '--tpl-bg': '#0C1F17',
+      '--tpl-bg-gradient': 'linear-gradient(180deg, #0C1F17, #0F2A20, #0C1F17)',
+      '--tpl-card': '#14342A',
+      '--tpl-card-border': 'rgba(6, 182, 212, 0.15)',
+      '--tpl-text': '#F8FAFC',
+      '--tpl-text-soft': 'rgba(248, 250, 252, 0.6)',
+      '--tpl-accent': '#06B6D4',
+      '--tpl-accent-hover': '#22D3EE',
+      '--tpl-shadow': '0 8px 32px rgba(6, 182, 212, 0.08)',
       '--tpl-font-title': "'Inter', system-ui, sans-serif",
       '--tpl-font-body': "'Inter', system-ui, sans-serif",
     },
-    preview: { bg: '#0A0A0A', accent: '#E5E4E2', text: '#E5E4E2', card: '#161616' },
+    preview: { bg: '#0C1F17', accent: '#06B6D4', text: '#F8FAFC', card: '#14342A' },
+  },
+  {
+    id: 'editorial',
+    label: 'Éditorial Luxe',
+    description: "Mode sombre #0F0F0F, rouge #B01E23, Playfair Display. Cartes circulaires, glassmorphism, bouton cloche flottant. Esthétique Vogue/fashion house.",
+    fontTitle: "'Playfair Display', Georgia, serif",
+    fontBody: "'Inter', system-ui, sans-serif",
+    cssVars: {
+      '--tpl-bg': '#0F0F0F',
+      '--tpl-bg-gradient': 'linear-gradient(180deg, #0F0F0F, #1A1A1A, #0F0F0F)',
+      '--tpl-card': '#1A1A1A',
+      '--tpl-card-border': 'rgba(255, 255, 255, 0.08)',
+      '--tpl-text': '#F5F5F5',
+      '--tpl-text-soft': 'rgba(245, 245, 245, 0.55)',
+      '--tpl-accent': '#B01E23',
+      '--tpl-accent-hover': '#C9252B',
+      '--tpl-shadow': '0 8px 32px rgba(0, 0, 0, 0.5)',
+      '--tpl-font-title': "'Playfair Display', Georgia, serif",
+      '--tpl-font-body': "'Inter', system-ui, sans-serif",
+    },
+    preview: { bg: '#0F0F0F', accent: '#B01E23', text: '#F5F5F5', card: '#1A1A1A' },
+  },
+  {
+    id: 'artisan',
+    label: 'Artisan Chaleureux',
+    description: "Crème #F6F1EC, cramoisi #A93226, marketplace chaleureux. Grille 2 colonnes, promo banner, barre d'onglets bas.",
+    fontTitle: "'Playfair Display', Georgia, serif",
+    fontBody: "'Inter', system-ui, sans-serif",
+    cssVars: {
+      '--tpl-bg': '#F6F1EC',
+      '--tpl-bg-gradient': 'linear-gradient(180deg, #FAF6F1, #F6F1EC, #F2EBE3)',
+      '--tpl-card': '#FFFFFF',
+      '--tpl-card-border': 'rgba(169, 50, 38, 0.08)',
+      '--tpl-text': '#2A1F1A',
+      '--tpl-text-soft': 'rgba(42, 31, 26, 0.6)',
+      '--tpl-accent': '#A93226',
+      '--tpl-accent-hover': '#C13D2F',
+      '--tpl-shadow': '0 4px 20px rgba(42, 31, 26, 0.06)',
+      '--tpl-font-title': "'Playfair Display', Georgia, serif",
+      '--tpl-font-body': "'Inter', system-ui, sans-serif",
+    },
+    preview: { bg: '#F6F1EC', accent: '#A93226', text: '#2A1F1A', card: '#FFFFFF' },
+  },
+  {
+    id: 'beauty',
+    label: 'Beauty Élégance',
+    description: "Crème #E8E4DC, noir #0D0D0D. Luxury minimalism. Playfair + motifs ✦ (sparkles), underscore '_', barres noires pleine largeur, nav pilule noire.",
+    fontTitle: "'Playfair Display', Georgia, serif",
+    fontBody: "'Inter', system-ui, sans-serif",
+    cssVars: {
+      '--tpl-bg': '#E8E4DC',
+      '--tpl-bg-gradient': 'linear-gradient(180deg, #EDE9E1, #E8E4DC, #E0DCD3)',
+      '--tpl-card': '#0D0D0D',
+      '--tpl-card-border': 'rgba(13, 13, 13, 0.08)',
+      '--tpl-text': '#0D0D0D',
+      '--tpl-text-soft': 'rgba(13, 13, 13, 0.55)',
+      '--tpl-accent': '#0D0D0D',
+      '--tpl-accent-hover': '#262626',
+      '--tpl-shadow': '0 4px 24px rgba(13, 13, 13, 0.10)',
+      '--tpl-font-title': "'Playfair Display', Georgia, serif",
+      '--tpl-font-body': "'Inter', system-ui, sans-serif",
+    },
+    preview: { bg: '#E8E4DC', accent: '#0D0D0D', text: '#0D0D0D', card: '#0D0D0D' },
   },
 ]
 

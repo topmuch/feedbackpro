@@ -6236,7 +6236,7 @@ function SettingsTab() {
     name: '', phone: '', whatsapp: '', emergencyPhone: '', conciergePhone: '', googleReviewUrl: '',
     logoUrl: '', flashMessage: '', seoTitle: '', seoDescription: '', seoKeywords: '',
     wifiNetwork: '', wifiPassword: '',
-    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '', assistantName: '', designTemplate: 'palace',
+    breakfastHours: '', restaurantHours: '', roomServiceHours: '', barHours: '', poolHours: '', spaHours: '', receptionHours: '', assistantName: '', designTemplate: 'classic',
   })
 
   const loadSettings = useCallback(async () => {
@@ -6268,7 +6268,7 @@ function SettingsTab() {
           spaHours: h.spaHours ?? '',
           receptionHours: h.receptionHours ?? '',
           assistantName: h.assistantName ?? '',
-          designTemplate: h.designTemplate ?? 'palace',
+          designTemplate: h.designTemplate ?? 'classic',
         })
       }
     } catch { /* ignore */ }
@@ -6455,7 +6455,7 @@ function SettingsTab() {
             <Sparkles className="size-3.5" /> Design de l&apos;application
           </p>
           <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Choisissez le style visuel de l&apos;application client (QR code).</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {HOTEL_TEMPLATES.map((tpl) => (
               <button
                 key={tpl.id}

@@ -1018,10 +1018,13 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     : loc === 'spa' ? t('spa')
     : ''
 
-  // --- Template de design luxe (palace / tropical / minimal) ---
+  // --- Template de design (4 applications mobiles) ---
   // Les variables CSS --tpl-* sont appliquées au wrapper racine et
-  // surchargent automatiquement l'accent violet (#A855F7) par la
-  // couleur du template (or, sable doré, ou platine).
+  // surchargent automatiquement l'accent du template. Le template
+  // « classic » réutilise le routing qrTheme existant (mint / classic).
+  // editorial : dark + rouge + Playfair (Vogue/fashion editorial)
+  // artisan   : cream + crimson + bottom tab bar (warm marketplace)
+  // beauty    : cream + black + sparkles ✦ (luxury minimalism)
   const tpl = getTemplate(config.designTemplate)
   const tplStyle = Object.entries(tpl.cssVars).reduce<CSSProperties>(
     (acc, [k, v]) => ({ ...acc, [k]: v }),
@@ -1033,7 +1036,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
       {/* dash-rounded : restaure les arrondis Tailwind (globals.css) — le thème global écrase
           --radius-* à 0px pour les dashboards smart-home ; les pages invités QR doivent rester
           douces et arrondies (cartes, images, boutons).
-          tpl-wrapper : applique le template de design luxe (palace/tropical/minimal) via
+          tpl-wrapper : applique le template de design (classic/editorial/artisan/beauty) via
           les variables CSS --tpl-* (couleurs, polices, ombres). */}
       <div className={cn('dash-rounded tpl-wrapper min-h-screen transition-colors', p.page)} style={tplStyle}>
         {/* Header — sombre / clair */}
@@ -1982,18 +1985,21 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'navigate') return <NavigationView config={config} location={location} onBack={() => setView('home')} onGoTourism={() => setView('tourism')} />
   if (view === 'events') return <EventsView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
-  // --- Routing par template de design luxe ---
-  const tplId = (config.designTemplate ?? 'palace') as 'palace' | 'tropical' | 'minimal'
-  if (tplId === 'palace') {
-    return <PalaceHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
+  // --- Routing par template de design (4 applications mobiles) ---
+  // classic (défaut) : conserve le routing qrTheme existant (mint → MintHome, sinon accueil classic).
+  // editorial / artisan / beauty : 3 nouveaux designs basés sur des mockups mobiles.
+  const tplId = (config.designTemplate ?? 'classic') as 'classic' | 'editorial' | 'artisan' | 'beauty'
+  if (tplId === 'editorial') {
+    return <EditorialHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'tropical') {
-    return <TropicalHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
+  if (tplId === 'artisan') {
+    return <ArtisanHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
-  if (tplId === 'minimal') {
-    return <MinimalHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
+  if (tplId === 'beauty') {
+    return <BeautyHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
 
+  // classic (défaut) — Design « Travel Mint » si qrTheme=mint, sinon accueil classic historique.
   // Design « Travel Mint » — accueil entièrement repensé (layout maquette OTA)
   if (config.qrTheme === 'mint') {
     return (
@@ -8142,6 +8148,7 @@ function EventsView({ qrToken, location, onBack }: {
 
 // ============================================================
 // TEMPLATE HOMES — 3 dispositions complètement différentes
+// (editorial / artisan / beauty) — mockups mobiles 2025
 // ============================================================
 
 const TEMPLATE_SERVICES: Array<{ id: string; label: string; desc: string; icon: ComponentType }> = [
@@ -8178,173 +8185,491 @@ function useTemplateOffers(qrToken: string) {
   return offers
 }
 
-// --- 1. PALACE : Glassmorphism & Or ---
-function PalaceHome({ config, location, qrToken, weather, greeting, setView }: {
-  config: HotelConfig; location: HotelLocationInfo; qrToken: string
+// ============================================================
+// 1. EDITORIAL — Luxe Mode Éditorial (dark + rouge + Playfair)
+// ------------------------------------------------------------
+// Esthétique Vogue / fashion house : fond charbon #0F0F0F, rouge
+// #B01E23 (accent), Playfair Display centré, cartes circulaires
+// (pas rectangulaires), bouton cloche flottant glassmorphique,
+// pilule noire pleine largeur pour l'action principale.
+// ============================================================
+function EditorialHome({ config, location, qrToken, lang, weather, greeting, setView }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+  lang: HotelLang
   weather: { temperature: number; label: string; advice: string } | null
-  greeting: string; setView: (v: RoomView) => void
+  greeting: string
+  setView: (v: RoomView) => void
+  p: Palette
 }) {
   const offers = useTemplateOffers(qrToken)
+  // Catégories circulaires — rail horizontal (initiales façon magazine)
+  const circles = [
+    { id: 'menu', label: 'Room Service', initials: 'RS' },
+    { id: 'minibar', label: 'Minibar', initials: 'MB' },
+    { id: 'services', label: 'Spa', initials: 'SP' },
+    { id: 'restaurant', label: 'Restaurant', initials: 'RT' },
+    { id: 'concierge', label: 'Conciergerie', initials: 'CO' },
+    { id: 'tourism', label: 'Visiter', initials: 'VI' },
+  ]
+  // Cartes circulaires — photo + nom overlay (les 6 services vedettes)
+  const featured = TEMPLATE_SERVICES.slice(0, 6)
+
   return (
-    <div className="tpl-palace mx-auto max-w-md px-5 py-6 pb-24">
-      <div className="tpl-glass rounded-[28px] px-6 py-8 text-center">
+    <div className="tpl-editorial relative mx-auto max-w-md px-6 pt-10 pb-28 text-center">
+      {/* Bouton cloche flottant — glassmorphique (top-right) */}
+      <button
+        onClick={() => setView('concierge')}
+        className="tpl-ed-bell absolute right-5 top-5 z-20 flex size-12 items-center justify-center rounded-full"
+        aria-label="Conciergerie"
+      >
+        <BellRing className="size-5 text-white" />
+      </button>
+
+      {/* Logo centré */}
+      <div className="mb-6 flex justify-center">
         {config.logoUrl ? (
-          <img src={config.logoUrl} alt={config.name} className="mx-auto mb-4 size-16 rounded-2xl object-cover ring-1 ring-[#C9A961]/30" />
+          <img src={config.logoUrl} alt={config.name} className="size-16 rounded-full object-cover ring-1 ring-white/20" />
         ) : (
-          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl bg-[#C9A961]/10">
-            <Sparkles className="size-7 text-[#C9A961]" />
-          </div>
-        )}
-        <p className="tpl-section-label">Bienvenue</p>
-        <h1 className="tpl-hero-title text-2xl text-[#E8DFF5]">{greeting}{location.guestName ? `, ${location.guestName}` : ''}</h1>
-        <p className="mt-2 text-xs text-[#E8DFF5]/50">{config.city ? `Le meilleur de ${config.city}` : `Chambre ${location.ref}`} · {config.name}</p>
-        {weather && (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full tpl-gold-badge px-3 py-1 text-[10px] font-bold">
-            <CloudSun className="size-3" /> {weather.temperature}°C · {weather.label}
+          <div className="flex size-16 items-center justify-center rounded-full bg-white/[0.04] ring-1 ring-white/10">
+            <Sparkles className="size-7 text-[#B01E23]" />
           </div>
         )}
       </div>
-      <div className="tpl-divider-gold" />
+
+      {/* Salutation Playfair centrée */}
+      <p className="tpl-ed-eyebrow">Bienvenue</p>
+      <h1 className="tpl-ed-hero mt-2 text-[34px] font-bold leading-tight text-white">
+        {greeting}{location.guestName ? `, ${location.guestName}` : ''}
+      </h1>
+      <p className="tpl-ed-hotel mt-3 text-base font-semibold tracking-[0.18em] uppercase">
+        {config.name}
+      </p>
+      <p className="mt-1.5 text-[11px] text-white/40">
+        {config.city ? `Le meilleur de ${config.city}` : `Chambre ${location.ref}`}
+        {weather && ` · ${weather.temperature}°C · ${weather.label}`}
+      </p>
+
+      {/* Diviseur décoratif */}
+      <div className="tpl-ed-divider my-8" />
+
+      {/* Rail d'icônes circulaires — scroll horizontal */}
+      <div className="-mx-6 mb-9 flex gap-4 overflow-x-auto px-6 pb-2" role="list" aria-label="Catégories">
+        {circles.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => setView(c.id as RoomView)}
+            className="flex shrink-0 flex-col items-center gap-2"
+            aria-label={c.label}
+          >
+            <span className="tpl-ed-circle flex size-16 items-center justify-center rounded-full text-sm font-bold tracking-[0.15em] text-white">
+              {c.initials}
+            </span>
+            <span className="max-w-[64px] truncate text-[10px] font-medium uppercase tracking-wider text-white/50">{c.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Section label */}
+      <p className="tpl-ed-eyebrow mb-5">La Collection</p>
+
+      {/* Grille de cartes circulaires (photo + nom overlay) */}
+      <div className="grid grid-cols-2 gap-x-5 gap-y-7">
+        {featured.map((s) => (
+          <button
+            key={s.id}
+            onClick={() => setView(s.id as RoomView)}
+            className="flex flex-col items-center gap-2.5"
+            aria-label={s.label}
+          >
+            <span className="tpl-ed-card relative block size-32 overflow-hidden rounded-full">
+              <SmartImg
+                sources={roomCardImageSources(s.id)}
+                alt={s.label}
+                className="size-full"
+                imgClassName="transition duration-500 hover:scale-105"
+              />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+              <span className="absolute inset-x-0 bottom-3 flex justify-center">
+                <span className="flex size-9 items-center justify-center rounded-full bg-white text-black shadow-md">
+                  <s.icon className="size-4" />
+                </span>
+              </span>
+            </span>
+            <span className="text-xs font-semibold text-white">{s.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Spécialités du Chef — rail horizontal (petits cercles) */}
       {offers.length > 0 && (
-        <div className="mb-6">
-          <p className="tpl-section-label">Spécialités du Chef</p>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+        <>
+          <p className="tpl-ed-eyebrow mt-10 mb-4">Spécialités du Chef</p>
+          <div className="-mx-6 flex gap-4 overflow-x-auto px-6 pb-2">
             {offers.map((o) => (
-              <button key={o.id} onClick={() => setView('menu')} className="tpl-service-card flex w-40 shrink-0 flex-col overflow-hidden text-left">
-                <SmartImg sources={o.photoUrl ? [o.photoUrl, ...roomCardImageSources('menu')] : roomCardImageSources('menu')} alt={o.name} className="h-20 w-full" />
-                <div className="p-2.5"><p className="truncate text-xs font-bold text-[#E8DFF5]">{o.name}</p><p className="text-[10px] font-bold text-[#C9A961]">{formatFCFA(o.price)}</p></div>
+              <button
+                key={o.id}
+                onClick={() => setView('menu')}
+                className="flex w-32 shrink-0 flex-col items-center gap-2 text-center"
+              >
+                <span className="block size-20 overflow-hidden rounded-full ring-1 ring-white/10">
+                  <SmartImg
+                    sources={o.photoUrl ? [o.photoUrl, ...roomCardImageSources('menu')] : roomCardImageSources('menu')}
+                    alt={o.name}
+                    className="size-full"
+                  />
+                </span>
+                <span className="text-[10px] font-medium leading-tight text-white/80">{o.name}</span>
+                <span className="text-[11px] font-bold text-[#B01E23]">{formatFCFA(o.price)}</span>
               </button>
             ))}
           </div>
+        </>
+      )}
+
+      {/* Pilule noire pleine largeur — action principale */}
+      <button
+        onClick={() => setView('menu')}
+        className="tpl-ed-cta mt-10 flex w-full items-center justify-center gap-2 rounded-full px-6 py-4 text-sm font-bold uppercase tracking-[0.25em]"
+      >
+        Découvrir <ArrowRight className="size-4" />
+      </button>
+
+      {/* Flash message — panneau glassmorphique */}
+      {config.flashMessage && (
+        <div className="tpl-ed-glass mt-6 flex items-start gap-3 rounded-2xl px-5 py-4 text-left">
+          <Megaphone className="mt-0.5 size-4 shrink-0 text-[#B01E23]" />
+          <p className="text-xs font-medium leading-snug text-white/80">{config.flashMessage}</p>
         </div>
       )}
-      <div className="tpl-divider-gold" />
-      <div className="mb-4"><p className="tpl-section-label">Nos Services</p></div>
+    </div>
+  )
+}
+
+// ============================================================
+// 2. ARTISAN — Marketplace Chaleureux (cream + crimson)
+// ------------------------------------------------------------
+// Esthétique marketplace éditoriale : fond crème #F6F1EC, cramoisi
+// #A93226 (accents), titres serif (Playfair), grille 2 colonnes de
+// cartes colorées avec cœur flottant, bannière promo sombre,
+// barre d'onglets bas (5 icônes).
+// ============================================================
+function ArtisanHome({ config, location, qrToken, lang, weather, greeting, setView }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+  lang: HotelLang
+  weather: { temperature: number; label: string; advice: string } | null
+  greeting: string
+  setView: (v: RoomView) => void
+  p: Palette
+}) {
+  const offers = useTemplateOffers(qrToken)
+  // Couleurs de fond alternées (tons chauds marketplace)
+  const cardBgs = [
+    'bg-[#F4E4D8]', 'bg-[#E8DCC8]', 'bg-[#F0D9CE]', 'bg-[#DCE4D8]',
+    'bg-[#EFE0D0]', 'bg-[#E5D5C0]', 'bg-[#F2E2D2]', 'bg-[#DCE0D8]',
+    'bg-[#F0DBD0]', 'bg-[#E2DCC8]', 'bg-[#E8D8C8]', 'bg-[#DCE5DC]',
+  ]
+
+  return (
+    <div className="tpl-artisan mx-auto max-w-md px-4 pb-28">
+      {/* En-tête — avatar + Bienvenue + recherche + cloche */}
+      <header className="flex items-center gap-3 pt-5 pb-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#A93226] text-sm font-bold text-white">
+          {(location.guestName ?? config.name ?? 'H').charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-medium uppercase tracking-wide text-[#2A1F1A]/50">Bienvenue</p>
+          <p className="truncate text-sm font-bold text-[#2A1F1A]">{location.guestName ?? config.name}</p>
+        </div>
+        <button
+          onClick={() => setView('tourism')}
+          className="flex size-10 items-center justify-center rounded-2xl bg-white text-[#2A1F1A] shadow-sm ring-1 ring-[#A93226]/10 transition active:scale-95"
+          aria-label="Rechercher"
+        >
+          <Search className="size-4" />
+        </button>
+        <button
+          onClick={() => setView('concierge')}
+          className="relative flex size-10 items-center justify-center rounded-2xl bg-white text-[#2A1F1A] shadow-sm ring-1 ring-[#A93226]/10 transition active:scale-95"
+          aria-label="Notifications"
+        >
+          <BellRing className="size-4" />
+          <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#A93226]" />
+        </button>
+      </header>
+
+      {/* Bannière promo — carte sombre arrondie */}
+      <div className="relative mt-2 overflow-hidden rounded-3xl bg-[#1F1814] px-5 py-6 text-white shadow-md">
+        <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#E8DCC8]/60">Marché local</p>
+        <h2 className="tpl-art-serif mt-1.5 text-2xl leading-tight">
+          {config.flashMessage ?? `Le meilleur de ${config.city ?? config.name}`}
+        </h2>
+        <p className="mt-2 text-xs text-white/60">
+          {config.name} · Chambre {location.ref}
+          {weather && ` · ${weather.temperature}°C`}
+        </p>
+        <button
+          onClick={() => setView('menu')}
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#A93226] px-5 py-2.5 text-xs font-bold text-white transition active:scale-95"
+        >
+          Réserver <ArrowRight className="size-3.5" />
+        </button>
+        <span className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-[#A93226]/15" aria-hidden />
+        <span className="pointer-events-none absolute -bottom-10 right-12 size-20 rounded-full bg-[#E8DCC8]/5" aria-hidden />
+      </div>
+
+      {/* Section Services — serif + Voir tout › */}
+      <div className="mt-7 mb-3 flex items-end justify-between">
+        <h3 className="tpl-art-serif text-2xl font-bold text-[#2A1F1A]">Services</h3>
+        <button
+          onClick={() => setView('services')}
+          className="text-xs font-semibold text-[#A93226] transition active:scale-95"
+        >
+          Voir tout ›
+        </button>
+      </div>
+
+      {/* Grille 2 colonnes — cartes colorées + cœur flottant */}
       <div className="grid grid-cols-2 gap-3">
-        {TEMPLATE_SERVICES.map((s) => (
-          <button key={s.id} onClick={() => setView(s.id as RoomView)} className="tpl-service-card flex flex-col items-center gap-2 p-4 text-center">
-            <span className="flex size-11 items-center justify-center rounded-xl bg-[#C9A961]/10"><s.icon className="size-5 text-[#C9A961]" /></span>
-            <div><p className="text-xs font-bold text-[#E8DFF5]">{s.label}</p><p className="text-[9px] text-[#E8DFF5]/40">{s.desc}</p></div>
-          </button>
-        ))}
-      </div>
-      {config.flashMessage && (
-        <div className="tpl-glass mt-6 flex items-center gap-2.5 rounded-2xl px-4 py-3">
-          <Megaphone className="size-4 shrink-0 text-[#C9A961]" /><p className="text-xs font-bold text-[#E8DFF5]">{config.flashMessage}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// --- 2. TROPICAL : Organique & Chaleureux ---
-function TropicalHome({ config, location, qrToken, weather, greeting, setView }: {
-  config: HotelConfig; location: HotelLocationInfo; qrToken: string
-  weather: { temperature: number; label: string; advice: string } | null
-  greeting: string; setView: (v: RoomView) => void
-}) {
-  const offers = useTemplateOffers(qrToken)
-  return (
-    <div className="tpl-tropical mx-auto max-w-md px-4 py-6 pb-24">
-      <div className="tpl-organic-card relative overflow-hidden px-6 py-7">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="tpl-section-label">🌿 {greeting}</p>
-            <h1 className="tpl-hero-title text-2xl text-[#E7F5EE]">{location.guestName ?? config.name}</h1>
-            <p className="mt-1.5 text-xs text-[#E7F5EE]/50">{config.city ? `Le meilleur de ${config.city}` : `Chambre ${location.ref}`} · {config.name}</p>
-          </div>
-          <button onClick={() => setView('concierge')} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#D4AF37]/10 ring-1 ring-[#D4AF37]/20" aria-label="Conciergerie">
-            <BellRing className="size-4 text-[#D4AF37]" />
-          </button>
-        </div>
-        {weather && (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#10B981]/10 px-3 py-1 text-[10px] font-bold text-[#10B981]">
-            <CloudSun className="size-3" /> {weather.temperature}°C · {weather.label}
-          </div>
-        )}
-      </div>
-      <svg className="tpl-wave-divider" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M0,10 Q25,0 50,10 T100,10" fill="none" stroke="#D4AF37" strokeWidth="0.5" /></svg>
-      {offers.length > 0 && (
-        <div className="mb-5 space-y-3">
-          <p className="tpl-section-label">🌿 Nos spécialités</p>
-          {offers.slice(0, 3).map((o, i) => (
-            <button key={o.id} onClick={() => setView('menu')} className="tpl-service-card flex w-full items-center gap-3 overflow-hidden text-left" style={{ marginLeft: i % 2 === 0 ? '0' : '1rem' }}>
-              <SmartImg sources={o.photoUrl ? [o.photoUrl, ...roomCardImageSources('menu')] : roomCardImageSources('menu')} alt={o.name} className="size-16 shrink-0" />
-              <div className="min-w-0 flex-1 py-2 pr-3"><p className="truncate text-sm font-bold text-[#E7F5EE]">{o.name}</p><p className="text-xs font-bold text-[#D4AF37]">{formatFCFA(o.price)}</p></div>
-              <ArrowRight className="mr-3 size-4 text-[#D4AF37]/40" />
-            </button>
-          ))}
-        </div>
-      )}
-      <svg className="tpl-wave-divider" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M0,10 Q25,20 50,10 T100,10" fill="none" stroke="#D4AF37" strokeWidth="0.5" /></svg>
-      <div className="mb-4"><p className="tpl-section-label">🌿 Services</p></div>
-      <div className="space-y-2.5">
         {TEMPLATE_SERVICES.map((s, i) => (
-          <button key={s.id} onClick={() => setView(s.id as RoomView)} className="tpl-service-card flex w-full items-center gap-3 overflow-hidden text-left" style={{ marginLeft: i % 2 === 0 ? '0' : '0.75rem' }}>
-            <span className="flex size-12 shrink-0 items-center justify-center bg-[#D4AF37]/10"><s.icon className="size-5 text-[#D4AF37]" /></span>
-            <div className="min-w-0 flex-1 py-3 pr-3"><p className="text-sm font-bold text-[#E7F5EE]">{s.label}</p><p className="text-[10px] text-[#E7F5EE]/40">{s.desc}</p></div>
-            <ArrowRight className="mr-3 size-4 text-[#D4AF37]/30" />
+          <button
+            key={s.id}
+            onClick={() => setView(s.id as RoomView)}
+            className={cn(
+              'relative flex flex-col gap-2 rounded-3xl p-4 text-left shadow-sm ring-1 ring-black/5 transition active:scale-[0.98]',
+              cardBgs[i % cardBgs.length],
+            )}
+            aria-label={s.label}
+          >
+            <span className="absolute right-3 top-3 flex size-7 items-center justify-center rounded-full bg-white/80 text-[#A93226] shadow-sm backdrop-blur">
+              <Heart className="size-3.5" />
+            </span>
+            <span className="flex size-11 items-center justify-center rounded-2xl bg-white/60 text-[#A93226]">
+              <s.icon className="size-5" />
+            </span>
+            <div className="mt-1">
+              <p className="text-sm font-bold leading-tight text-[#2A1F1A]">{s.label}</p>
+              <p className="mt-0.5 text-[10px] leading-tight text-[#2A1F1A]/55">{s.desc}</p>
+            </div>
           </button>
         ))}
       </div>
-      {config.flashMessage && (
-        <div className="tpl-organic-card mt-5 flex items-center gap-2.5 px-4 py-3">
-          <Megaphone className="size-4 shrink-0 text-[#D4AF37]" /><p className="text-xs font-bold text-[#E7F5EE]">{config.flashMessage}</p>
-        </div>
+
+      {/* Spécialités — 2 colonnes photo + prix */}
+      {offers.length > 0 && (
+        <>
+          <div className="mt-7 mb-3 flex items-end justify-between">
+            <h3 className="tpl-art-serif text-2xl font-bold text-[#2A1F1A]">Spécialités</h3>
+            <button onClick={() => setView('menu')} className="text-xs font-semibold text-[#A93226]">Voir tout ›</button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {offers.slice(0, 4).map((o, i) => (
+              <button
+                key={o.id}
+                onClick={() => setView('menu')}
+                className={cn(
+                  'relative flex flex-col gap-2 overflow-hidden rounded-3xl text-left shadow-sm ring-1 ring-black/5 transition active:scale-[0.98]',
+                  cardBgs[(i + 4) % cardBgs.length],
+                )}
+              >
+                <span className="aspect-[4/3] w-full overflow-hidden">
+                  <SmartImg sources={o.photoUrl ? [o.photoUrl, ...roomCardImageSources('menu')] : roomCardImageSources('menu')} alt={o.name} className="size-full" />
+                </span>
+                <div className="flex items-center justify-between gap-2 p-3 pt-1">
+                  <p className="truncate text-xs font-bold text-[#2A1F1A]">{o.name}</p>
+                  <p className="text-[11px] font-bold text-[#A93226]">{formatFCFA(o.price)}</p>
+                </div>
+                <span className="absolute right-3 top-3 flex size-7 items-center justify-center rounded-full bg-white/80 text-[#A93226] shadow-sm backdrop-blur">
+                  <Heart className="size-3.5" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
+
+      {/* Barre d'onglets bas — 5 icônes (home, concierge, séjour, events, aide) */}
+      <nav className="tpl-art-tabbar fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-md items-center justify-around bg-white px-2 py-2.5 shadow-[0_-4px_20px_rgba(42,31,26,0.08)]">
+        {[
+          { icon: Home, target: 'home' as RoomView, label: 'Accueil' },
+          { icon: ConciergeBell, target: 'concierge' as RoomView, label: 'Conciergerie' },
+          { icon: ReceiptText, target: 'orders' as RoomView, label: 'Séjour' },
+          { icon: CalendarHeart, target: 'events' as RoomView, label: 'Événements' },
+          { icon: ShieldCheck, target: 'incidents' as RoomView, label: 'Aide' },
+        ].map((tab) => (
+          <button
+            key={tab.label}
+            onClick={() => setView(tab.target)}
+            className="flex flex-1 flex-col items-center gap-1 py-1 text-[#2A1F1A]/50 transition active:scale-95"
+            aria-label={tab.label}
+          >
+            <tab.icon className="size-5" />
+            <span className="text-[9px] font-semibold">{tab.label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }
 
-// --- 3. MINIMAL : Épuré & Platine ---
-function MinimalHome({ config, location, qrToken, weather, greeting, setView }: {
-  config: HotelConfig; location: HotelLocationInfo; qrToken: string
+// ============================================================
+// 3. BEAUTY — Luxe Minimaliste (cream + black + sparkles ✦)
+// ------------------------------------------------------------
+// Esthétique éditoriale beauté : fond crème #E8E4DC, noir #0D0D0D
+// (boutons, cartes, badges), Playfair Display + motifs ✦ (sparkles),
+// underscore "_" décoratif, barres noires pleine largeur avec flèche
+// diagonale ↙, navigation pilule noire en bas.
+// ============================================================
+function BeautyHome({ config, location, qrToken, lang, weather, greeting, setView }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+  lang: HotelLang
   weather: { temperature: number; label: string; advice: string } | null
-  greeting: string; setView: (v: RoomView) => void
+  greeting: string
+  setView: (v: RoomView) => void
+  p: Palette
 }) {
   const offers = useTemplateOffers(qrToken)
+
   return (
-    <div className="tpl-minimal mx-auto max-w-md px-6 py-8 pb-24">
-      <div className="tpl-flat-section text-center">
-        {config.logoUrl && <img src={config.logoUrl} alt={config.name} className="mx-auto mb-6 size-12 rounded-none object-cover" />}
-        <p className="tpl-section-label">{greeting}</p>
-        <h1 className="tpl-hero-title mt-2 text-[#E5E4E2]">{location.guestName ?? config.name}</h1>
-        <p className="mt-3 text-xs text-[#E5E4E2]/40">Chambre {location.ref} · {config.name}</p>
-        {weather && <p className="mt-2 text-[10px] text-[#E5E4E2]/30">{weather.temperature}°C · {weather.label}</p>}
+    <div className="tpl-beauty relative mx-auto max-w-md px-6 pb-32 pt-9">
+      {/* Label vertical rotatif sur le bord gauche */}
+      <span
+        className="tpl-bty-vert pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-[0.5em] text-[#0D0D0D]/40"
+        aria-hidden
+      >
+        Hôtel · Services
+      </span>
+
+      {/* Motifs ✦ décoratifs (sparkles) */}
+      <span className="pointer-events-none absolute right-6 top-10 text-lg text-[#0D0D0D]/30" aria-hidden>✦</span>
+      <span className="pointer-events-none absolute left-12 top-32 text-xs text-[#0D0D0D]/25" aria-hidden>✦</span>
+      <span className="pointer-events-none absolute right-10 bottom-44 text-sm text-[#0D0D0D]/25" aria-hidden>✦</span>
+      <span className="pointer-events-none absolute left-10 bottom-24 text-[10px] text-[#0D0D0D]/20" aria-hidden>✦</span>
+
+      {/* Logo centré ✦ [hotelName] ✦ */}
+      <div className="text-center">
+        {config.logoUrl && (
+          <img src={config.logoUrl} alt={config.name} className="mx-auto mb-3 size-12 rounded-full object-cover ring-1 ring-[#0D0D0D]/15" />
+        )}
+        <p className="tpl-bty-logo text-base font-bold tracking-[0.25em] text-[#0D0D0D]">
+          ✦ {config.name} ✦
+        </p>
       </div>
+
+      {/* Hero — grand titre serif + underscore "_" + paragraphe + CTA noir */}
+      <div className="mt-10">
+        <p className="tpl-bty-eyebrow mb-2 text-[10px] font-bold uppercase tracking-[0.4em] text-[#0D0D0D]/50">
+          {greeting}{location.guestName ? `, ${location.guestName}` : ''}
+        </p>
+        <h1 className="tpl-bty-hero text-[36px] font-bold leading-[1.05] text-[#0D0D0D]">
+          Votre séjour
+          <br />
+          de rêve<span className="tpl-bty-underscore">_</span>
+        </h1>
+        <p className="mt-4 text-xs leading-relaxed text-[#0D0D0D]/60">
+          {config.city ? `Le meilleur de ${config.city}, ` : ''}au creux de votre chambre {location.ref}.
+          {weather ? ` ${weather.temperature}°C · ${weather.label}.` : ''}
+        </p>
+
+        {/* Barre noire pleine largeur — CTA + flèche diagonale ↙ */}
+        <button
+          onClick={() => setView('menu')}
+          className="tpl-bty-cta mt-5 flex w-full items-center justify-between gap-3 bg-[#0D0D0D] px-5 py-4 text-white transition active:scale-[0.98]"
+        >
+          <span className="text-xs font-bold uppercase tracking-[0.3em]">Commencer</span>
+          <ArrowRight className="size-4 rotate-45" />
+        </button>
+      </div>
+
+      {/* Section Services ✦ */}
+      <div className="mt-10 mb-4 flex items-end justify-between">
+        <h3 className="tpl-bty-section text-xl font-bold text-[#0D0D0D]">
+          Services <span className="text-sm">✦</span>
+        </h3>
+        <button
+          onClick={() => setView('services')}
+          className="text-[10px] font-bold uppercase tracking-widest text-[#0D0D0D]/60 transition active:scale-95"
+        >
+          Tout voir
+        </button>
+      </div>
+
+      {/* Liste services — cartes noires, texte serif blanc + flèche ↙ */}
+      <div className="space-y-3">
+        {TEMPLATE_SERVICES.slice(0, 6).map((s) => (
+          <button
+            key={s.id}
+            onClick={() => setView(s.id as RoomView)}
+            className="tpl-bty-card group flex w-full items-center gap-4 bg-[#0D0D0D] px-5 py-4 text-left transition active:scale-[0.98]"
+            aria-label={s.label}
+          >
+            <s.icon className="size-5 shrink-0 text-white/80" strokeWidth={1.5} />
+            <div className="min-w-0 flex-1">
+              <p className="tpl-bty-card-title truncate text-sm font-semibold text-white">{s.label}</p>
+              <p className="truncate text-[10px] text-white/45">{s.desc}</p>
+            </div>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition group-hover:bg-white/20">
+              <ArrowRight className="size-3.5 rotate-45" strokeWidth={2} />
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Spécialités — liste textuelle avec prix */}
       {offers.length > 0 && (
-        <div className="tpl-flat-section">
-          <p className="tpl-section-label">Spécialités</p>
-          <ul className="tpl-minimal-list">
+        <>
+          <div className="mt-9 mb-3 flex items-end justify-between">
+            <h3 className="tpl-bty-section text-xl font-bold text-[#0D0D0D]">
+              Spécialités <span className="text-sm">✦</span>
+            </h3>
+          </div>
+          <ul className="divide-y divide-[#0D0D0D]/10">
             {offers.slice(0, 3).map((o) => (
-              <li key={o.id}><button onClick={() => setView('menu')} className="tpl-minimal-card flex w-full items-center justify-between py-3 text-left">
-                <span className="text-sm font-light text-[#E5E4E2]">{o.name}</span>
-                <span className="text-xs font-light text-[#E5E4E2]/40">{formatFCFA(o.price)}</span>
-              </button></li>
+              <li key={o.id}>
+                <button
+                  onClick={() => setView('menu')}
+                  className="flex w-full items-center justify-between py-3 text-left transition active:opacity-70"
+                >
+                  <span className="tpl-bty-list-name text-sm font-medium text-[#0D0D0D]">{o.name}</span>
+                  <span className="text-xs font-bold text-[#0D0D0D]">{formatFCFA(o.price)}</span>
+                </button>
+              </li>
             ))}
           </ul>
-        </div>
+        </>
       )}
-      <div className="tpl-flat-section">
-        <p className="tpl-section-label">Services</p>
-        <ul className="tpl-minimal-list">
-          {TEMPLATE_SERVICES.map((s) => (
-            <li key={s.id}><button onClick={() => setView(s.id as RoomView)} className="tpl-service-card flex w-full items-center justify-between py-4 text-left">
-              <div className="flex items-center gap-4">
-                <s.icon className="size-4 text-[#E5E4E2]/30" strokeWidth={1} />
-                <span className="text-sm font-light text-[#E5E4E2]">{s.label}</span>
-              </div>
-              <ArrowRight className="size-3 text-[#E5E4E2]/20" strokeWidth={1} />
-            </button></li>
-          ))}
-        </ul>
-      </div>
+
+      {/* Flash message — bloc avec barre verticale noire */}
       {config.flashMessage && (
-        <div className="tpl-flat-section">
-          <p className="text-[10px] font-light uppercase tracking-widest text-[#E5E4E2]/30">Information</p>
-          <p className="mt-1 text-sm font-light text-[#E5E4E2]/60">{config.flashMessage}</p>
+        <div className="mt-7 border-l-2 border-[#0D0D0D] pl-4">
+          <p className="text-[10px] font-bold uppercase tracking-[0.4em] text-[#0D0D0D]/50">Information</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#0D0D0D]/75">{config.flashMessage}</p>
         </div>
       )}
+
+      {/* Navigation pilule noire — bas (icônes blanches) */}
+      <nav className="tpl-bty-nav fixed inset-x-0 bottom-5 z-30 mx-auto flex w-[calc(100%-3rem)] max-w-md items-center justify-around rounded-full bg-[#0D0D0D] px-2 py-3 shadow-xl">
+        {[
+          { icon: Home, target: 'home' as RoomView, label: 'Accueil' },
+          { icon: Search, target: 'tourism' as RoomView, label: 'Explorer' },
+          { icon: Heart, target: 'orders' as RoomView, label: 'Favoris' },
+          { icon: User, target: 'concierge' as RoomView, label: 'Profil' },
+        ].map((tab) => (
+          <button
+            key={tab.label}
+            onClick={() => setView(tab.target)}
+            className="flex size-10 items-center justify-center rounded-full text-white/70 transition active:scale-95 hover:text-white"
+            aria-label={tab.label}
+          >
+            <tab.icon className="size-4" strokeWidth={1.5} />
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }
