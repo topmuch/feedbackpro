@@ -1278,6 +1278,8 @@ export default function HotelDashboard() {
                 <OverviewTab
                   stats={stats}
                   orders={orders}
+                  requests={requests}
+                  incidents={incidents}
                   feedback={feedback}
                   alerts={alerts.slice(0, 6)}
                   onAck={updateAlertStatus}
@@ -1316,9 +1318,11 @@ export default function HotelDashboard() {
 // Overview Tab
 // ============================================================
 
-function OverviewTab({ stats, orders, feedback, alerts, onAck, locations, staff, onNavigate }: {
+function OverviewTab({ stats, orders, requests, incidents, feedback, alerts, onAck, locations, staff, onNavigate }: {
   stats: { pendingOrders: number; preparingOrders: number; activeRequests: number; openIncidents: number; newAlerts: number; avgStars: string; totalFeedback: number }
   orders: HotelOrder[]
+  requests: HotelServiceRequest[]
+  incidents: HotelIncident[]
   feedback: HotelFeedback[]
   alerts: HotelAlert[]
   onAck: (id: string, status: string) => void
@@ -1326,569 +1330,354 @@ function OverviewTab({ stats, orders, feedback, alerts, onAck, locations, staff,
   staff: HotelStaff[]
   onNavigate: (id: NavId) => void
 }) {
-  // --- Météo locale (Dakar) — même endpoint que la vue scan client ---
-  const [weather, setWeather] = useState<{ temperature: number; label: string; advice: string } | null>(null)
-  const [weatherState, setWeatherState] = useState<'loading' | 'ok' | 'error'>('loading')
-
+  // --- Nom de l'hôtel (récupéré depuis /api/hotel/settings) ---
+  const [hotelName, setHotelName] = useState<string>('Hôtel')
   useEffect(() => {
-    const ctrl = new AbortController()
-    fetch('/api/hotel/weather?lat=14.6928&lng=-17.4467&city=Dakar', { signal: ctrl.signal })
+    let active = true
+    fetch('/api/hotel/settings', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((j) => {
-        if (j?.ok && j.data?.weather) {
-          setWeather(j.data.weather)
-          setWeatherState('ok')
-        } else {
-          setWeatherState('error')
-        }
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setWeatherState('error')
-      })
-    return () => ctrl.abort()
+      .then((j) => { if (active && j?.ok && j.data?.hotel?.name) setHotelName(j.data.hotel.name) })
+      .catch(() => { /* silent fallback */ })
+    return () => { active = false }
+  }, [])
+
+  // --- Heure courante (pour la ligne de statut du hero) ---
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30000)
+    return () => clearInterval(t)
   }, [])
 
   // --- Salutation selon l'heure ---
-  const hour = new Date().getHours()
+  const hour = now.getHours()
   const greeting = hour >= 5 && hour < 12 ? 'Bonjour' : hour >= 12 && hour < 18 ? 'Bon après-midi' : 'Bonsoir'
 
-  // --- Helpers jours ---
-  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
-  const daysAgo = (d: Date) => {
-    const now = new Date()
-    const a = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-    const b = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-    return Math.round((a - b) / 86400000)
+  // --- Initiale du nom de l'hôtel (pour le médaillon hero) ---
+  const hotelInitial = (hotelName.trim()[0] ?? 'H').toUpperCase()
+
+  // --- Donut data (4 jauges) ---
+  // Commandes du jour (créées aujourd'hui)
+  const todayOrders = useMemo(() => {
+    const d = new Date()
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    return orders.filter((o) => {
+      const t = new Date(o.createdAt).getTime()
+      return !isNaN(t) && t >= start
+    })
+  }, [orders])
+
+  // Demandes actives (non résolues)
+  const activeRequests = useMemo(
+    () => requests.filter((r) => r.status !== 'resolved'),
+    [requests],
+  )
+
+  // Avis non lus — proxy : avis récents (< 24h) sans réponse callback.
+  // HotelFeedback n'expose pas d'isRead ; on prend les avis des dernières 24h
+  // comme étant "à traiter" + nombre total pour max.
+  const unreadFeedback = useMemo(() => {
+    const dayAgo = Date.now() - 24 * 3600 * 1000
+    return feedback.filter((f) => new Date(f.createdAt).getTime() >= dayAgo)
+  }, [feedback])
+
+  // Incidents non résolus
+  const unresolvedIncidents = useMemo(
+    () => incidents.filter((i) => i.status !== 'resolved'),
+    [incidents],
+  )
+
+  // --- Activité récente (timeline) : 5 derniers événements (orders/requests/incidents) ---
+  type ActivityItem = {
+    id: string
+    icon: React.ElementType
+    color: string
+    title: string
+    desc: string
+    time: string
+    iso: number
   }
-  const isDone = (o: HotelOrder) => o.status === 'ready' || o.status === 'served'
-
-  // --- Activité 7 derniers jours (barres empilées bleu/ambre/rouge, style « Key ») ---
-  const activity = useMemo(() => {
-    const days: Array<{ key: string; label: string; pending: number; preparing: number; done: number; total: number }> = []
-    const now = new Date()
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
-      days.push({ key: dayKey(d), label: d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit' }), pending: 0, preparing: 0, done: 0, total: 0 })
-    }
-    orders.forEach((o) => {
-      const d = new Date(o.createdAt)
-      if (isNaN(d.getTime())) return
-      const bucket = days.find((b) => b.key === dayKey(d))
-      if (!bucket) return
-      if (o.status === 'pending') bucket.pending++
-      else if (o.status === 'preparing') bucket.preparing++
-      else if (o.status === 'ready' || o.status === 'served') bucket.done++
-      else return
-      bucket.total++
-    })
-    const maxTotal = Math.max(1, ...days.map((b) => b.total))
-    const hasData = days.some((b) => b.total > 0)
-    return { days, maxTotal, hasData }
-  }, [orders])
-
-  // --- KPI + séries 7 jours (cartes « OVERALL » avec sparklines) ---
-  const kpis = useMemo(() => {
-    const revSeries = Array(7).fill(0) as number[]
-    const ordSeries = Array(7).fill(0) as number[]
-    const fbSeries = Array(7).fill(0) as number[]
-    const starSum = Array(7).fill(0) as number[]
-    const starCnt = Array(7).fill(0) as number[]
-    let tOrders = 0, yOrders = 0, tRev = 0, yRev = 0
-    let tFb = 0, yFb = 0, tStarSum = 0, yStarSum = 0, tStarCnt = 0, yStarCnt = 0
-    orders.forEach((o) => {
-      const d = new Date(o.createdAt)
-      if (isNaN(d.getTime())) return
-      const ago = daysAgo(d)
-      if (ago < 0 || ago > 6) return
-      ordSeries[6 - ago]++
-      if (isDone(o)) revSeries[6 - ago] += o.total
-      if (ago === 0) { tOrders++; if (isDone(o)) tRev += o.total }
-      else if (ago === 1) { yOrders++; if (isDone(o)) yRev += o.total }
-    })
-    feedback.forEach((f) => {
-      const d = new Date(f.createdAt)
-      if (isNaN(d.getTime())) return
-      const ago = daysAgo(d)
-      if (ago < 0 || ago > 6) return
-      fbSeries[6 - ago]++
-      starSum[6 - ago] += f.stars
-      starCnt[6 - ago]++
-      if (ago === 0) { tFb++; tStarSum += f.stars; tStarCnt++ }
-      else if (ago === 1) { yFb++; yStarSum += f.stars; yStarCnt++ }
-    })
-    const pct = (t: number, y: number) => (y > 0 ? Math.round(((t - y) / y) * 100) : (t > 0 ? 100 : 0))
-    const revenue = revSeries.reduce((a, b) => a + b, 0)
-    const satisfaction = stats.avgStars === '—' ? '—' : `${Math.round((parseFloat(stats.avgStars) / 5) * 100)}%`
-    const tAvg = tStarCnt > 0 ? tStarSum / tStarCnt : 0
-    const yAvg = yStarCnt > 0 ? yStarSum / yStarCnt : 0
-    return {
-      revenue,
-      revenueDelta: pct(tRev, yRev),
-      ordersDelta: pct(tOrders, yOrders),
-      fbDelta: pct(tFb, yFb),
-      satDelta: tAvg && yAvg ? Math.round(((tAvg - yAvg) / yAvg) * 100) : 0,
-      satisfaction,
-      revSeries,
-      ordSeries,
-      fbSeries,
-      starSeries: starCnt.map((c, i) => (c > 0 ? starSum[i] / c : 0)),
-    }
-  }, [orders, feedback, stats.avgStars])
-
-  // --- Plats les plus vendus (best sellers) ---
-  const topItems = useMemo(() => {
-    const map = new Map<string, { name: string; qty: number; price: number; revenue: number }>()
-    orders.forEach((o) => {
-      parseItems(o.items).forEach((it) => {
-        const cur = map.get(it.name) ?? { name: it.name, qty: 0, price: it.price ?? 0, revenue: 0 }
-        cur.qty += it.qty ?? 1
-        cur.price = it.price ?? cur.price
-        cur.revenue = cur.price * cur.qty
-        map.set(it.name, cur)
-      })
-    })
-    return Array.from(map.values()).sort((a, b) => b.qty - a.qty).slice(0, 3)
-  }, [orders])
-
-  // --- Occupation des espaces (donut) ---
-  const occ = useMemo(() => {
-    let occupied = 0, cleaning = 0, vacant = 0
-    locations.forEach((l) => {
-      if (l.status === 'occupied') occupied++
-      else if (l.status === 'cleaning') cleaning++
-      else vacant++
-    })
-    const total = Math.max(1, locations.length)
-    return { occupied, cleaning, vacant, pOcc: Math.round((occupied / total) * 100), pClean: Math.round((cleaning / total) * 100) }
-  }, [locations])
-
-  // --- Charge par espace (progress bars) ---
-  const locCharge = useMemo(() => {
-    const map = new Map<string, { label: string; loc: string; count: number }>()
-    orders.forEach((o) => {
-      const key = `${o.loc}-${o.locRef}`
-      const cur = map.get(key) ?? { label: o.locRef, loc: o.loc, count: 0 }
-      cur.count++
-      map.set(key, cur)
-    })
-    const arr = Array.from(map.values()).sort((a, b) => b.count - a.count).slice(0, 5)
-    const max = Math.max(1, ...arr.map((a) => a.count))
-    return { arr, max }
-  }, [orders])
-
-  // --- Activité récente (feed carrés colorés) ---
-  const feed = useMemo(() => {
-    const entries: Array<{ id: string; title: string; desc: string; time: string; color: string }> = []
-    alerts.slice(0, 4).forEach((a) => {
-      const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
-      entries.push({
-        id: `al-${a.id}`,
-        title: `${info.label} — ${LOC_LABELS[a.loc ?? ''] ?? a.loc} ${a.locRef}`,
-        desc: `${a.guestName ?? 'Client'} a appelé depuis sa chambre.`,
-        time: timeAgo(a.createdAt),
-        color: a.status === 'new' ? '#F87171' : (info.color ?? '#999'),
-      })
-    })
-    orders.slice(0, 4).forEach((o) => {
-      const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#999' }
-      entries.push({
-        id: `or-${o.id}`,
-        title: `Commande ${o.orderRef} — ${st.label}`,
-        desc: `${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef} · ${formatFCFA(o.total)}`,
-        time: timeAgo(o.createdAt),
+  const recentActivity = useMemo<ActivityItem[]>(() => {
+    const items: ActivityItem[] = []
+    orders.slice(0, 12).forEach((o) => {
+      const st = ORDER_STATUS_INFO[o.status] ?? { label: o.status, color: '#94A3B8' }
+      const t = new Date(o.createdAt).getTime()
+      if (isNaN(t)) return
+      items.push({
+        id: `ord-${o.id}`,
+        icon: UtensilsCrossed,
         color: st.color,
+        title: `Commande ${o.orderRef} · ${st.label}`,
+        desc: `${LOC_LABELS[o.loc] ?? o.loc} ${o.locRef}${o.guestName ? ` · ${o.guestName}` : ''}`,
+        time: timeAgo(o.createdAt),
+        iso: t,
       })
     })
-    feedback.slice(0, 3).forEach((f) => {
-      entries.push({
+    requests.slice(0, 12).forEach((r) => {
+      const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#94A3B8' }
+      const t = new Date(r.createdAt).getTime()
+      if (isNaN(t)) return
+      items.push({
+        id: `req-${r.id}`,
+        icon: Bell,
+        color: st.color,
+        title: `Demande ${r.requestRef} · ${REQUEST_TYPE_LABELS[r.type] ?? r.type}`,
+        desc: r.loc ? `${LOC_LABELS[r.loc] ?? r.loc} ${r.locRef ?? ''}`.trim() : (r.guestName ?? 'Client'),
+        time: timeAgo(r.createdAt),
+        iso: t,
+      })
+    })
+    incidents.slice(0, 12).forEach((i) => {
+      const t = new Date(i.createdAt).getTime()
+      if (isNaN(t)) return
+      items.push({
+        id: `inc-${i.id}`,
+        icon: AlertTriangle,
+        color: '#EF4444',
+        title: `Signalement ${i.incidentRef} · ${INCIDENT_TYPE_LABELS[i.type] ?? i.type}`,
+        desc: i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}`.trim() : (i.guestName ?? 'Client'),
+        time: timeAgo(i.createdAt),
+        iso: t,
+      })
+    })
+    feedback.slice(0, 6).forEach((f) => {
+      const t = new Date(f.createdAt).getTime()
+      if (isNaN(t)) return
+      items.push({
         id: `fb-${f.id}`,
+        icon: Star,
+        color: '#EC4899',
         title: `Avis ${f.stars}/5 reçu`,
-        desc: `${f.guestName ?? 'Un client'} a laissé un avis.`,
+        desc: f.guestName ?? 'Un client',
         time: timeAgo(f.createdAt),
-        color: '#F59E0B',
+        iso: t,
       })
     })
-    return entries.slice(0, 6)
-  }, [alerts, orders, feedback])
+    return items.sort((a, b) => b.iso - a.iso).slice(0, 5)
+  }, [orders, requests, incidents, feedback])
 
-  // --- Équipe ---
-  const activeStaff = staff.filter((s) => s.active)
-  const initials = (name: string) =>
-    name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
+  // --- Grille de modules (16 cartes) ---
+  // wallboard-admin ouvre une nouvelle fenêtre (TV), les autres changent d'onglet.
+  const handleModuleClick = (id: string) => {
+    if (id === 'wallboard-admin') {
+      window.open('/hotel-wallboard-admin', '_blank', 'noopener,noreferrer')
+      return
+    }
+    if (id === 'wallboard-kitchen') {
+      window.open('/hotel-wallboard-kitchen', '_blank', 'noopener,noreferrer')
+      return
+    }
+    onNavigate(id as NavId)
+  }
 
-  // --- Raccourcis ---
-  const shortcuts: Array<{ id: NavId; label: string; icon: React.ElementType }> = [
-    { id: 'menu', label: 'Menu', icon: ShoppingBag },
-    { id: 'banner', label: 'Bannière', icon: ImageIcon },
-    { id: 'qrcodes', label: 'QR Codes', icon: QrCode },
-    { id: 'tourism', label: 'Tourisme', icon: MapPinned },
-    { id: 'staff', label: 'Staff', icon: Users },
-    { id: 'settings', label: 'Paramètres', icon: Settings },
+  const MODULES: Array<{ id: string; label: string; desc: string; icon: React.ElementType; color: string }> = [
+    { id: 'overview', label: "Vue d'ensemble", desc: 'Tableau de bord', icon: LayoutDashboard, color: '#A855F7' },
+    { id: 'orders', label: 'Commandes', desc: 'Room service & restaurant', icon: UtensilsCrossed, color: '#06B6D4' },
+    { id: 'requests', label: 'Demandes', desc: 'Services & conciergerie', icon: Bell, color: '#F59E0B' },
+    { id: 'incidents', label: 'Signalements', desc: 'Incidents & maintenance', icon: AlertTriangle, color: '#EF4444' },
+    { id: 'feedback', label: 'Avis', desc: 'Retours clients', icon: Star, color: '#10B981' },
+    { id: 'voicereviews', label: 'Avis vocal', desc: 'Capsules temporelles', icon: AudioLines, color: '#EC4899' },
+    { id: 'wallboard-admin', label: 'Wallboards', desc: 'Écrans TV supervision', icon: Monitor, color: '#8B5CF6' },
+    { id: 'menu', label: 'Menu', desc: 'Carte du restaurant', icon: ShoppingBag, color: '#F97316' },
+    { id: 'minibar', label: 'Minibar', desc: 'Produits en chambre', icon: Wine, color: '#DC2626' },
+    { id: 'events', label: 'Événements', desc: 'Soirées & activités', icon: CalendarHeart, color: '#7C3AED' },
+    { id: 'banner', label: 'Bannières', desc: 'Images QR personnalisables', icon: ImageIcon, color: '#0891B2' },
+    { id: 'qrcodes', label: 'QR Codes', desc: 'Chambres, tables, transats', icon: QrCode, color: '#059669' },
+    { id: 'tourism', label: 'Tourisme', desc: 'Lieux à proximité', icon: MapPinned, color: '#D97706' },
+    { id: 'lostfound', label: 'Objets perdus', desc: 'Déclarations clients', icon: PackageOpen, color: '#6366F1' },
+    { id: 'staff', label: 'Équipe', desc: 'Personnel & rôles', icon: Users, color: '#0EA5E9' },
+    { id: 'settings', label: 'Paramètres', desc: 'Configuration hôtel', icon: Settings, color: '#64748B' },
   ]
 
+  // --- Quick actions (2x2 grid) ---
+  const QUICK_ACTIONS: Array<{ id: string; label: string; emoji: string; filled?: boolean }> = [
+    { id: 'qrcodes', label: 'Scanner QR Code', emoji: '📲', filled: true },
+    { id: 'orders', label: 'Nouvelle commande', emoji: '➕' },
+    { id: 'flashalerts', label: 'Alerte Flash', emoji: '🔔' },
+    { id: 'settings', label: 'Paramètres', emoji: '⚙️' },
+  ]
+
+  const syncTime = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+
   return (
-    <div className="space-y-4">
-      {/* Bandeau bienvenue + météo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div className="min-w-0">
-          <h2 className="text-lg font-extrabold text-[#1D2B64]">{greeting} — Hôtel Le Baobab</h2>
-          <p className="text-xs font-medium text-[#8A94B8]">Voici l&apos;activité de votre établissement aujourd&apos;hui</p>
-        </div>
-        <div className="flex items-center gap-2.5 rounded-2xl bg-[#EEF1F8] px-4 py-2.5">
-          {weatherState === 'ok' && weather ? (
-            <>
-              <CloudSun className="size-6 text-[#2F3EA8]" />
-              <div className="leading-tight">
-                <p className="text-sm font-extrabold text-[#1D2B64]">{weather.temperature}°C à Dakar · {weather.label}</p>
-                <p className="text-[10px] font-medium text-[#8A94B8]">{weather.advice}</p>
-              </div>
-            </>
-          ) : weatherState === 'loading' ? (
-            <>
-              <CloudSun className="size-6 animate-pulse text-[#2F3EA8]" />
-              <p className="text-xs font-semibold text-[#8A94B8]">Météo…</p>
-            </>
-          ) : (
-            <>
-              <CloudSun className="size-6 text-[#8A94B8]" />
-              <p className="text-xs font-semibold text-[#8A94B8]">Météo indisponible</p>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Row 1 — Cartes dôme (style « Key ») */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <DomeStatCard
-          icon={UtensilsCrossed}
-          label="Commandes"
-          value={String(orders.length)}
-          color="#2F3EA8"
-          badge={kpis.ordersDelta !== 0 ? `${Math.abs(kpis.ordersDelta)}%` : undefined}
-          badgeUp={kpis.ordersDelta >= 0}
-          sub={`${stats.pendingOrders} en attente · ${stats.preparingOrders} en préparation`}
-        />
-        <DomeStatCard
-          icon={Bell}
-          label="Demandes actives"
-          value={String(stats.activeRequests)}
-          color="#2F3EA8"
-          sub="Ménage, spa, conciergerie…"
-        />
-        <DomeStatCard
-          icon={AlertTriangle}
-          label="Incidents ouverts"
-          value={String(stats.openIncidents)}
-          color="#2F3EA8"
-          sub="Maintenance, propreté…"
-        />
-        <DomeStatCard
-          icon={Star}
-          label="Satisfaction client"
-          value={kpis.satisfaction}
-          color="#E64545"
-          red
-          badge={kpis.satDelta !== 0 ? `${Math.abs(kpis.satDelta)}%` : undefined}
-          badgeUp={kpis.satDelta >= 0}
-          sub={`${stats.totalFeedback} avis reçus`}
-        />
-      </div>
-
-      {/* Row 2 — Graphique barres + Donut espaces */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-extrabold text-[#1D2B64]">Activité des commandes — 7 derniers jours</p>
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#8A94B8]">
-                <span className="size-2 rounded-full" style={{ backgroundColor: '#F87171' }} /> En attente
-              </span>
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#8A94B8]">
-                <span className="size-2 rounded-full" style={{ backgroundColor: '#F59E0B' }} /> En préparation
-              </span>
-              <span className="flex items-center gap-1.5 text-[10px] font-semibold text-[#8A94B8]">
-                <span className="size-2 rounded-full" style={{ backgroundColor: '#2F3EA8' }} /> Livrées / Servies
-              </span>
+    <div className="space-y-6">
+      {/* 1. Hero bannière (glassmorphic violet sombre) */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 p-5 backdrop-blur-xl sm:p-6">
+        {/* Décor : blob gradient en arrière-plan */}
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-gradient-to-br from-[#A855F7]/40 via-[#7C3AED]/20 to-transparent blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-20 right-24 size-40 rounded-full bg-gradient-to-tr from-[#EC4899]/30 to-transparent blur-3xl" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* Gauche : médaillon circulaire + initiale */}
+          <div className="flex items-center gap-4">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-xl font-black text-white shadow-lg shadow-[#A855F7]/30 ring-2 ring-white/10 sm:size-16 sm:text-2xl">
+              {hotelInitial}
             </div>
-          </div>
-          {activity.hasData ? (
-            <>
-              <div className="relative mt-4 flex h-44 items-end gap-1.5 sm:gap-2.5">
-                {[25, 50, 75].map((p) => (
-                  <div key={p} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#E3E8F4]" style={{ top: `${p}%` }} />
-                ))}
-                {activity.days.map((day) => (
-                  <div key={day.key} className="group relative flex h-full min-w-0 flex-1 flex-col justify-end gap-[2px]">
-                    {day.total === 0 ? (
-                      <div className="h-[3px] w-full rounded bg-[#E3E8F4]" />
-                    ) : (
-                      [
-                        { key: 'pending', count: day.pending, color: '#F87171' },
-                        { key: 'preparing', count: day.preparing, color: '#F59E0B' },
-                        { key: 'done', count: day.done, color: '#2F3EA8' },
-                      ].filter((s) => s.count > 0).map((s, si) => (
-                        <div
-                          key={s.key}
-                          className={cn('w-full transition group-hover:brightness-110', si === 0 && 'rounded-t-lg')}
-                          style={{ height: `${Math.max(4, Math.round((s.count / activity.maxTotal) * 160))}px`, backgroundColor: s.color }}
-                        />
-                      ))
-                    )}
-                    <span className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 rounded-lg bg-[#1D2B64] px-2 py-0.5 text-[9px] font-bold text-white opacity-0 transition group-hover:opacity-100">
-                      {day.total}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-1.5 flex gap-1.5 sm:gap-2.5">
-                {activity.days.map((day) => (
-                  <span key={day.key} className="min-w-0 flex-1 truncate text-center text-[9px] font-semibold text-[#8A94B8]">{day.label}</span>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="mt-8 text-center text-xs text-[#8A94B8]">Aucune commande sur les 7 derniers jours</p>
-          )}
-        </div>
-
-        {/* Donut occupation */}
-        <div className="flex flex-col rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-          <p className="text-sm font-extrabold text-[#1D2B64]">Occupation des espaces</p>
-          <div className="relative mx-auto mt-4 size-40 rounded-full" style={{ background: `conic-gradient(#2F3EA8 0% ${occ.pOcc}%, #F59E0B ${occ.pOcc}% ${occ.pOcc + occ.pClean}%, #E3E8F4 ${occ.pOcc + occ.pClean}% 100%)` }}>
-            <div className="absolute inset-[16%] flex flex-col items-center justify-center rounded-full bg-white">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-[#8A94B8]">Total</p>
-              <p className="text-2xl font-extrabold text-[#1D2B64]">{locations.length}</p>
-              <p className="text-[9px] font-semibold text-[#8A94B8]">espaces</p>
-            </div>
-          </div>
-          <div className="mt-4 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-semibold text-[#1D2B64]"><span className="size-2 rounded-full bg-[#2F3EA8]" /> Occupées</span>
-              <span className="font-bold text-[#1D2B64]">{occ.occupied}</span>
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-semibold text-[#1D2B64]"><span className="size-2 rounded-full bg-[#F59E0B]" /> Nettoyage</span>
-              <span className="font-bold text-[#1D2B64]">{occ.cleaning}</span>
-            </div>
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-semibold text-[#1D2B64]"><span className="size-2 rounded-full bg-[#E3E8F4]" /> Libres</span>
-              <span className="font-bold text-[#1D2B64]">{occ.vacant}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 3 — KPI « OVERALL » avec sparklines */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Chiffre encaissé" value={formatFCFA(kpis.revenue)} delta={kpis.revenueDelta} icon={Briefcase} color="#2F3EA8" points={kpis.revSeries} />
-        <KpiCard label="Commandes totales" value={String(orders.length)} delta={kpis.ordersDelta} icon={UtensilsCrossed} color="#14B8A6" points={kpis.ordSeries} />
-        <KpiCard label="Avis clients" value={String(stats.totalFeedback)} delta={kpis.fbDelta} icon={MessageCircle} color="#F59E0B" points={kpis.fbSeries} />
-        <KpiCard label="Équipe active" value={String(activeStaff.length)} icon={Users} color="#E64545" points={[]} sub={`${staff.length} employés`} />
-      </div>
-
-      {/* Row 4 — Plats vendus / Activité récente / Charge par espace */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Plats les plus vendus */}
-        <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-          <p className="mb-3 text-sm font-extrabold text-[#1D2B64]">Plats les plus vendus</p>
-          {topItems.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#8A94B8]">Aucune vente sur la période</p>
-          ) : (
-            <div className="space-y-3">
-              {topItems.map((it) => (
-                <div key={it.name} className="flex items-center gap-3">
-                  <ImgSmart sources={dishImageSources({ name: it.name, category: '' })} alt={it.name} className="size-12 shrink-0 rounded-xl" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-[#1D2B64]">{it.name}</p>
-                    <p className="text-[10px] font-semibold text-[#8A94B8]">{formatFCFA(it.price)}</p>
-                  </div>
-                  <div className="text-right">
-                    <span className="rounded-full bg-[#059669]/10 px-2 py-0.5 text-[9px] font-extrabold text-[#059669]">{it.qty} vendus</span>
-                    <p className="mt-0.5 text-[10px] font-bold text-[#1D2B64]">{formatFCFA(it.revenue)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <button onClick={() => onNavigate('menu')} className="mt-3 text-left text-[11px] font-bold text-[#2F3EA8] hover:underline">
-            Gérer le menu →
-          </button>
-        </div>
-
-        {/* Activité récente — feed carrés colorés (style « Key ») */}
-        <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-          <p className="mb-3 text-sm font-extrabold text-[#1D2B64]">Activité récente</p>
-          {feed.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#8A94B8]">Aucune activité pour le moment</p>
-          ) : (
-            <div className="max-h-72 space-y-3 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#E3E8F4]">
-              {feed.map((e) => (
-                <div key={e.id} className="flex gap-2.5">
-                  <span className="mt-1 size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: e.color }} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-[#1D2B64]">{e.title}</p>
-                    <p className="truncate text-[11px] text-[#8A94B8]">{e.desc}</p>
-                    <p className="mt-0.5 text-[10px] font-semibold text-[#8A94B8]">{e.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Charge par espace — progress bars (style « Browser Stats ») */}
-        <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-          <p className="mb-3 text-sm font-extrabold text-[#1D2B64]">Charge par espace</p>
-          {locCharge.arr.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#8A94B8]">Aucune commande enregistrée</p>
-          ) : (
-            <div className="space-y-3">
-              {locCharge.arr.map((l) => {
-                const LocIcon = l.loc === 'restaurant' ? UtensilsCrossed : l.loc === 'room' ? BedDouble : Waves
-                const pct = Math.round((l.count / locCharge.max) * 100)
-                return (
-                  <div key={`${l.loc}-${l.label}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#1D2B64]">
-                        <LocIcon className="size-3.5 text-[#2F3EA8]" />
-                        {LOC_LABELS[l.loc] ?? l.loc} {l.label}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#1D2B64]">{l.count} · {pct}%</span>
-                    </div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#EEF1F8]">
-                      <div className="h-full rounded-full bg-gradient-to-r from-[#2F3EA8] to-[#5C6FE0]" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          <button onClick={() => onNavigate('orders')} className="mt-3 text-left text-[11px] font-bold text-[#2F3EA8] hover:underline">
-            Voir toutes les commandes →
-          </button>
-        </div>
-      </div>
-
-      {/* Row 5 — Notifications client (wallboard) — appels serveur/barman, réception, urgence */}
-      <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-[#E3E8FA]">
-              <BellRing className="size-3.5 text-[#2F3EA8]" />
-            </span>
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#8A94B8]">Notifications client</h3>
-            {stats.newAlerts > 0 && (
-              <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[10px] font-bold text-white">{stats.newAlerts} nouvelle(s)</span>
-            )}
-          </div>
-          <span className="text-[10px] text-[#8A94B8]">Appels serveur / barman / réception / urgence</span>
-        </div>
-        {alerts.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[#8A94B8]">Aucune notification client</p>
-        ) : (
-          <div className="space-y-2">
-            {alerts.map((a) => {
-              const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
-              return (
-                <div key={a.id} className={cn('flex items-center gap-2 rounded-xl px-3 py-2', a.status === 'new' ? 'bg-[#F59E0B]/10' : 'bg-[#EEF1F8]')}>
-                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: info.color }} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-[#1D2B64]">
-                      {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
-                      {a.status === 'new' && <span className="ml-2 rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-bold text-white">NOUVEAU</span>}
-                    </p>
-                    <p className="text-[10px] text-[#8A94B8]">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
-                  </div>
-                  {a.status === 'new' && (
-                    <button onClick={() => onAck(a.id, 'acknowledged')} className="rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-[#2F3EA8] shadow-sm ring-1 ring-[#E3E8F4] transition hover:bg-[#E3E8FA]">
-                      Vu
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Row 6 — Wallboards TV + Équipe */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-2">
-          <a
-            href="/hotel-wallboard-kitchen"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#2F3EA8] to-[#3D50D6] p-4 text-white shadow-sm transition hover:brightness-110"
-          >
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-              <UtensilsCrossed className="size-5" />
-            </span>
-            <div>
-              <p className="text-sm font-bold">Wallboard Cuisine</p>
-              <p className="text-[10px] text-white/75">Ouvrir sur la TV</p>
-            </div>
-            <ExternalLink className="ml-auto size-4 text-white/50" />
-          </a>
-          <a
-            href="/hotel-wallboard-admin"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#1E2A8C] to-[#232F85] p-4 text-white shadow-sm transition hover:brightness-110"
-          >
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-              <Monitor className="size-5" />
-            </span>
-            <div>
-              <p className="text-sm font-bold">Wallboard Admin TV</p>
-              <p className="text-[10px] text-white/75">Ouvrir sur la TV</p>
-            </div>
-            <ExternalLink className="ml-auto size-4 text-white/50" />
-          </a>
-        </div>
-
-        {/* Équipe */}
-        <div className="flex flex-col rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A94B8]">Équipe</p>
-          <p className="mt-2 text-3xl font-extrabold text-[#2F3EA8]">{activeStaff.length}</p>
-          <p className="text-[10px] font-medium text-[#8A94B8]">{staff.length} employés</p>
-          {staff.length > 0 ? (
-            <div className="mt-3 flex -space-x-2">
-              {staff.slice(0, 5).map((s) => (
-                <span key={s.id} title={s.name} className="flex size-8 items-center justify-center rounded-full bg-[#E3E8FA] text-[10px] font-bold text-[#2F3EA8] ring-2 ring-white">
-                  {initials(s.name)}
+            <div className="min-w-0">
+              <h2 className="font-serif text-xl font-bold leading-tight text-white sm:text-2xl" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+                {greeting}, {hotelName}
+              </h2>
+              <p className="mt-1 text-xs text-white/70 sm:text-sm">
+                Bienvenue dans votre espace de supervision. Voici un aperçu de votre activité.
+              </p>
+              <p className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#06B6D4] sm:text-[11px]">
+                <span className="relative flex size-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#06B6D4] opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-[#06B6D4]" />
                 </span>
-              ))}
-              {staff.length > 5 && (
-                <span className="flex size-8 items-center justify-center rounded-full bg-[#2F3EA8] text-[10px] font-bold text-white ring-2 ring-white">
-                  +{staff.length - 5}
-                </span>
-              )}
+                Système actif · Dernière sync : {syncTime}
+              </p>
             </div>
-          ) : (
-            <p className="mt-3 text-xs text-[#8A94B8]">Aucun employé enregistré</p>
-          )}
-          <button onClick={() => onNavigate('staff')} className="mt-auto pt-3 text-left text-xs font-bold text-[#2F3EA8] hover:underline">
-            Gérer l&apos;équipe →
-          </button>
+          </div>
+          {/* Droite : icône décorative (sparkle) */}
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-[#A855F7]/30 bg-[#A855F7]/10 text-[#C4B5FD] sm:size-12">
+              <Sparkles className="size-5 sm:size-6" />
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/70">
+              HotelHub
+            </span>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Row 7 — Raccourcis */}
-      <div className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A94B8]">Raccourcis</p>
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-          {shortcuts.map((sc) => (
+      {/* 2. Statistiques en donut (4 colonnes) */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <DonutStat value={todayOrders.length} max={Math.max(10, orders.length)} color="#06B6D4" label="Commandes du jour" />
+        <DonutStat value={activeRequests.length} max={Math.max(10, requests.length)} color="#F59E0B" label="Demandes actives" />
+        <DonutStat value={unreadFeedback.length} max={Math.max(10, feedback.length)} color="#EC4899" label="Avis non lus" />
+        <DonutStat value={unresolvedIncidents.length} max={Math.max(10, incidents.length)} color="#EF4444" label="Incidents ouverts" />
+      </section>
+
+      {/* 3. Grille de modules (16 cartes) */}
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-[#1D2B64]">Modules de l&apos;hôtel</h3>
+          <span className="text-[10px] font-semibold text-[#8A94B8]">{MODULES.length} modules</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {MODULES.map((m) => (
             <button
-              key={sc.id}
-              onClick={() => onNavigate(sc.id)}
-              className="flex flex-col items-center gap-1 rounded-xl bg-[#EEF1F8] p-2.5 transition hover:bg-[#E3E8FA]"
+              key={m.id}
+              type="button"
+              onClick={() => handleModuleClick(m.id)}
+              className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-[#A855F7]/10 bg-[#1E1235]/80 p-4 text-left backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-[#A855F7]/30 hover:shadow-lg hover:shadow-[#A855F7]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7]/50"
             >
-              <sc.icon className="size-4 text-[#2F3EA8]" />
-              <span className="text-[9px] font-bold text-[#1D2B64]">{sc.label}</span>
+              {/* Halo coloré au survol */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-8 -top-8 size-24 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-40"
+                style={{ backgroundColor: m.color }}
+              />
+              {/* Icône circulaire colorée */}
+              <div
+                className="flex size-12 shrink-0 items-center justify-center rounded-xl shadow-md"
+                style={{ backgroundColor: `${m.color}22`, color: m.color, boxShadow: `0 6px 16px -6px ${m.color}66` }}
+              >
+                <m.icon className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-white">{m.label}</p>
+                <p className="mt-0.5 truncate text-[11px] text-white/55">{m.desc}</p>
+              </div>
+              {/* Flèche / indicateur d'action */}
+              <span className="absolute right-3 top-3 text-white/20 transition-all duration-200 group-hover:right-2.5 group-hover:text-white/60">
+                <ChevronRight className="size-3.5" />
+              </span>
             </button>
           ))}
         </div>
+      </section>
+
+      {/* 4. Quick actions (2x2 grid) */}
+      <section>
+        <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-[#1D2B64]">Actions rapides</h3>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {QUICK_ACTIONS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => handleModuleClick(a.id)}
+              className={cn(
+                'flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition-all duration-200 hover:-translate-y-0.5',
+                a.filled
+                  ? 'bg-[#06B6D4] text-white shadow-md shadow-[#06B6D4]/30 hover:bg-[#0891B2]'
+                  : 'border border-[#A855F7]/20 bg-white text-[#1D2B64] hover:border-[#A855F7]/40 hover:bg-[#F5F3FF]',
+              )}
+            >
+              <span aria-hidden className="text-sm">{a.emoji}</span>
+              <span className="truncate">{a.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 5. Activité récente (timeline 5 derniers événements) */}
+      <section className="rounded-2xl border border-[#E3E8F4] bg-white p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-[#A855F7]/10">
+              <Clock className="size-3.5 text-[#A855F7]" />
+            </span>
+            <h3 className="text-sm font-extrabold text-[#1D2B64]">Activité récente</h3>
+          </div>
+          <span className="text-[10px] font-semibold text-[#8A94B8]">5 derniers événements</span>
+        </div>
+        {recentActivity.length === 0 ? (
+          <p className="py-8 text-center text-xs text-[#8A94B8]">Aucune activité pour le moment</p>
+        ) : (
+          <ol className="relative max-h-96 space-y-3 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#E3E8F4]">
+            {recentActivity.map((item, idx) => (
+              <li key={item.id} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${item.color}1A`, color: item.color }}
+                  >
+                    <item.icon className="size-4" />
+                  </span>
+                  {idx < recentActivity.length - 1 && (
+                    <span aria-hidden className="mt-1 w-px flex-1 bg-[#E3E8F4]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 pb-1">
+                  <p className="truncate text-xs font-bold text-[#1D2B64]">{item.title}</p>
+                  <p className="truncate text-[11px] text-[#8A94B8]">{item.desc}</p>
+                  <p className="mt-0.5 text-[10px] font-semibold text-[#8A94B8]">{item.time}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  )
+}
+
+// --- Donut SVG (jauge circulaire avec valeur au centre) ---
+function DonutStat({ value, max, color, label }: { value: number; max: number; color: string; label: string }) {
+  const pct = max > 0 ? Math.min(1, value / max) : 0
+  const circumference = 2 * Math.PI * 28
+  const dashOffset = circumference * (1 - pct)
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-[#A855F7]/10 bg-[#1E1235]/80 p-4 backdrop-blur-xl">
+      <div className="relative size-16">
+        <svg className="size-full -rotate-90" viewBox="0 0 64 64" aria-hidden>
+          <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+          <circle
+            cx="32"
+            cy="32"
+            r="28"
+            fill="none"
+            stroke={color}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-lg font-black text-white">{value}</span>
       </div>
+      <span className="text-center text-[9px] font-bold uppercase tracking-wider text-[#A855F7]">{label}</span>
     </div>
   )
 }
