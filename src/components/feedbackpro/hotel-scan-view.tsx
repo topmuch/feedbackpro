@@ -1985,6 +1985,12 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   const hour = new Date().getHours()
   const greeting = hour >= 5 && hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening')
 
+  // Template de design actif (classic/editorial/artisan/beauty)
+  const tplId = (() => {
+    const v = config.designTemplate
+    if (v === 'editorial' || v === 'artisan' || v === 'beauty') return v
+    return 'classic'
+  })()
   if (view === 'menu') return <RoomServiceMenu config={config} qrToken={qrToken} location={location} onBack={() => setView('home')} />
   if (view === 'restaurant') return <RestaurantBookingView config={config} qrToken={qrToken} location={location} lang={lang} onBack={() => setView('home')} />
   if (view === 'services') return <ServiceRequests qrToken={qrToken} location={location} onBack={() => setView('home')} />
