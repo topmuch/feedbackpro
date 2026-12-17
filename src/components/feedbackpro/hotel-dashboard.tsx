@@ -1469,17 +1469,19 @@ function OverviewTab({ stats, orders, requests, incidents, feedback, alerts, onA
     onNavigate(id as NavId)
   }
 
-  const MODULES: Array<{ id: string; label: string; desc: string; icon: React.ElementType; color: string }> = [
+  const MODULES: Array<{ id: string; label: string; desc: string; icon: React.ElementType; color: string; external?: boolean }> = [
     { id: 'overview', label: "Vue d'ensemble", desc: 'Tableau de bord', icon: LayoutDashboard, color: '#A855F7' },
     { id: 'orders', label: 'Commandes', desc: 'Room service & restaurant', icon: UtensilsCrossed, color: '#06B6D4' },
     { id: 'requests', label: 'Demandes', desc: 'Services & conciergerie', icon: Bell, color: '#F59E0B' },
     { id: 'incidents', label: 'Signalements', desc: 'Incidents & maintenance', icon: AlertTriangle, color: '#EF4444' },
     { id: 'feedback', label: 'Avis', desc: 'Retours clients', icon: Star, color: '#10B981' },
     { id: 'voicereviews', label: 'Avis vocal', desc: 'Capsules temporelles', icon: AudioLines, color: '#EC4899' },
-    { id: 'wallboard-admin', label: 'Wallboards', desc: 'Écrans TV supervision', icon: Monitor, color: '#8B5CF6' },
+    { id: 'wallboard-admin', label: 'Wallboard Admin', desc: 'Écran TV réception', icon: Monitor, color: '#8B5CF6', external: true },
+    { id: 'wallboard-kitchen', label: 'Wallboard Cuisine', desc: 'Écran TV cuisine (KDS)', icon: UtensilsCrossed, color: '#F97316', external: true },
     { id: 'menu', label: 'Menu', desc: 'Carte du restaurant', icon: ShoppingBag, color: '#F97316' },
     { id: 'minibar', label: 'Minibar', desc: 'Produits en chambre', icon: Wine, color: '#DC2626' },
     { id: 'events', label: 'Événements', desc: 'Soirées & activités', icon: CalendarHeart, color: '#7C3AED' },
+    { id: 'servercalls', label: 'Notifications Serveur', desc: 'Appels serveur/barman', icon: BellRing, color: '#06B6D4' },
     { id: 'banner', label: 'Bannières', desc: 'Images QR personnalisables', icon: ImageIcon, color: '#0891B2' },
     { id: 'qrcodes', label: 'QR Codes', desc: 'Chambres, tables, transats', icon: QrCode, color: '#059669' },
     { id: 'tourism', label: 'Tourisme', desc: 'Lieux à proximité', icon: MapPinned, color: '#D97706' },

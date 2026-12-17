@@ -210,19 +210,19 @@
   --border: rgba(255, 255, 255, 0.12);
   --input: rgba(255, 255, 255, 0.14);
   --ring: #4f61d4;
-  --sidebar: #1a2148;
-  --sidebar-foreground: #a9b1d6;
+  --sidebar: #1A0B2E;
+  --sidebar-foreground: #E8DFF5;
   color-scheme: dark;
-  background-color: #0e1330;
+  background-color: #0F0820;
 }
 /* Surface page + cartes blanches → navy */
-.hotel-dark [class*="bg-[#EEF1F8]"]:not([class*="hover:"]) { background-color: #141a3d; }
-.hotel-dark [class*="bg-white"]:not([class*="hover:"]) { background-color: #1a2148; }
-.hotel-dark [class*="bg-[#F7F8FC]"]:not([class*="hover:"]) { background-color: #12183a; }
-.hotel-dark [class*="bg-[#E9EEFB]"] { background-color: #232b58; }
-.hotel-dark [class*="bg-[#EAE5DC]"]:not([class*="hover:"]) { background-color: #232b58; }
+.hotel-dark [class*="bg-[#EEF1F8]"]:not([class*="hover:"]) { background-color: #1E1235; }
+.hotel-dark [class*="bg-white"]:not([class*="hover:"]) { background-color: #1E1235; }
+.hotel-dark [class*="bg-[#F7F8FC]"]:not([class*="hover:"]) { background-color: #1A0B2E; }
+.hotel-dark [class*="bg-[#E9EEFB]"] { background-color: #2D1B4E; }
+.hotel-dark [class*="bg-[#EAE5DC]"]:not([class*="hover:"]) { background-color: #2D1B4E; }
 /* Restitue l'effet hover des puces / boutons fantômes */
-.hotel-dark [class*="hover:bg-[#EEF1F8]"]:hover { background-color: #232b58; }
+.hotel-dark [class*="hover:bg-[#EEF1F8]"]:hover { background-color: #2D1B4E; }
 .hotel-dark [class*="hover:bg-white"] { transition: background-color 0.15s; }
 .hotel-dark [class*="hover:bg-white"]:hover { background-color: rgba(255, 255, 255, 0.08); }
 /* Textes */
