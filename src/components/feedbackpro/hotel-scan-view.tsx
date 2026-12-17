@@ -1030,6 +1030,14 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     (acc, [k, v]) => ({ ...acc, [k]: v }),
     {},
   )
+  // Template de design actif (classic/editorial/artisan/beauty)
+  // — défini ici (avant le return) car utilisé dans le wrapper principal
+  //   (header, footer, main padding) et dans le routing des templates.
+  const tplId = (() => {
+    const v = config.designTemplate
+    if (v === 'editorial' || v === 'artisan' || v === 'beauty') return v
+    return 'classic'
+  })()
 
   return (
     <HotelThemeCtx.Provider value={{ theme, toggle: toggleTheme, p }}>
@@ -1993,15 +2001,7 @@ function RoomMode({ config, location, qrToken, lang, view, setView }: {
   if (view === 'events') return <EventsView qrToken={qrToken} location={location} onBack={() => setView('home')} />
 
   // --- Routing par template de design (4 applications mobiles) ---
-  // classic (défaut) : conserve le routing qrTheme existant (mint → MintHome, sinon accueil classic).
-  // editorial / artisan / beauty : 3 nouveaux designs basés sur des mockups mobiles.
-  // SÉCURITÉ : on ne route vers un template custom QUE si la valeur est
-  // explicitement valide. Toute valeur invalide/obsolète → classic.
-  const tplId = (() => {
-    const v = config.designTemplate
-    if (v === 'editorial' || v === 'artisan' || v === 'beauty') return v
-    return 'classic'
-  })()
+  // tplId est défini plus haut (avant le return du wrapper principal).
   if (tplId === 'editorial') {
     return <EditorialHome config={config} location={location} qrToken={qrToken} lang={lang} weather={weather} greeting={greeting} setView={setView} p={p} />
   }
