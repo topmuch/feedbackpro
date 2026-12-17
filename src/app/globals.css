@@ -1170,4 +1170,40 @@ body {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
+/* ============================================================
+   DASHBOARD HOTELHUB — Cluster d'alertes live (hero)
+   Pastille qui clignote en rouge tant que des items sont non
+   traités (signalements / alertes flash / commandes / demandes).
+   ============================================================ */
+@keyframes hotelAlertBlink {
+  0%,
+  100% {
+    border-color: rgba(239, 68, 68, 0.85);
+    background-color: rgba(239, 68, 68, 0.16);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    border-color: rgba(239, 68, 68, 0.3);
+    background-color: rgba(239, 68, 68, 0.05);
+    box-shadow: 0 0 16px 3px rgba(239, 68, 68, 0.3);
+  }
+}
+.hotel-alert-blink {
+  border-color: rgba(239, 68, 68, 0.8);
+  background-color: rgba(239, 68, 68, 0.12);
+  animation: hotelAlertBlink 1.3s ease-in-out infinite;
+}
+/* Signalements = urgence maximale : clignotement plus rapide */
+.hotel-alert-blink-fast {
+  animation-duration: 0.8s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotel-alert-blink,
+  .hotel-alert-blink-fast {
+    animation: none;
+    border-color: rgba(239, 68, 68, 0.7);
+    background-color: rgba(239, 68, 68, 0.14);
+  }
+}
+
 

@@ -738,7 +738,7 @@ export default function HotelDashboard() {
 
   useEffect(() => {
     loadData()
-    const interval = setInterval(loadData, 30000)
+    const interval = setInterval(loadData, 10000)
     return () => clearInterval(interval)
   }, [loadData])
 
@@ -1500,6 +1500,16 @@ function OverviewTab({ stats, orders, requests, incidents, feedback, alerts, onA
     { id: 'settings', label: 'Paramètres', emoji: '⚙️' },
   ]
 
+  // --- Cluster d'alertes live (hero) ---
+  // 4 catégories triées par urgence. Une pastille clignote en rouge tant que
+  // son compteur n'est pas à zéro (items non traités). Clic = ouvre l'onglet.
+  const ALERT_PILLS: Array<{ id: NavId; label: string; icon: React.ElementType; count: number; fast?: boolean }> = [
+    { id: 'incidents', label: 'Signalements', icon: AlertTriangle, count: stats.openIncidents, fast: true },
+    { id: 'flashalerts', label: 'Alertes Flash', icon: Zap, count: stats.newAlerts },
+    { id: 'orders', label: 'Commandes', icon: UtensilsCrossed, count: stats.pendingOrders },
+    { id: 'requests', label: 'Demandes', icon: Bell, count: stats.activeRequests },
+  ]
+
   const syncTime = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
   return (
@@ -1531,14 +1541,42 @@ function OverviewTab({ stats, orders, requests, incidents, feedback, alerts, onA
               </p>
             </div>
           </div>
-          {/* Droite : icône décorative (sparkle) */}
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-            <div className="flex size-11 items-center justify-center rounded-xl border border-[#A855F7]/30 bg-[#A855F7]/10 text-[#C4B5FD] sm:size-12">
-              <Sparkles className="size-5 sm:size-6" />
-            </div>
-            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/70">
-              HotelHub
-            </span>
+          {/* Droite : cluster d'alertes live — clignote en rouge tant que non traité */}
+          <div
+            role="group"
+            aria-label="Alertes en temps réel"
+            className="flex w-full gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:w-auto sm:flex-col sm:gap-2 sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden"
+          >
+            {ALERT_PILLS.map((p) => {
+              const active = p.count > 0
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onNavigate(p.id)}
+                  aria-label={active ? `${p.count} ${p.label.toLowerCase()} à traiter` : `${p.label} : rien à signaler`}
+                  className={cn(
+                    'flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A855F7]/50 sm:w-full',
+                    active
+                      ? cn('hotel-alert-blink text-white', p.fast && 'hotel-alert-blink-fast')
+                      : 'border-white/10 bg-white/5 text-white/45 hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white/70',
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <p.icon className="size-4 shrink-0" />
+                    <span className="whitespace-nowrap text-[11px] font-bold">{p.label}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-black leading-none',
+                      active ? 'bg-[#EF4444] text-white shadow-sm shadow-[#EF4444]/40' : 'bg-white/10 text-white/40',
+                    )}
+                  >
+                    {p.count}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
       </section>
