@@ -1482,6 +1482,8 @@ function OverviewTab({ stats, orders, requests, incidents, feedback, alerts, onA
     { id: 'minibar', label: 'Minibar', desc: 'Produits en chambre', icon: Wine, color: '#DC2626' },
     { id: 'events', label: 'Événements', desc: 'Soirées & activités', icon: CalendarHeart, color: '#7C3AED' },
     { id: 'servercalls', label: 'Notifications Serveur', desc: 'Appels serveur/barman', icon: BellRing, color: '#06B6D4' },
+    { id: 'flashalerts', label: 'Alertes Flash', desc: 'Notifications clients', icon: Zap, color: '#F59E0B' },
+    { id: 'veille', label: 'Veille', desc: 'Concurrence & prix', icon: TrendingUp, color: '#10B981' },
     { id: 'banner', label: 'Bannières', desc: 'Images QR personnalisables', icon: ImageIcon, color: '#0891B2' },
     { id: 'qrcodes', label: 'QR Codes', desc: 'Chambres, tables, transats', icon: QrCode, color: '#059669' },
     { id: 'tourism', label: 'Tourisme', desc: 'Lieux à proximité', icon: MapPinned, color: '#D97706' },
