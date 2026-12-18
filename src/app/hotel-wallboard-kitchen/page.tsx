@@ -5,7 +5,10 @@
 // en temps réel avec SLA (temps écoulé), photos, bouton "Prête".
 // Son ding + voix Aminata sur nouvelle commande.
 // Polling /api/hotel/wallboard toutes les 5s.
-// Design admin « Key » : header bleu royal, cartes dôme, KDS blanc.
+// Design dashboard HotelHub : hero glassmorphique violet sombre
+// (#1A0B2E + accents #A855F7), pastilles d'alerte live qui
+// clignotent tant que les compteurs ne sont pas à zéro, cartes
+// modules violettes — identique au dashboard admin.
 // ============================================================
 
 'use client'
@@ -14,6 +17,7 @@ export const dynamic = 'force-dynamic'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 type WallOrder = {
   id: string
@@ -63,7 +67,8 @@ function parseItems(raw: string | Array<{ name: string; qty: number }>): Array<{
 export default function HotelWallboardKitchen() {
   const [data, setData] = useState<WallboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [clock, setClock] = useState(new Date())
+  // null côté SSR → évite le mismatch d'hydratation (heure serveur ≠ heure client)
+  const [clock, setClock] = useState<Date | null>(null)
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('hotel_kitchen_sound') === '1' } catch { return false }
   })
@@ -182,8 +187,13 @@ export default function HotelWallboardKitchen() {
   }, [poll])
 
   useEffect(() => {
+    // Premier affichage après paint (setState async — règle set-state-in-effect)
+    const raf = requestAnimationFrame(() => setClock(new Date()))
     const t = setInterval(() => setClock(new Date()), 1000)
-    return () => clearInterval(t)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearInterval(t)
+    }
   }, [])
 
   const toggleSound = () => {
@@ -197,62 +207,119 @@ export default function HotelWallboardKitchen() {
   const readyOrders = data?.recentOrders?.filter(o => o.status === 'ready') ?? []
   const allDisplayOrders = [...activeOrders, ...readyOrders]
 
+  // Pastilles d'alerte live — même modèle que le dashboard (clignotent tant que non traité)
+  const ALERT_PILLS: Array<{ label: string; icon: React.ElementType; count: number; fast?: boolean }> = [
+    { label: 'À lancer', icon: Clock, count: data?.pendingOrders ?? 0, fast: true },
+    { label: 'En préparation', icon: Flame, count: data?.preparingOrders ?? 0 },
+    { label: 'Prêtes à servir', icon: Check, count: data?.readyOrders ?? 0 },
+  ]
+
   return (
     // dash-rounded : restaure les arrondis Tailwind (le thème global les écrase à 0px)
-    <div className="dash-rounded min-h-screen bg-[#EEF1F8] text-[#1D2B64]">
-      {/* Bannière de notification flottante */}
+    <div className="dash-rounded min-h-screen bg-[#F3EFFA] text-[#1D2B64]">
+      {/* Bannière de notification flottante — style glassmorphique violet */}
       {notification && (
-        <div className="fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-full bg-[#2F3EA8] px-6 py-2.5 text-sm font-bold text-white shadow-xl ring-4 ring-white/40">
-          <BellRing className="mr-2 inline size-4" />
+        <div className="fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-2xl border border-[#A855F7]/30 bg-[#1A0B2E]/90 px-6 py-2.5 text-sm font-bold text-white shadow-xl shadow-[#A855F7]/20 backdrop-blur-xl">
+          <BellRing className="mr-2 inline size-4 text-[#C084FC]" />
           {notification}
         </div>
       )}
 
-      {/* Header bleu royal — style « Key » */}
-      <header className="sticky top-0 z-40 bg-gradient-to-r from-[#2F3EA8] via-[#2B39A0] to-[#1E2A8C] shadow-lg">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-6 py-3.5 text-white">
-          <div className="flex items-center gap-3">
-            <span className="flex size-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
-              <ChefHat className="size-6" />
-            </span>
-            <div>
-              <h1 className="text-xl font-extrabold leading-tight">Cuisine — Commandes en temps réel</h1>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/60">HotelHub · Kitchen Display System</p>
+      {/* Header — hero glassmorphique violet, identique au dashboard */}
+      <header className="px-3 pt-4 sm:px-6">
+        <section className="relative overflow-hidden rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 p-5 backdrop-blur-xl sm:p-6">
+          {/* Décor : blobs gradient comme le hero du dashboard */}
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-gradient-to-br from-[#A855F7]/40 via-[#7C3AED]/20 to-transparent blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-20 right-24 size-40 rounded-full bg-gradient-to-tr from-[#EC4899]/30 to-transparent blur-3xl" />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Gauche : médaillon circulaire + titre serif */}
+            <div className="flex items-center gap-4">
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-white shadow-lg shadow-[#A855F7]/30 ring-2 ring-white/10 sm:size-16">
+                <ChefHat className="size-6 sm:size-7" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-serif text-xl font-bold leading-tight text-white sm:text-2xl" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+                  Cuisine — Commandes en temps réel
+                </h1>
+                <p className="mt-1 text-xs text-white/70 sm:text-sm">HotelHub · Kitchen Display System</p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#06B6D4] sm:text-[11px]">
+                  <span className="relative flex size-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#06B6D4] opacity-75" />
+                    <span className="relative inline-flex size-1.5 rounded-full bg-[#06B6D4]" />
+                  </span>
+                  Système actif · mise à jour toutes les 5 s
+                </p>
+              </div>
+            </div>
+            {/* Droite : pastilles d'alerte live + horloge + contrôles */}
+            <div className="w-full space-y-2 sm:w-auto">
+              <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:justify-end [&::-webkit-scrollbar]:hidden">
+                {ALERT_PILLS.map((p) => {
+                  const active = p.count > 0
+                  return (
+                    <div
+                      key={p.label}
+                      className={cn(
+                        'flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2',
+                        active
+                          ? cn('hotel-alert-blink text-white', p.fast && 'hotel-alert-blink-fast')
+                          : 'border-white/10 bg-white/5 text-white/45',
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        <p.icon className="size-4 shrink-0" />
+                        <span className="whitespace-nowrap text-[11px] font-bold">{p.label}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-black leading-none',
+                          active ? 'bg-[#EF4444] text-white shadow-sm shadow-[#EF4444]/40' : 'bg-white/10 text-white/40',
+                        )}
+                      >
+                        {p.count}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
+                <div className="text-left sm:text-right">
+                  <p className="text-xl font-extrabold tabular-nums leading-tight text-white sm:text-2xl">{clock ? clock.toLocaleTimeString('fr-FR') : '--:--:--'}</p>
+                  <p className="text-[10px] font-semibold text-white/60">
+                    {clock ? clock.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : ''}
+                  </p>
+                </div>
+                <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 transition hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
+                  {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+                </button>
+                <button onClick={toggleSound} className={cn(
+                  'flex size-10 items-center justify-center rounded-xl border transition',
+                  soundOn ? 'border-[#A855F7]/40 bg-[#7C3AED] text-white' : 'border-white/10 bg-white/5 text-white/70 hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white',
+                )} title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
+                  {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+                </button>
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-2xl font-extrabold tabular-nums leading-tight">{clock.toLocaleTimeString('fr-FR')}</p>
-              <p className="text-[11px] font-semibold text-white/60">
-                {clock.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
-              </p>
-            </div>
-            <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-xl bg-white/10 transition hover:bg-white/20" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
-              {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
-            </button>
-            <button onClick={toggleSound} className="flex size-10 items-center justify-center rounded-xl bg-white/10 transition hover:bg-white/20" title={soundOn ? 'Désactiver le son' : 'Activer le son'}>
-              {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-            </button>
-          </div>
-        </div>
+        </section>
       </header>
 
-      {/* Cartes dôme — style « Key » */}
-      <div className="mx-auto grid max-w-[1600px] gap-3 px-6 pt-5 sm:grid-cols-3">
+      {/* Cartes modules — style dashboard (verre violet + icône colorée) */}
+      <div className="mx-auto grid max-w-[1600px] gap-3 px-3 pt-5 sm:grid-cols-3 sm:px-6">
         <DomeStat label="En attente" value={data?.pendingOrders ?? 0} color={COLOR_CORAIL} icon={Clock} sub="Nouvelles commandes à lancer" />
         <DomeStat label="En préparation" value={data?.preparingOrders ?? 0} color={COLOR_AMBER} icon={Flame} sub="Sur le feu en ce moment" />
         <DomeStat label="Prêtes à servir" value={data?.readyOrders ?? 0} color={COLOR_GREEN} icon={Check} sub="À remettre au service" />
       </div>
 
-      <main className="mx-auto max-w-[1600px] px-6 py-5">
+      <main className="mx-auto max-w-[1600px] px-3 py-5 sm:px-6">
         {loading ? (
           <div className="flex justify-center py-20">
-            <Loader2 className="size-10 animate-spin text-[#2F3EA8]" />
+            <Loader2 className="size-10 animate-spin text-[#7C3AED]" />
           </div>
         ) : allDisplayOrders.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-3xl bg-white py-20 text-[#8A94B8] shadow-sm">
-            <span className="flex size-20 items-center justify-center rounded-full bg-[#E3E8FA]">
-              <Check className="size-10 text-[#2F3EA8]" />
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[#A855F7]/10 bg-white py-20 text-[#8A94B8] shadow-sm">
+            <span className="flex size-20 items-center justify-center rounded-full bg-[#F1E8FB]">
+              <Check className="size-10 text-[#7C3AED]" />
             </span>
             <p className="mt-4 text-2xl font-extrabold text-[#1D2B64]">Aucune commande en cours</p>
             <p className="text-sm">Les nouvelles commandes apparaîtront ici automatiquement</p>
@@ -271,7 +338,7 @@ export default function HotelWallboardKitchen() {
                   className="overflow-hidden rounded-2xl bg-white text-[#1D2B64] shadow-md transition hover:shadow-xl"
                   style={{ borderTop: `5px solid ${borderColor}` }}
                 >
-                  <div className="flex items-center justify-between gap-2 bg-[#EEF1F8] px-4 py-2.5">
+                  <div className="flex items-center justify-between gap-2 bg-[#F3EFFA] px-4 py-2.5">
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold">{o.orderRef}</p>
                       <p className="text-xs font-semibold text-[#8A94B8]">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</p>
@@ -291,7 +358,7 @@ export default function HotelWallboardKitchen() {
                   <div className="space-y-2 p-4">
                     {items.map((it, i) => (
                       <div key={i} className="flex items-center gap-2">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#2F3EA8] text-xs font-extrabold text-white">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#7C3AED] text-xs font-extrabold text-white">
                           {it.qty}
                         </span>
                         <span className="flex-1 text-sm font-semibold">{it.name}</span>
@@ -320,7 +387,7 @@ export default function HotelWallboardKitchen() {
                     ) : o.status === 'preparing' ? (
                       <button
                         onClick={() => markStatus(o.id, 'ready')}
-                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#2F3EA8] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#24349A] active:scale-[0.99]"
+                        className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#7C3AED] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#6D28D9] active:scale-[0.99]"
                       >
                         <Check className="size-4" /> Marquer comme prête
                       </button>
@@ -357,7 +424,7 @@ export default function HotelWallboardKitchen() {
   )
 }
 
-// --- Carte dôme (style « Key » : demi-cercle coloré collé au bord gauche) ---
+// --- Carte module — style dashboard (verre violet + carré d'icône coloré) ---
 function DomeStat({ label, value, color, icon: Icon, sub }: {
   label: string
   value: number
@@ -366,14 +433,19 @@ function DomeStat({ label, value, color, icon: Icon, sub }: {
   sub: string
 }) {
   return (
-    <div className="relative flex items-center overflow-hidden rounded-2xl bg-white p-4 pl-14 shadow-sm">
-      <span aria-hidden className="absolute -left-11 top-1/2 flex size-[88px] -translate-y-1/2 items-center justify-center rounded-full" style={{ backgroundColor: color }}>
-        <Icon className="size-6 translate-x-[24px] text-white" />
-      </span>
-      <div className="relative min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold text-[#8A94B8]">{label}</p>
-        <p className="mt-0.5 text-3xl font-extrabold leading-tight" style={{ color }}>{value}</p>
-        <p className="mt-0.5 truncate text-[10px] font-medium text-[#8A94B8]">{sub}</p>
+    <div className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-[#A855F7]/10 bg-[#1E1235]/80 p-4 backdrop-blur-xl">
+      {/* Halo coloré (comme les cartes modules du dashboard) */}
+      <div aria-hidden className="pointer-events-none absolute -right-8 -top-8 size-24 rounded-full opacity-30 blur-2xl" style={{ backgroundColor: color }} />
+      <div
+        className="flex size-12 shrink-0 items-center justify-center rounded-xl shadow-md"
+        style={{ backgroundColor: `${color}22`, color, boxShadow: `0 6px 16px -6px ${color}66` }}
+      >
+        <Icon className="size-5" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold text-white">{label}</p>
+        <p className="mt-0.5 text-3xl font-black leading-tight" style={{ color }}>{value}</p>
+        <p className="mt-0.5 truncate text-[11px] text-white/55">{sub}</p>
       </div>
     </div>
   )

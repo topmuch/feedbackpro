@@ -7810,6 +7810,26 @@ const VISITOR_PALETTE: Palette = {
   btnOutline: 'border border-[#D8CFC0] text-[#241634]',
 }
 
+/** Variante sombre de la palette visiteur (mode nuit — bouton en-tête). */
+const VISITOR_PALETTE_DARK: Palette = {
+  page: 'bg-[#160D26]',
+  header: 'bg-[#1F1433] border border-[#31214E]',
+  card: 'bg-[#241738] border border-[#3A2A58] shadow-sm',
+  cardSoft: 'bg-[#2A1B44]',
+  textMain: 'text-[#F5F0FA]',
+  textSoft: 'text-[#B9AECB]',
+  textFaint: 'text-[#7E7194]',
+  input: 'bg-[#241738] border-[#3A2A58]',
+  chip: 'bg-[#2A1B44] text-[#F5F0FA]',
+  chipOn: 'bg-[#7C3AED] text-white',
+  footer: 'bg-[#1F1433] border-t border-[#31214E]',
+  overlayFrom: 'from-[#160D26]',
+  divider: 'border-[#31214E]',
+  btnTurquoise: 'bg-[#7C3AED] text-white',
+  btnDark: 'bg-[#F5F0FA] text-[#241634]',
+  btnOutline: 'border border-[#3A2A58] text-[#F5F0FA]',
+}
+
 interface VisitorInfoItem {
   id: string
   category: string
@@ -7842,6 +7862,16 @@ function VisitorMode({ config, location, qrToken }: {
   const [qBusy, setQBusy] = useState(false)
   const [qSentRef, setQSentRef] = useState<string | null>(null)
   const [qError, setQError] = useState<string | null>(null)
+
+  // Thème clair / sombre de la page visiteur — persisté, bouton dans l'en-tête
+  const [vDark, setVDark] = useState(() => {
+    try { return localStorage.getItem('hotel_visitor_dark') === '1' } catch { return false }
+  })
+  const toggleDark = () => {
+    const nv = !vDark
+    setVDark(nv)
+    try { localStorage.setItem('hotel_visitor_dark', nv ? '1' : '0') } catch { /* ignore */ }
+  }
 
   // Chargement : rubriques d'infos + événements publics
   useEffect(() => {
@@ -7897,13 +7927,45 @@ function VisitorMode({ config, location, qrToken }: {
   }
 
   const hotelInitial = (config.name ?? 'H').trim()[0]?.toUpperCase() ?? 'H'
+  const hotelPhone = config.phone || config.conciergePhone || null
+
+  // Palette claire / sombre de la page visiteur
+  const V = vDark ? {
+    page: 'bg-[#160D26]', headerBg: 'bg-[#160D26]/90', headerBorder: 'border-[#2E1F47]',
+    textMain: 'text-[#F5F0FA]', textSoft: 'text-[#B9AECB]', textFaint: 'text-[#7E7194]',
+    card: 'bg-[#1F1433] border border-[#31214E] shadow-sm',
+    cardSoft: 'bg-[#241738]',
+    chipOff: 'bg-[#241738] text-[#EDE6F7] shadow-sm border border-[#3A2A58]',
+    itemCard: 'bg-[#241738] border border-[#3A2A58]',
+    empty: 'bg-[#241738] text-[#B9AECB]',
+    accentText: 'text-[#A855F7]',
+    accentChip: 'bg-[#A855F7]/15 text-[#C084FC]',
+    price: 'bg-[#A855F7]/15 text-[#C084FC]',
+    contactCard: 'bg-[#1F1433]',
+    contactQuestion: 'bg-[#A855F7]/10 text-[#E9D5FF]',
+    overlay: 'from-[#160D26]/85 via-[#160D26]/30 to-transparent',
+  } : {
+    page: 'bg-[#FAF6EF]', headerBg: 'bg-[#FAF6EF]/90', headerBorder: 'border-[#ECE4D4]',
+    textMain: 'text-[#241634]', textSoft: 'text-[#6E655B]', textFaint: 'text-[#A39780]',
+    card: 'bg-white border border-[#EDE6DA] shadow-sm',
+    cardSoft: 'bg-[#F4EEE2]',
+    chipOff: 'bg-white text-[#241634] shadow-sm border border-[#EDE6DA]',
+    itemCard: 'bg-white border border-[#F0E9DB]',
+    empty: 'bg-[#F4EEE2] text-[#6E655B]',
+    accentText: 'text-[#7C3AED]',
+    accentChip: 'bg-[#7C3AED]/10 text-[#7C3AED]',
+    price: 'bg-[#7C3AED]/10 text-[#7C3AED]',
+    contactCard: 'bg-white',
+    contactQuestion: 'bg-[#F5F0FF] text-[#5B21B6]',
+    overlay: 'from-[#241634]/85 via-[#241634]/30 to-transparent',
+  }
   const hasGps = typeof config.lat === 'number' && typeof config.lng === 'number' && config.lat !== null && config.lng !== null
   const mapsUrl = hasGps ? `https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}` : null
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF6EF]">
-      {/* En-tête sticky — médaillon + nom hôtel */}
-      <header className="sticky top-0 z-10 border-b border-[#ECE4D4] bg-[#FAF6EF]/90 backdrop-blur">
+    <div className={cn('fixed inset-0 z-50 overflow-y-auto', V.page)}>
+      {/* En-tête sticky — médaillon + nom hôtel + bascule clair/sombre */}
+      <header className={cn('sticky top-0 z-10 border-b backdrop-blur', V.headerBg, V.headerBorder)}>
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
           {/* Logo de l'hôtel (Paramètres) — médaillon initiale si absent/introuvable */}
           {config.logoUrl ? (
@@ -7923,24 +7985,34 @@ function VisitorMode({ config, location, qrToken }: {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate font-serif text-base font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+            <p className={cn('truncate font-serif text-base font-bold', V.textMain)} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
               {config.name ?? 'Bienvenue'}
             </p>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A39780]">Accueil visiteurs</p>
+            <p className={cn('text-[10px] font-semibold uppercase tracking-wider', V.textFaint)}>Accueil visiteurs</p>
           </div>
-          <span className="rounded-full bg-[#7C3AED]/10 px-2.5 py-1 text-[10px] font-bold text-[#7C3AED]">QR Hôtel</span>
+          {/* Bascule mode sombre / clair (persistée) */}
+          <button
+            type="button"
+            onClick={toggleDark}
+            aria-label={vDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+            title={vDark ? 'Mode clair' : 'Mode sombre'}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-[#A855F7]/30 bg-[#7C3AED]/10 transition active:scale-90"
+          >
+            {vDark ? <Sun className="size-4 text-[#FDE68A]" /> : <Moon className="size-4 text-[#7C3AED]" />}
+          </button>
+          <span className={cn('rounded-full px-2.5 py-1 text-[10px] font-bold', V.accentChip)}>QR Hôtel</span>
         </div>
       </header>
 
       <main className="mx-auto max-w-md px-4 pb-16">
         {/* Hero — Que souhaitez-vous découvrir ? */}
         <section className="pb-4 pt-6">
-          <h1 className="font-serif text-3xl font-bold leading-tight text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+          <h1 className={cn('font-serif text-3xl font-bold leading-tight', V.textMain)} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
             Que souhaitez-vous
             <br />
-            découvrir&nbsp;<span className="text-[#7C3AED]">?</span>
+            découvrir&nbsp;<span className={V.accentText}>?</span>
           </h1>
-          <p className="mt-2 text-xs leading-relaxed text-[#6E655B]">
+          <p className={cn('mt-2 text-xs leading-relaxed', V.textSoft)}>
             Découvrez les restaurants, la piscine, le spa et tous les services de l&apos;hôtel.
           </p>
           {/* Chips catégories */}
@@ -7952,16 +8024,24 @@ function VisitorMode({ config, location, qrToken }: {
                 onClick={() => goToCat(c.id)}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold transition-all active:scale-95',
-                  openCat === c.id ? 'bg-[#7C3AED] text-white shadow-md shadow-[#7C3AED]/25' : 'bg-white text-[#241634] shadow-sm border border-[#EDE6DA]',
+                  openCat === c.id ? 'bg-[#7C3AED] text-white shadow-md shadow-[#7C3AED]/25' : V.chipOff,
                 )}
               >
                 <span aria-hidden>{c.emoji}</span> {c.short}
               </button>
             ))}
+            {/* Contact — scroll vers le bloc « Contacter l'hôtel */}
+            <button
+              type="button"
+              onClick={() => document.getElementById('vis-contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold transition-all active:scale-95', V.chipOff)}
+            >
+              <span aria-hidden>📞</span> Contact
+            </button>
             <button
               type="button"
               onClick={() => document.getElementById('vis-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#241634] shadow-sm border border-[#EDE6DA] transition-all active:scale-95"
+              className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold transition-all active:scale-95', V.chipOff)}
             >
               <span aria-hidden>🗺️</span> Plan
             </button>
@@ -7974,7 +8054,7 @@ function VisitorMode({ config, location, qrToken }: {
             const items = sections.filter((s) => s.category === cat.id)
             const isOpen = openCat === cat.id
             return (
-              <div key={cat.id} id={`vis-cat-${cat.id}`} className="overflow-hidden rounded-3xl bg-white shadow-sm border border-[#EDE6DA]">
+              <div key={cat.id} id={`vis-cat-${cat.id}`} className={cn('overflow-hidden rounded-3xl shadow-sm', V.card)}>
                 {/* En-tête image */}
                 <button
                   type="button"
@@ -7988,7 +8068,7 @@ function VisitorMode({ config, location, qrToken }: {
                     className="h-32 w-full object-cover"
                     fallback={<div className="h-32 w-full bg-gradient-to-br from-[#7C3AED]/80 via-[#5B21B6] to-[#241634]" />}
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#241634]/85 via-[#241634]/30 to-transparent" />
+                  <div className={cn('absolute inset-0 bg-gradient-to-t', V.overlay)} />
                   <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[9px] font-bold uppercase tracking-widest text-white/70">{`0${VISITOR_CATS.findIndex((c) => c.id === cat.id) + 1}`}</p>
@@ -8005,12 +8085,12 @@ function VisitorMode({ config, location, qrToken }: {
                 {isOpen && (
                   <div className="space-y-3 p-4">
                     {items.length === 0 && (
-                      <p className="rounded-2xl bg-[#F4EEE2] px-4 py-3 text-xs text-[#6E655B]">
+                      <p className={cn('rounded-2xl px-4 py-3 text-xs', V.empty)}>
                         Contenu en préparation — renseignez-vous à la réception.
                       </p>
                     )}
                     {items.map((item) => (
-                      <div key={item.id} className="flex gap-3 rounded-2xl border border-[#F0E9DB] bg-white p-3">
+                      <div key={item.id} className={cn('flex gap-3 rounded-2xl p-3', V.itemCard)}>
                         <SafeImg
                           srcs={[item.image, cat.img]}
                           alt={item.title}
@@ -8022,20 +8102,20 @@ function VisitorMode({ config, location, qrToken }: {
                           }
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold leading-tight text-[#241634]">{item.title}</p>
+                          <p className={cn('text-sm font-bold leading-tight', V.textMain)}>{item.title}</p>
                           {item.schedule && (
-                            <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-[#7C3AED]">
+                            <p className={cn('mt-1 flex items-center gap-1 text-[10px] font-semibold', V.accentText)}>
                               <Clock className="size-3" /> {item.schedule}
                             </p>
                           )}
                           {item.floorHint && (
-                            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#6E655B]">
+                            <p className={cn('mt-0.5 flex items-center gap-1 text-[10px]', V.textSoft)}>
                               <MapPin className="size-3" /> {item.floorHint}
                             </p>
                           )}
-                          {item.body && <p className="mt-1.5 text-[11px] leading-relaxed text-[#6E655B]">{item.body}</p>}
+                          {item.body && <p className={cn('mt-1.5 text-[11px] leading-relaxed', V.textSoft)}>{item.body}</p>}
                           {item.price && (
-                            <p className="mt-1.5 inline-block rounded-full bg-[#7C3AED]/10 px-2.5 py-0.5 text-[10px] font-black text-[#7C3AED]">{item.price}</p>
+                            <p className={cn('mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-black', V.price)}>{item.price}</p>
                           )}
                         </div>
                       </div>
@@ -8047,24 +8127,54 @@ function VisitorMode({ config, location, qrToken }: {
           })}
         </section>
 
+        {/* Contacter l'hôtel — CTA juste sous les services proposés */}
+        <section className="mt-6" id="vis-contact">
+          <div className={cn('flex flex-wrap items-center gap-3 rounded-3xl border border-[#7C3AED]/25 p-4 shadow-sm', V.contactCard)}>
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-white shadow-md shadow-[#A855F7]/25">
+              <Phone className="size-5" />
+            </div>
+            <div className="min-w-[140px] flex-1">
+              <p className={cn('text-sm font-bold', V.textMain)}>Contacter l&apos;hôtel</p>
+              <p className={cn('text-[10px]', V.textSoft)}>Réception disponible 24h/24</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {hotelPhone && (
+                <a
+                  href={`tel:${hotelPhone.replace(/\s+/g, '')}`}
+                  className="flex items-center gap-1.5 rounded-xl bg-[#7C3AED] px-3 py-2 text-[11px] font-bold text-white shadow-md shadow-[#7C3AED]/25 transition active:scale-95"
+                >
+                  <Phone className="size-3.5" /> Appeler
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => document.getElementById('vis-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className={cn('flex items-center gap-1.5 rounded-xl border border-[#A855F7]/40 px-3 py-2 text-[11px] font-bold transition active:scale-95', V.contactQuestion)}
+              >
+                <MessageCircle className="size-3.5" /> Question
+              </button>
+            </div>
+          </div>
+        </section>
+
         {/* Événements à venir (public) */}
         {events.length > 0 && (
           <section className="mt-6" id="vis-events">
-            <h2 className="mb-3 flex items-center gap-2 font-serif text-lg font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+            <h2 className={cn('mb-3 flex items-center gap-2 font-serif text-lg font-bold', V.textMain)} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
               🎊 Événements à venir
             </h2>
             <div className="space-y-2.5">
               {events.slice(0, 5).map((ev) => {
                 const d = new Date(ev.eventDate)
                 return (
-                  <div key={ev.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm border border-[#EDE6DA]">
+                  <div key={ev.id} className={cn('flex items-center gap-3 rounded-2xl p-3 shadow-sm', V.card)}>
                     <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl bg-[#7C3AED] text-white">
                       <span className="text-[9px] font-bold uppercase leading-none">{d.toLocaleDateString('fr-FR', { month: 'short' })}</span>
                       <span className="text-base font-black leading-tight">{d.getDate()}</span>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-[#241634]">{ev.emoji} {ev.title}</p>
-                      <p className="text-[10px] text-[#6E655B]">
+                      <p className={cn('truncate text-sm font-bold', V.textMain)}>{ev.emoji} {ev.title}</p>
+                      <p className={cn('text-[10px]', V.textSoft)}>
                         {d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                         {ev.location ? ` · ${ev.location}` : ''}
                         {ev.price > 0 ? ` · ${ev.price} FCFA` : ' · Gratuit'}
@@ -8079,17 +8189,17 @@ function VisitorMode({ config, location, qrToken }: {
 
         {/* Plan de l'hôtel — même modèle que le mode chambre (Où suis-je ?) */}
         <section className="mt-6" id="vis-plan">
-          <h2 className="mb-3 flex items-center gap-2 font-serif text-lg font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+          <h2 className={cn('mb-3 flex items-center gap-2 font-serif text-lg font-bold', V.textMain)} style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
             🗺️ Plan de l&apos;hôtel
           </h2>
-          <div className="rounded-3xl bg-white p-3 shadow-sm border border-[#EDE6DA]">
-            <HotelMapInteractive location={location} p={VISITOR_PALETTE} />
+          <div className={cn('rounded-3xl p-3 shadow-sm', V.card)}>
+            <HotelMapInteractive location={location} p={vDark ? VISITOR_PALETTE_DARK : VISITOR_PALETTE} />
             {/* Adresse + Google Maps */}
-            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-[#F4EEE2] p-3">
+            <div className={cn('mt-3 flex items-center gap-3 rounded-2xl p-3', V.cardSoft)}>
               <MapPin className="size-4 shrink-0 text-[#7C3AED]" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-[#241634]">{config.address ?? 'Adresse non renseignée'}</p>
-                <p className="text-[10px] text-[#A39780]">Touchez un lieu sur le plan pour l&apos;itinéraire</p>
+                <p className={cn('text-xs font-bold', V.textMain)}>{config.address ?? 'Adresse non renseignée'}</p>
+                <p className={cn('text-[10px]', V.textFaint)}>Touchez un lieu sur le plan pour l&apos;itinéraire</p>
               </div>
               {mapsUrl && (
                 <a
@@ -8168,7 +8278,7 @@ function VisitorMode({ config, location, qrToken }: {
         </section>
 
         {/* Pied — réception */}
-        <p className="mt-6 text-center text-[10px] leading-relaxed text-[#A39780]">
+        <p className={cn('mt-6 text-center text-[10px] leading-relaxed', V.textFaint)}>
           {config.name ?? 'Hôtel'} · Accueil visiteurs
           <br />
           Une équipe vous accueille à la réception 24h/24

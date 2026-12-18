@@ -1,11 +1,12 @@
 // ============================================================
 // Page /hotel-wallboard-admin — Écran TV Admin/Réception
 // ------------------------------------------------------------
-// Redesign « signalétique aéroportuaire » : panneaux directionnels
-// horizontaux (flèche + texte majuscule + carré d'icônes sombre),
-// déclinés en BLEU ROYAL FeedVoice (#2F3EA8) sur fond clair — mode « jour » :
-// panneaux bleu royal + carrés d'icônes navy sur fond gris-bleu très clair,
-// lignes blanches à texte navy. Même signalétique, coloris lumineux.
+// Design dashboard HotelHub : hero glassmorphique violet sombre
+// (#1A0B2E + accents #A855F7), cartes modules violettes pour les
+// KPI, cartes claires pour les listes — identique au dashboard
+// admin et au wallboard cuisine. Les pastilles critiques
+// (incidents, notifications) clignotent en rouge tant que leur
+// compteur n'est pas à zéro.
 //
 // Affichage plein écran pour la réception/admin. Montre TOUTES
 // les demandes en temps réel :
@@ -14,6 +15,7 @@
 //   - Signalements / incidents
 //   - Messages conciergerie non lus
 //   - Notifications client (appels serveur / barman / urgence)
+//   - Réservations restaurant
 //
 // Polling /api/hotel/wallboard toutes les 5s.
 // NB : racine avec classe `dash-rounded` — globals.css écrase les
@@ -29,9 +31,7 @@ import {
   Volume2, VolumeX, Loader2, LayoutDashboard,
   UtensilsCrossed, Bell, AlertTriangle, MessageCircle, Star,
   Maximize, Minimize, BellRing, Check,
-  ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
-  ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight,
-  ChevronRight, CalendarCheck,
+  CalendarCheck,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -41,9 +41,10 @@ type WallOrder = {
   loc: string
   locRef: string
   guestName: string | null
-  items: string
+  items: string | Array<{ name: string; qty: number }>
   total: number
   status: string
+  notes: string | null
   createdAt: string
 }
 
@@ -52,6 +53,8 @@ type WallRequest = {
   requestRef: string
   type: string
   guestName: string | null
+  loc: string | null
+  locRef: string | null
   details: string | null
   status: string
   createdAt: string
@@ -110,6 +113,7 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
   call_server: 'Appel serveur', call_barman: 'Appel barman',
   minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
+  info: 'Question visiteur',
   other: 'Autre',
 }
 
@@ -158,17 +162,16 @@ type WallboardData = {
   recentBookings?: WallBooking[]
 }
 
-// ---------- Palette « signalétique aéroport » en bleu — mode clair ----------
-const SIGN_BLUE = '#2F3EA8'      // panneau principal (≈ jaune du design)
-const SIGN_BLUE_HI = '#3D4EC9'   // panneau actif / nouveau
-const PAGE_BG = '#EEF1F9'        // fond de page clair (mur « blanc » du design)
-const PAGE_BG_2 = '#E2E7F5'      // fond dégradé bas
-
+// ---------- Palette dashboard HotelHub (hero violet + cartes claires) ----------
 const COLOR_CORAIL = '#F87171'
 const COLOR_AMBER = '#F59E0B'
 const COLOR_GREEN = '#059669'
 const COLOR_TURQUOISE = '#06B6D4'
 const COLOR_RED = '#DC2626'
+const COLOR_VIOLET = '#A855F7'
+const COLOR_PINK = '#EC4899'
+const COLOR_EMERALD = '#10B981'
+const COLOR_GOLD = '#EAB308'
 
 /** Variantes de statut lisibles sur fond clair (badges). */
 const ON_LIGHT: Record<string, string> = {
@@ -193,7 +196,7 @@ const REQUEST_STATUS: Record<string, { label: string; color: string }> = {
 }
 
 const LOC_LABELS: Record<string, string> = {
-  room: 'Chambre', restaurant: 'Table', pool: 'Piscine', bar: 'Bar',
+  room: 'Chambre', restaurant: 'Table', pool: 'Piscine', visitor: 'Accueil',
 }
 
 const ALERT_TYPE_INFO: Record<string, { label: string; color: string }> = {
@@ -224,99 +227,105 @@ function formatFCFA(n: number): string {
 }
 
 // ============================================================
-// Briques « signalétique »
+// Briques « dashboard » (verre violet + cartes claires)
 // ============================================================
 
-/** Carré d'icônes sombre — pictogramme blanc sur noir navy (design aéroport). */
-function IconSquare({ icon: Icon, className }: { icon: React.ElementType; className?: string }) {
-  return (
-    <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15', className)}>
-      <Icon className="size-5 text-white" strokeWidth={2.4} />
-    </span>
-  )
-}
-
-/** Grand panneau directionnel — en-tête de section (flèche + label majuscule + carré). */
-function SignPanel({
-  arrow: Arrow, icon: Icon, label, count, alert,
-}: {
-  arrow: React.ElementType | null
+/** En-tête de section — carré d'icône coloré + label majuscule + badge rouge si actif. */
+function SectionHead({ icon: Icon, color, label, count }: {
   icon: React.ElementType
+  color: string
   label: string
   count?: number
-  alert?: boolean
 }) {
+  const active = typeof count === 'number' && count > 0
   return (
-    <div className={cn(
-      'flex items-center gap-3 rounded-lg px-3 py-2.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20',
-      alert ? 'bg-[#3D4EC9]' : 'bg-[#2F3EA8]',
-    )}>
-      {Arrow && <Arrow className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />}
-      <div className="min-w-0 flex-1 text-center">
-        <span className="text-sm font-extrabold uppercase tracking-[0.18em] text-white sm:text-base">{label}</span>
-      </div>
-      {typeof count === 'number' && count > 0 && (
-        <span className={cn(
-          'mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-black text-white',
-          alert ? 'animate-pulse bg-[#F59E0B]' : 'bg-[#0A0F2E] ring-1 ring-white/20',
-        )}>
+    <div className="mb-3 flex items-center gap-2.5">
+      <span
+        className="flex size-9 shrink-0 items-center justify-center rounded-xl shadow-md"
+        style={{ backgroundColor: `${color}22`, color, boxShadow: `0 6px 16px -6px ${color}66` }}
+      >
+        <Icon className="size-4" />
+      </span>
+      <h2 className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wider text-[#1D2B64]">{label}</h2>
+      {active && (
+        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#EF4444] px-1.5 text-[10px] font-black leading-none text-white shadow-sm shadow-[#EF4444]/40">
           {count}
         </span>
       )}
-      <IconSquare icon={Icon} />
     </div>
   )
 }
 
-/** Tuile KPI — panneau directionnel compact (compteur dans le carré sombre). */
-function SignKPI({
-  arrow: Arrow, icon: Icon, label, value, sub,
-}: {
-  arrow: React.ElementType
-  icon: React.ElementType
-  label: string
-  value: string | number
-  sub: string
-}) {
+/** Carte section — blanche sur fond lavande, teintée ambre si élément actif. */
+function SectionCard({ children, highlight }: { children: React.ReactNode; highlight?: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-0.5 rounded-lg bg-[#2F3EA8] px-1 py-1.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20 sm:flex-row sm:items-center sm:gap-2 sm:px-2.5 sm:py-2">
-      {Arrow && <Arrow className="hidden size-5 shrink-0 text-white lg:block" strokeWidth={3} aria-hidden />}
-      <div className="min-w-0 text-center sm:flex-1 sm:text-center">
-        <p className="truncate text-[8px] font-extrabold uppercase tracking-[0.04em] text-white sm:text-[11px] sm:tracking-[0.08em]">{label}</p>
-        <p className="hidden truncate text-[8px] font-semibold uppercase tracking-wider text-white/55 sm:block">{sub}</p>
-      </div>
-      <span className="flex size-7 shrink-0 flex-col items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15 sm:size-9">
-        <Icon className="hidden size-3 text-white/60 sm:block" strokeWidth={2.5} aria-hidden />
-        <span className="text-xs font-black leading-none text-white sm:text-sm">{value}</span>
-      </span>
-    </div>
+    <section
+      className={cn(
+        'space-y-2.5 rounded-2xl border p-4 shadow-sm transition-colors',
+        highlight ? 'border-[#F59E0B]/50 bg-[#FFF8EB] ring-2 ring-[#F59E0B]/25' : 'border-[#A855F7]/10 bg-white',
+      )}
+    >
+      {children}
+    </section>
   )
 }
 
-/** Ligne d'activité — barre de signalétique secondaire. */
-function SignRow({
-  children, highlight,
-}: {
-  children: React.ReactNode
-  highlight?: boolean
-}) {
+/** Ligne d'activité — carte claire, teintée ambre si l'élément est nouveau/pending. */
+function ActivityRow({ children, highlight }: { children: React.ReactNode; highlight?: boolean }) {
   return (
-    <div className={cn(
-      'flex items-center gap-3 rounded-md px-3 py-2 shadow-[0_2px_0_rgba(19,28,78,0.08)] ring-1',
-      highlight ? 'bg-[#FFFBEB] ring-2 ring-[#F59E0B]' : 'bg-white ring-[#2F3EA8]/15',
-    )}>
+    <div
+      className={cn(
+        'flex items-center gap-3 rounded-xl border px-3 py-2 transition-colors',
+        highlight ? 'border-[#F59E0B]/45 bg-[#FFF6E0]' : 'border-[#ECE1F8] bg-[#FAF7FD]',
+      )}
+    >
       {children}
     </div>
   )
 }
 
-/** État vide — flèche + message discret, façon « volet sans trafic ». */
-function SignEmpty({ text }: { text: string }) {
+/** État vide — bordure pointillée violette discrète. */
+function EmptyState({ text }: { text: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#2F3EA8]/25 px-3 py-4">
-      <ChevronRight className="size-4 text-[#2F3EA8]/35" aria-hidden />
-      <p className="text-[11px] font-bold uppercase tracking-widest text-[#2F3EA8]/55">{text}</p>
-      <ChevronRight className="size-4 text-[#2F3EA8]/35" aria-hidden />
+    <div className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#A855F7]/25 px-3 py-4">
+      <p className="text-[10px] font-bold uppercase tracking-widest text-[#8A94B8]">{text}</p>
+    </div>
+  )
+}
+
+/** Carte KPI — style module du dashboard (verre violet + carré d'icône coloré). */
+function KpiCard({ icon: Icon, color, label, value, sub, blink, fast }: {
+  icon: React.ElementType
+  color: string
+  label: string
+  value: string | number
+  sub: string
+  blink?: boolean
+  fast?: boolean
+}) {
+  const active = typeof value === 'number' && value > 0
+  return (
+    <div
+      className={cn(
+        'relative flex flex-col gap-2.5 overflow-hidden rounded-2xl border p-3.5 backdrop-blur-xl',
+        active && blink
+          ? cn('hotel-alert-blink text-white', fast && 'hotel-alert-blink-fast')
+          : 'border-[#A855F7]/10 bg-[#1E1235]/80',
+      )}
+    >
+      {/* Halo coloré (comme les cartes modules du dashboard) */}
+      <div aria-hidden className="pointer-events-none absolute -right-8 -top-8 size-20 rounded-full opacity-30 blur-2xl" style={{ backgroundColor: color }} />
+      <div
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl shadow-md"
+        style={{ backgroundColor: `${color}22`, color, boxShadow: `0 6px 16px -6px ${color}66` }}
+      >
+        <Icon className="size-4.5" />
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-[11px] font-bold text-white">{label}</p>
+        <p className="mt-0.5 text-2xl font-black leading-tight" style={{ color }}>{value}</p>
+        <p className="mt-0.5 truncate text-[10px] text-white/55">{sub}</p>
+      </div>
     </div>
   )
 }
@@ -328,7 +337,8 @@ function SignEmpty({ text }: { text: string }) {
 export default function HotelWallboardAdmin() {
   const [data, setData] = useState<WallboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [clock, setClock] = useState(new Date())
+  // null côté SSR → évite le mismatch d'hydratation (heure serveur ≠ heure client)
+  const [clock, setClock] = useState<Date | null>(null)
   const [soundOn, setSoundOn] = useState(() => {
     try { return localStorage.getItem('hotel_admin_sound') === '1' } catch { return false }
   })
@@ -484,8 +494,13 @@ export default function HotelWallboardAdmin() {
   }, [poll])
 
   useEffect(() => {
+    // Premier affichage après paint (setState async — règle set-state-in-effect)
+    const raf = requestAnimationFrame(() => setClock(new Date()))
     const t = setInterval(() => setClock(new Date()), 1000)
-    return () => clearInterval(t)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearInterval(t)
+    }
   }, [])
 
   const toggleSound = () => {
@@ -509,12 +524,13 @@ export default function HotelWallboardAdmin() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#EEF1F9]">
-        <div className="flex items-center gap-3 rounded-lg bg-[#2F3EA8] px-6 py-3 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
-          <ArrowRight className="size-6 text-white" strokeWidth={3} />
-          <span className="text-sm font-extrabold uppercase tracking-[0.2em] text-white">Chargement du wallboard</span>
-          <span className="flex size-9 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15">
+      <div className="dash-rounded flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F3EFFA]">
+        <div className="flex items-center gap-3 rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 px-6 py-3 shadow-lg shadow-[#A855F7]/20 backdrop-blur-xl">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED]">
             <Loader2 className="size-5 animate-spin text-white" />
+          </span>
+          <span className="font-serif text-sm font-bold text-white" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+            Chargement du wallboard…
           </span>
         </div>
       </div>
@@ -523,9 +539,8 @@ export default function HotelWallboardAdmin() {
 
   return (
     // dash-rounded : globals.css force --radius-* à 0px (thème dashboards) ;
-    // ce wrapper restaure les arrondis des panneaux signalétiques.
-    <div className="dash-rounded flex min-h-screen flex-col text-[#1D2B64]"
-      style={{ background: `linear-gradient(180deg, ${PAGE_BG} 0%, ${PAGE_BG_2} 100%)` }}>
+    // ce wrapper restaure les arrondis des cartes.
+    <div className="dash-rounded flex min-h-screen flex-col bg-[#F3EFFA] text-[#1D2B64]">
 
       {/* ================= Bannière escalade — tâches > 10 min sans réaction ================= */}
       {escalations.length > 0 && (
@@ -543,123 +558,122 @@ export default function HotelWallboardAdmin() {
         </div>
       )}
 
-      {/* Bannière de notification flottante — panneau directionnel « NEW » */}
+      {/* ================= Bannière de notification flottante — verre violet ================= */}
       {notification && (
         <div className="fixed left-1/2 top-16 z-50 w-[min(92vw,560px)] -translate-x-1/2">
-          <div className="flex items-center gap-3 rounded-lg bg-[#3D4EC9] px-4 py-3 shadow-[0_10px_30px_rgba(19,28,78,0.35)] ring-2 ring-[#F59E0B]">
-            <ArrowUpRight className="size-6 shrink-0 text-white" strokeWidth={3} aria-hidden />
-            <p className="min-w-0 flex-1 truncate text-center text-sm font-extrabold uppercase tracking-wider text-white">
+          <div className="flex items-center gap-3 rounded-2xl border border-[#A855F7]/30 bg-[#1A0B2E]/90 px-4 py-3 shadow-xl shadow-[#A855F7]/25 backdrop-blur-xl">
+            <BellRing className="size-6 shrink-0 text-[#C084FC]" />
+            <p className="min-w-0 flex-1 text-center text-sm font-bold text-white">
               {notification}
             </p>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15">
-              <BellRing className="size-5 animate-pulse text-[#F59E0B]" strokeWidth={2.4} />
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED]">
+              <BellRing className="size-4 animate-pulse text-white" />
             </span>
           </div>
         </div>
       )}
 
-      {/* ================= Header ================= */}
-      <header className="border-b border-[#131C4E]/10 bg-white/85 px-3 py-2 backdrop-blur sm:px-6 sm:py-3">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            {/* Panneau-titre façon « DEPARTURES » */}
-            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-[#2F3EA8] px-2 py-1.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20 sm:px-3 sm:py-2 sm:gap-3">
-              <ArrowUpRight className="size-5 shrink-0 text-white sm:size-7" strokeWidth={3} aria-hidden />
-              <div className="min-w-0 text-center">
-                <h1 className="truncate text-xs font-extrabold uppercase tracking-[0.12em] text-white sm:text-lg sm:tracking-[0.18em]">
+      {/* ================= Header — hero glassmorphique violet (dashboard) ================= */}
+      <header className="px-3 pt-4 sm:px-6">
+        <section className="relative overflow-hidden rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 p-5 backdrop-blur-xl sm:p-6">
+          {/* Décor : blobs gradient comme le hero du dashboard */}
+          <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-gradient-to-br from-[#A855F7]/40 via-[#7C3AED]/20 to-transparent blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-20 right-24 size-40 rounded-full bg-gradient-to-tr from-[#EC4899]/30 to-transparent blur-3xl" />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Gauche : médaillon circulaire + titre serif */}
+            <div className="flex items-center gap-4">
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-white shadow-lg shadow-[#A855F7]/30 ring-2 ring-white/10 sm:size-16">
+                <LayoutDashboard className="size-6 sm:size-7" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-serif text-xl font-bold leading-tight text-white sm:text-2xl" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
                   Supervision Hôtelière
                 </h1>
-                <p className="truncate text-[8px] font-bold uppercase tracking-[0.2em] text-white/60 sm:text-[10px] sm:tracking-[0.25em]">
-                  HotelHub · Wallboard Admin
+                <p className="mt-1 text-xs text-white/70 sm:text-sm">HotelHub · Wallboard Admin — Réception</p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#06B6D4] sm:text-[11px]">
+                  <span className="relative flex size-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#06B6D4] opacity-75" />
+                    <span className="relative inline-flex size-1.5 rounded-full bg-[#06B6D4]" />
+                  </span>
+                  Système actif · mise à jour toutes les 5 s
                 </p>
               </div>
-              <IconSquare icon={LayoutDashboard} className="hidden sm:flex size-11" />
+            </div>
+            {/* Droite : horloge + contrôles */}
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <div className="text-left sm:text-right">
+                <p className="text-xl font-extrabold tabular-nums leading-tight text-white sm:text-3xl">{clock ? clock.toLocaleTimeString('fr-FR') : '--:--:--'}</p>
+                <p className="text-[10px] font-semibold text-white/60">
+                  {clock ? clock.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : ''}
+                </p>
+              </div>
+              <button
+                onClick={toggleFullscreen}
+                className="flex size-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 transition hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white"
+                title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              >
+                {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+              </button>
+              <button
+                onClick={toggleSound}
+                className={cn(
+                  'flex size-10 items-center justify-center rounded-xl border transition',
+                  soundOn ? 'border-[#A855F7]/40 bg-[#7C3AED] text-white' : 'border-white/10 bg-white/5 text-white/70 hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white',
+                )}
+                title={soundOn ? 'Désactiver le son' : 'Activer le son'}
+                aria-label={soundOn ? 'Désactiver le son' : 'Activer le son'}
+              >
+                {soundOn ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+              </button>
             </div>
           </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="text-right">
-              <p className="text-lg font-black tabular-nums tracking-wider text-[#1D2B64] sm:text-3xl">{clock.toLocaleTimeString('fr-FR')}</p>
-              <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#1D2B64]/55 sm:text-[10px] sm:tracking-[0.2em]">
-                {clock.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}
-              </p>
-            </div>
-            {/* Boutons = carrés d'icônes sombres, cohérents avec la signalétique */}
-            <button
-              onClick={toggleFullscreen}
-              className="flex size-10 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-[#131C4E]/15 transition-colors hover:bg-[#2F3EA8]"
-              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-              aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-            >
-              {isFullscreen ? <Minimize className="size-5 text-white" /> : <Maximize className="size-5 text-white" />}
-            </button>
-            <button
-              onClick={toggleSound}
-              className={cn(
-                'flex size-10 items-center justify-center rounded-md ring-1 transition-colors',
-                soundOn ? 'bg-[#2F3EA8] ring-[#131C4E]/20' : 'bg-[#0A0F2E] ring-[#131C4E]/15 hover:bg-[#2F3EA8]',
-              )}
-              title={soundOn ? 'Désactiver le son' : 'Activer le son'}
-              aria-label={soundOn ? 'Désactiver le son' : 'Activer le son'}
-            >
-              {soundOn ? <Volume2 className="size-5 text-white" /> : <VolumeX className="size-5 text-white" />}
-            </button>
-          </div>
-        </div>
+        </section>
       </header>
 
-      {/* ================= Bandeau KPI — panneaux directionnels ================= */}
-      <div className="border-b border-[#131C4E]/10 bg-white/55 px-2 py-2 sm:px-6 sm:py-3">
-        <div className="mx-auto grid max-w-[1600px] grid-cols-4 gap-1.5 sm:gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
-          <SignKPI arrow={ArrowUp} icon={UtensilsCrossed} label="Commandes" value={data?.pendingOrders ?? 0} sub="en attente" />
-          <SignKPI arrow={ArrowDownRight} icon={UtensilsCrossed} label="Préparation" value={data?.preparingOrders ?? 0} sub="en cuisine" />
-          <SignKPI arrow={ArrowRight} icon={Bell} label="Demandes" value={data?.activeRequests ?? 0} sub="actives" />
-          <SignKPI arrow={ArrowUpRight} icon={BellRing} label="Notifications" value={data?.newAlerts ?? 0} sub="non traitées" />
-          <SignKPI arrow={ArrowDownLeft} icon={AlertTriangle} label="Incidents" value={data?.unresolvedIncidents ?? 0} sub="non résolus" />
-          <SignKPI arrow={null} icon={MessageCircle} label="Conciergerie" value={data?.unreadConciergeMessages ?? 0} sub="non lus" />
-          <SignKPI arrow={ArrowUpLeft} icon={CalendarCheck} label="Réservations" value={data?.pendingBookings ?? 0} sub="à confirmer" />
-          <SignKPI arrow={ArrowUpLeft} icon={Star} label="Satisfaction" value={data?.todayStats?.avgStars ?? '—'} sub={`${data?.todayStats?.feedbacksToday ?? 0} avis`} />
+      {/* ================= Bandeau KPI — cartes modules (verre violet) ================= */}
+      <div className="px-3 pt-5 sm:px-6">
+        <div className="mx-auto grid max-w-[1600px] grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          <KpiCard icon={UtensilsCrossed} color={COLOR_CORAIL} label="Commandes" value={data?.pendingOrders ?? 0} sub="en attente" />
+          <KpiCard icon={UtensilsCrossed} color={COLOR_AMBER} label="Préparation" value={data?.preparingOrders ?? 0} sub="en cuisine" />
+          <KpiCard icon={Bell} color={COLOR_VIOLET} label="Demandes" value={data?.activeRequests ?? 0} sub="actives" blink />
+          <KpiCard icon={BellRing} color={COLOR_TURQUOISE} label="Notifications" value={data?.newAlerts ?? 0} sub="non traitées" blink fast />
+          <KpiCard icon={AlertTriangle} color={COLOR_RED} label="Incidents" value={data?.unresolvedIncidents ?? 0} sub="non résolus" blink fast />
+          <KpiCard icon={MessageCircle} color={COLOR_PINK} label="Conciergerie" value={data?.unreadConciergeMessages ?? 0} sub="non lus" />
+          <KpiCard icon={CalendarCheck} color={COLOR_EMERALD} label="Réservations" value={data?.pendingBookings ?? 0} sub="à confirmer" />
+          <KpiCard icon={Star} color={COLOR_GOLD} label="Satisfaction" value={data?.todayStats?.avgStars ?? '—'} sub={`${data?.todayStats?.feedbacksToday ?? 0} avis`} />
         </div>
       </div>
 
       {/* ================= Grille principale ================= */}
-      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-3 p-2 sm:gap-5 sm:p-6 lg:grid-cols-2">
+      <main className="mx-auto grid w-full max-w-[1600px] flex-1 gap-4 p-3 sm:gap-5 sm:p-6 lg:grid-cols-2">
         {/* ---------- Colonne gauche ---------- */}
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Notifications client (appels serveur / barman / réception / urgence) */}
-          <section className={cn(
-            'space-y-2.5 rounded-xl p-3 ring-1',
-            data && (data.newAlerts ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white ring-[#131C4E]/10',
-          )}>
-            <SignPanel
-              arrow={ArrowUpRight}
-              icon={BellRing}
-              label="Notifications client"
-              count={data?.newAlerts ?? 0}
-              alert={!!data && (data.newAlerts ?? 0) > 0}
-            />
+          <SectionCard highlight={!!data && (data.newAlerts ?? 0) > 0}>
+            <SectionHead icon={BellRing} color={COLOR_TURQUOISE} label="Notifications client" count={data?.newAlerts ?? 0} />
             <div className="space-y-2">
               {(data?.recentAlerts ?? []).slice(0, 8).map((a) => {
                 const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
                 const isNew = a.status === 'new'
                 return (
-                  <SignRow key={a.id} highlight={isNew}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: info.color }} aria-hidden />
+                  <ActivityRow key={a.id} highlight={isNew}>
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: info.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
                         {isNew && (
-                          <span className="animate-pulse rounded-sm bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-black tracking-widest text-white">
+                          <span className="animate-pulse rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-black tracking-widest text-white">
                             NOUVEAU
                           </span>
                         )}
                       </p>
-                      <p className="text-[10px] font-semibold text-[#1D2B64]/60">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
+                      <p className="text-[10px] font-semibold text-[#8A94B8]">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
                     </div>
                     {isNew ? (
                       <button
                         onClick={() => ackAlert(a.id)}
-                        className="flex shrink-0 items-center gap-1 rounded-md bg-[#131C4E] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-[0_2px_0_rgba(19,28,78,0.35)] transition-transform hover:scale-[1.04]"
+                        className="flex shrink-0 items-center gap-1 rounded-lg bg-[#7C3AED] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-widest text-white shadow-sm shadow-[#7C3AED]/40 transition-transform hover:scale-[1.04]"
                         title="Marquer comme pris en charge"
                       >
                         <Check className="size-3.5" strokeWidth={3} /> Vu
@@ -667,186 +681,172 @@ export default function HotelWallboardAdmin() {
                     ) : (
                       <Check className="size-4 shrink-0 text-emerald-600" strokeWidth={3} aria-hidden />
                     )}
-                  </SignRow>
+                  </ActivityRow>
                 )
               })}
-              {(data?.recentAlerts ?? []).length === 0 && <SignEmpty text="Aucune notification client" />}
+              {(data?.recentAlerts ?? []).length === 0 && <EmptyState text="Aucune notification client" />}
             </div>
-          </section>
+          </SectionCard>
 
           {/* Commandes */}
-          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={ArrowRight} icon={UtensilsCrossed} label="Commandes récentes" />
+          <SectionCard>
+            <SectionHead icon={UtensilsCrossed} color={COLOR_CORAIL} label="Commandes récentes" />
             <div className="space-y-2">
               {(data?.recentOrders ?? []).slice(0, 8).map((o) => {
                 const st = ORDER_STATUS[o.status] ?? { label: o.status, color: '#999' }
                 return (
-                  <SignRow key={o.id} highlight={o.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
+                  <ActivityRow key={o.id} highlight={o.status === 'pending'}>
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {o.orderRef} · {LOC_LABELS[o.loc] ?? o.loc} {o.locRef}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{o.guestName ?? '—'} · {timeAgo(o.createdAt)}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{o.guestName ?? '—'} · {timeAgo(o.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
+                    <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
                     <span className="w-24 shrink-0 text-right text-xs font-black tabular-nums text-[#1D2B64]">{formatFCFA(o.total)}</span>
-                  </SignRow>
+                  </ActivityRow>
                 )
               })}
-              {(data?.recentOrders ?? []).length === 0 && <SignEmpty text="Aucune commande" />}
+              {(data?.recentOrders ?? []).length === 0 && <EmptyState text="Aucune commande" />}
             </div>
-          </section>
+          </SectionCard>
 
           {/* Demandes de service */}
-          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={ArrowDownRight} icon={Bell} label="Demandes de service" />
+          <SectionCard>
+            <SectionHead icon={Bell} color={COLOR_VIOLET} label="Demandes de service" />
             <div className="space-y-2">
               {(data?.recentRequests ?? []).slice(0, 6).map((r) => {
                 const st = REQUEST_STATUS[r.status] ?? { label: r.status, color: '#999' }
                 return (
-                  <SignRow key={r.id} highlight={r.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
+                  <ActivityRow key={r.id} highlight={r.status === 'pending'}>
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{r.requestRef} · {REQUEST_TYPE_LABELS[r.type] ?? r.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
+                    <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
-                  </SignRow>
+                  </ActivityRow>
                 )
               })}
-              {(data?.recentRequests ?? []).length === 0 && <SignEmpty text="Aucune demande" />}
+              {(data?.recentRequests ?? []).length === 0 && <EmptyState text="Aucune demande" />}
             </div>
-          </section>
+          </SectionCard>
         </div>
 
         {/* ---------- Colonne droite ---------- */}
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Signalements */}
-          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={ArrowDownLeft} icon={AlertTriangle} label="Signalements" count={data?.unresolvedIncidents ?? 0} alert={!!data && (data.unresolvedIncidents ?? 0) > 0} />
+          <SectionCard highlight={!!data && (data.unresolvedIncidents ?? 0) > 0}>
+            <SectionHead icon={AlertTriangle} color={COLOR_RED} label="Signalements" count={data?.unresolvedIncidents ?? 0} />
             <div className="space-y-2">
               {(data?.recentIncidents ?? []).slice(0, 6).map((i) => {
                 const st = REQUEST_STATUS[i.status] ?? { label: i.status, color: '#999' }
                 return (
-                  <SignRow key={i.id} highlight={i.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
+                  <ActivityRow key={i.id} highlight={i.status === 'pending'}>
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{i.incidentRef} · {INCIDENT_TYPE_LABELS[i.type] ?? i.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
+                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
+                    <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
-                  </SignRow>
+                  </ActivityRow>
                 )
               })}
-              {(data?.recentIncidents ?? []).length === 0 && <SignEmpty text="Aucun incident" />}
+              {(data?.recentIncidents ?? []).length === 0 && <EmptyState text="Aucun incident" />}
             </div>
-          </section>
+          </SectionCard>
 
           {/* Conciergerie */}
-          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={null} icon={MessageCircle} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} alert={!!data && (data.unreadConciergeMessages ?? 0) > 0} />
+          <SectionCard highlight={!!data && (data.unreadConciergeMessages ?? 0) > 0}>
+            <SectionHead icon={MessageCircle} color={COLOR_PINK} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} />
             <div className="space-y-2">
               {(data?.recentMessages ?? []).slice(0, 6).map((m) => (
-                <SignRow key={m.id} highlight={!m.read}>
-                  <span className={cn('size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10', m.read ? 'bg-[#131C4E]/25' : 'bg-[#06B6D4]')} aria-hidden />
+                <ActivityRow key={m.id} highlight={!m.read}>
+                  <span className={cn('size-2.5 shrink-0 rounded-full', m.read ? 'bg-[#C4B5FD]' : 'bg-[#7C3AED]')} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-[#1D2B64]">{m.message}</p>
-                    <p className="text-[10px] font-semibold text-[#1D2B64]/60">{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
+                    <p className="text-[10px] font-semibold text-[#8A94B8]">{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
                   </div>
                   {!m.read && (
-                    <span className="shrink-0 rounded-sm bg-[#06B6D4]/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#0E7490]">
+                    <span className="shrink-0 rounded-full bg-[#7C3AED]/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#6D28D9]">
                       Non lu
                     </span>
                   )}
-                </SignRow>
+                </ActivityRow>
               ))}
-              {(data?.recentMessages ?? []).length === 0 && <SignEmpty text="Aucun message" />}
+              {(data?.recentMessages ?? []).length === 0 && <EmptyState text="Aucun message" />}
             </div>
-          </section>
+          </SectionCard>
 
           {/* Réservations restaurant — passent par le wallboard (réception / maître d'hôtel) */}
-          <section className={cn(
-            'space-y-2.5 rounded-xl p-3 ring-1',
-            (data?.pendingBookings ?? 0) > 0 ? 'bg-[#F59E0B]/10 ring-2 ring-[#F59E0B]/60' : 'bg-white ring-[#131C4E]/10',
-          )}>
-            <SignPanel
-              arrow={ArrowDown}
-              icon={CalendarCheck}
-              label="Réservations restaurant"
-              count={data?.pendingBookings ?? 0}
-              alert={(data?.pendingBookings ?? 0) > 0}
-            />
+          <SectionCard highlight={(data?.pendingBookings ?? 0) > 0}>
+            <SectionHead icon={CalendarCheck} color={COLOR_EMERALD} label="Réservations restaurant" count={data?.pendingBookings ?? 0} />
             <div className="space-y-2">
               {(data?.recentBookings ?? []).slice(0, 6).map((b) => {
                 const st = BOOKING_STATUS[b.status] ?? { label: b.status, color: '#999' }
                 return (
-                  <SignRow key={b.id} highlight={b.status === 'pending'}>
-                    <span className="size-2.5 shrink-0 rounded-full ring-2 ring-[#131C4E]/10" style={{ backgroundColor: st.color }} aria-hidden />
+                  <ActivityRow key={b.id} highlight={b.status === 'pending'}>
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
                         {b.bookingRef} · {b.guestName} · {b.partySize} couv.
                         {b.roomNumber ? ` · Ch. ${b.roomNumber}` : ''}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-[#1D2B64]/60">
+                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">
                         {b.preferredDate} · {b.preferredTime}{b.specialRequest ? ` · ${b.specialRequest}` : ''} · {timeAgo(b.createdAt)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
+                    <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
-                  </SignRow>
+                  </ActivityRow>
                 )
               })}
-              {(data?.recentBookings ?? []).length === 0 && <SignEmpty text="Aucune réservation" />}
+              {(data?.recentBookings ?? []).length === 0 && <EmptyState text="Aucune réservation" />}
             </div>
-          </section>
+          </SectionCard>
 
-          {/* Statistiques du jour — panneau récapitulatif */}
-          <section className="space-y-2.5 rounded-xl bg-white p-3 shadow-sm ring-1 ring-[#131C4E]/10">
-            <SignPanel arrow={ArrowDown} icon={Star} label="Aujourd'hui" />
+          {/* Statistiques du jour — récapitulatif */}
+          <SectionCard>
+            <SectionHead icon={Star} color={COLOR_GOLD} label="Aujourd'hui" />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
-                { label: 'Commandes', value: data?.todayStats?.ordersToday ?? 0, arrow: ArrowUp },
-                { label: 'Demandes', value: data?.todayStats?.requestsToday ?? 0, arrow: ArrowRight },
-                { label: 'Incidents', value: data?.todayStats?.incidentsToday ?? 0, arrow: ArrowDownLeft },
-                { label: 'Avis', value: data?.todayStats?.feedbacksToday ?? 0, arrow: ArrowUpRight },
-              ].map(({ label, value, arrow: Arrow }) => (
-                <div key={label} className="flex flex-col items-center gap-1 rounded-md bg-[#EEF1FA] px-2 py-3 ring-1 ring-[#2F3EA8]/15">
-                  <Arrow className="size-4 text-[#2F3EA8]" strokeWidth={3} aria-hidden />
+                { label: 'Commandes', value: data?.todayStats?.ordersToday ?? 0 },
+                { label: 'Demandes', value: data?.todayStats?.requestsToday ?? 0 },
+                { label: 'Incidents', value: data?.todayStats?.incidentsToday ?? 0 },
+                { label: 'Avis', value: data?.todayStats?.feedbacksToday ?? 0 },
+              ].map(({ label, value }) => (
+                <div key={label} className="flex flex-col items-center gap-1 rounded-xl bg-[#FAF7FD] px-2 py-3 ring-1 ring-[#A855F7]/15">
                   <span className="text-xl font-black tabular-nums text-[#1D2B64]">{value}</span>
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#1D2B64]/55">{label}</span>
+                  <span className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#8A94B8]">{label}</span>
                 </div>
               ))}
             </div>
-          </section>
+          </SectionCard>
         </div>
       </main>
 
-      {/* ================= Footer — panneau « revenus » ================= */}
-      <footer className="border-t border-[#131C4E]/10 bg-white/85 px-4 py-3 sm:px-6">
-        <div className="mx-auto max-w-[1600px]">
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg bg-[#2F3EA8] px-4 py-2.5 shadow-[0_3px_0_rgba(19,28,78,0.22)] ring-1 ring-[#131C4E]/20">
-            <ArrowRight className="size-5 shrink-0 text-white" strokeWidth={3} aria-hidden />
+      {/* ================= Footer — revenus du jour (verre violet) ================= */}
+      <footer className="px-3 pb-5 sm:px-6">
+        <div className="mx-auto max-w-[1600px] overflow-hidden rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 px-4 py-3 shadow-lg shadow-[#A855F7]/15 backdrop-blur-xl">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white sm:text-sm">
               Revenus du jour :
-              <strong className="ml-2 text-base font-black tracking-normal text-white sm:text-lg">
+              <strong className="ml-2 text-base font-black tracking-normal text-[#C084FC] sm:text-lg">
                 {formatFCFA(data?.todayStats?.revenueToday ?? 0)}
               </strong>
             </p>
-            <span className="hidden h-5 w-px bg-white/25 sm:block" aria-hidden />
+            <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden />
             <p className="text-[11px] font-bold uppercase tracking-widest text-white/70">
               {data?.todayStats?.ordersToday ?? 0} commandes · {data?.todayStats?.requestsToday ?? 0} demandes · {data?.todayStats?.incidentsToday ?? 0} incidents
             </p>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#0A0F2E] ring-1 ring-white/15">
-              <ArrowDown className="size-4 text-white" strokeWidth={3} aria-hidden />
-            </span>
           </div>
         </div>
       </footer>
