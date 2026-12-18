@@ -329,6 +329,67 @@ function paletteFor(theme: HotelTheme, mint = false): Palette {
   }
 }
 
+// ============================================================
+// Palettes dédiées au template « roomservice » (sous-vues)
+// ------------------------------------------------------------
+// Les sous-vues (conciergerie, services, menu, séjour…) sont rendues
+// DANS le wrapper .tpl-wrapper dont le fond est imposé par le template
+// (crème #FAF6EF). La palette classique (texte clair #E8DFF5) y devient
+// illisible — c'est elle qui rendait « bouton retour » et infos invisibles.
+// On fournit donc deux palettes alignées sur le design Room Service :
+//   • claire — crème/violet (cartes blanches, texte #241634, accents #7C3AED)
+//   • sombre — violet nuit #160D26 (identique au mode sombre de la home)
+// ============================================================
+const RS_LIGHT_PALETTE: Palette = {
+  page: 'bg-[#FAF6EF] text-[#241634]',
+  header: 'bg-[#FAF6EF]/95 backdrop-blur-md border-b border-[#ECE4D4]',
+  card: 'bg-white border border-[#EDE6DA] shadow-sm',
+  cardSoft: 'bg-[#F4EEE2] border border-[#EDE6DA]',
+  textMain: 'text-[#241634]',
+  textSoft: 'text-[#6E655B]',
+  textFaint: 'text-[#A39780]',
+  input: 'bg-white border-[#D9CFC0] text-[#241634] placeholder:text-[#A39780]',
+  chip: 'bg-[#F1EADC] text-[#5B4A73]',
+  chipOn: 'bg-[#7C3AED] text-white',
+  footer: 'bg-[#FAF6EF]/95 backdrop-blur-md border-t border-[#ECE4D4]',
+  overlayFrom: 'from-[#241634] via-[#241634]/45 to-transparent',
+  divider: 'border-[#ECE4D4]',
+  btnTurquoise: 'bg-[#7C3AED] text-white hover:bg-[#6D28D9]',
+  btnDark: 'bg-[#241634] text-white hover:bg-[#3A2A58]',
+  btnOutline: 'border-[#7C3AED]/30 bg-transparent text-[#241634] hover:bg-[#7C3AED]/10',
+}
+const RS_DARK_PALETTE: Palette = {
+  page: 'bg-[#160D26] text-[#F5F0FA]',
+  header: 'bg-[#160D26]/95 backdrop-blur-md border-b border-[#2E1F47]',
+  card: 'bg-[#1F1433] border border-[#31214E] shadow-sm',
+  cardSoft: 'bg-[#241738] border border-[#31214E]',
+  textMain: 'text-[#F5F0FA]',
+  textSoft: 'text-[#B9AECB]',
+  textFaint: 'text-[#7E7194]',
+  input: 'bg-white/[0.06] border-[#3A2A58] text-[#F5F0FA] placeholder:text-[#7E7194]',
+  chip: 'bg-[#241738] text-[#EDE6F7]',
+  chipOn: 'bg-[#A855F7] text-white',
+  footer: 'bg-[#160D26]/95 backdrop-blur-md border-t border-[#2E1F47]',
+  overlayFrom: 'from-[#160D26] via-[#160D26]/45 to-transparent',
+  divider: 'border-[#2E1F47]',
+  btnTurquoise: 'bg-[#A855F7] text-white hover:bg-[#C084FC]',
+  btnDark: 'bg-[#2D1B4E] text-white hover:bg-[#3D2B5E]',
+  btnOutline: 'border-[#A855F7]/30 bg-transparent text-[#F5F0FA] hover:bg-[#A855F7]/10',
+}
+// Variables CSS du wrapper .tpl-wrapper en roomservice + mode sombre —
+// le fond crème du template bascule en violet nuit (cohérent avec la home).
+const RS_DARK_CSS_VARS: Record<string, string> = {
+  '--tpl-bg': '#160D26',
+  '--tpl-bg-gradient': 'linear-gradient(180deg, #160D26, #1D1130, #160D26)',
+  '--tpl-card': '#1F1433',
+  '--tpl-card-border': 'rgba(168, 85, 247, 0.18)',
+  '--tpl-text': '#F5F0FA',
+  '--tpl-text-soft': 'rgba(245, 240, 250, 0.6)',
+  '--tpl-accent': '#A855F7',
+  '--tpl-accent-hover': '#C084FC',
+  '--tpl-shadow': '0 8px 32px rgba(0, 0, 0, 0.45)',
+}
+
 /** Image intelligente : chaîne de secours — jamais d'image cassée. */
 function SmartImg({ sources, alt, className, imgClassName }: {
   sources: string[]
@@ -873,8 +934,23 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   const t = makeHotelT(lang)
   // Thème sombre / clair — persisté, sombre par défaut (design resort)
   const [theme, setTheme] = useState<HotelTheme>('dark')
+  // Un thème a-t-il déjà été choisi par le visiteur ? (pour le défaut clair roomservice)
+  const savedThemeRef = useRef(false)
   const mint = config?.qrTheme === 'mint'
-  const p = useMemo(() => paletteFor(theme, mint), [theme, mint])
+  // Template de design actif — calculé TÔT pour piloter la palette des
+  // sous-vues via le contexte de thème (et le routing des templates).
+  const tplId = (() => {
+    const v = config?.designTemplate
+    if (v === 'editorial' || v === 'artisan' || v === 'beauty' || v === 'roomservice') return v
+    return 'classic'
+  })()
+  // Palette des sous-vues : pour le template roomservice, la palette
+  // classique (texte clair sur fond sombre) devient illisible sur le fond
+  // crème / violet nuit du wrapper — on utilise les palettes dédiées.
+  const p = useMemo(
+    () => (tplId === 'roomservice' ? (theme === 'dark' ? RS_DARK_PALETTE : RS_LIGHT_PALETTE) : paletteFor(theme, mint)),
+    [tplId, theme, mint],
+  )
   // Splash d'introduction — hold (chargement) → ready (bouton ENTRER
   // affiché, le splash attend le clic du client) → out (fondu 500 ms)
   // → gone (démonté). L'app ne s'ouvre jamais automatiquement.
@@ -949,7 +1025,10 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   useEffect(() => {
     try {
       const saved = localStorage.getItem('hotel_theme')
-      if (saved === 'dark' || saved === 'light') setTheme(saved)
+      if (saved === 'dark' || saved === 'light') {
+        savedThemeRef.current = true
+        setTheme(saved)
+      }
     } catch { /* ignore */ }
   }, [])
   const changeLang = (l: HotelLang) => {
@@ -995,6 +1074,10 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         if (json.data.hotel) {
           try { localStorage.setItem(`hotel_cfg_${qrToken}`, JSON.stringify(json.data.hotel)) } catch { /* ignore */ }
         }
+        // Template roomservice — la signature est le crème : si le visiteur
+        // n'a jamais choisi de thème, on démarre en mode clair (design fidèle
+        // à la page reproduite). Le bouton sombre/clair reste disponible.
+        if (json.data.hotel?.designTemplate === 'roomservice' && !savedThemeRef.current) setTheme('light')
         setLocation(json.data.location ?? null)
         setFlashAlerts(json.data.activeFlashAlerts ?? [])
         // Voix Aminata — message d'accueil contextuel multilingue,
@@ -1068,18 +1151,16 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
   // artisan   : cream + crimson + bottom tab bar (warm marketplace)
   // beauty    : cream + black + sparkles ✦ (luxury minimalism)
   // roomservice : cream + violet + Georgia (design page visiteur)
+  // NOTE : tplId et la palette p sont calculés plus haut (avant le
+  // return) pour piloter header/footer/wrapper ET les sous-vues.
   const tpl = getTemplate(config.designTemplate)
-  const tplStyle = Object.entries(tpl.cssVars).reduce<CSSProperties>(
-    (acc, [k, v]) => ({ ...acc, [k]: v }),
-    {},
-  )
-  // Template de design actif (classic/editorial/artisan/beauty/roomservice)
-  // — défini ici (avant le return) car utilisé dans le wrapper principal
-  //   (header, footer, main padding) et dans le routing des templates.
-  const tplId = (() => {
-    const v = config.designTemplate
-    if (v === 'editorial' || v === 'artisan' || v === 'beauty' || v === 'roomservice') return v
-    return 'classic'
+  const tplStyle = (() => {
+    const vars: Record<string, string> = { ...tpl.cssVars }
+    // roomservice + mode sombre → le fond du wrapper bascule en violet nuit
+    if (tplId === 'roomservice' && theme === 'dark') {
+      Object.assign(vars, RS_DARK_CSS_VARS)
+    }
+    return vars as CSSProperties
   })()
 
   return (
@@ -9365,15 +9446,11 @@ function RoomServiceHome({ config, location, qrToken, greeting, setView }: {
   const [qSentRef, setQSentRef] = useState<string | null>(null)
   const [qError, setQError] = useState<string | null>(null)
 
-  // Thème clair / sombre — persisté, bouton dans l'en-tête
-  const [vDark, setVDark] = useState(() => {
-    try { return localStorage.getItem('hotel_room_dark') === '1' } catch { return false }
-  })
-  const toggleDark = () => {
-    const nv = !vDark
-    setVDark(nv)
-    try { localStorage.setItem('hotel_room_dark', nv ? '1' : '0') } catch { /* ignore */ }
-  }
+  // Thème clair / sombre — PARTAGÉ avec toute l'app (home + sous-vues)
+  // via le contexte de thème : un seul bouton bascule tout, persisté
+  // (avant : état local « hotel_room_dark » désynchronisé des sous-vues).
+  const { theme: rsTheme, toggle: toggleDark } = useContext(HotelThemeCtx)
+  const vDark = rsTheme === 'dark'
 
   // Chargement : spécialités du chef (menu) + événements publics
   useEffect(() => {
