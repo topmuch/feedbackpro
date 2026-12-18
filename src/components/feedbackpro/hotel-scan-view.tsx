@@ -589,6 +589,35 @@ function PremiumImageCard({
 }
 
 // ============================================================
+// SafeImg — image résiliente avec chaîne de secours
+// ------------------------------------------------------------
+// Essaie chaque src dans l'ordre (onError → suivante). Si toutes
+// échouent (URL morte, fichier supprimé du conteneur après redéploiement,
+// photo 404…), affiche `fallback` au lieu du pictogramme cassé du
+// navigateur. Utilisé pour les logos hôtel et les photos du QR Hôtel.
+// ============================================================
+
+function SafeImg({ srcs, alt, className, fallback }: {
+  srcs: Array<string | null | undefined>
+  alt: string
+  className?: string
+  fallback: ReactNode
+}) {
+  const list = useMemo(() => srcs.filter((s): s is string => Boolean(s)), [srcs])
+  const [idx, setIdx] = useState(0)
+  if (list.length === 0 || idx >= list.length) return <>{fallback}</>
+  return (
+    <img
+      src={list[idx]}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      onError={() => setIdx((i) => i + 1)}
+    />
+  )
+}
+
+// ============================================================
 // HotelSplash — écran d'introduction affiché à l'ouverture du QR
 // ------------------------------------------------------------
 // Bannière floue de l'hôtel + logo + nom bicolore. Deux habillages :
@@ -634,13 +663,25 @@ function HotelSplash({ config, mint, phase, onEnter }: {
 
       {/* Contenu central */}
       <div className="relative flex flex-col items-center px-8 text-center">
-        {/* Logo — affiché CARRÉMENT (sans cercle ni anneau), agrandi */}
+        {/* Logo — affiché CARRÉMENT (sans cercle ni anneau), agrandi.
+            Si le fichier logo est introuvable → initiale élégante. */}
         {config?.logoUrl ? (
-          <img
-            src={config.logoUrl}
+          <SafeImg
+            srcs={[config.logoUrl]}
             alt={`Logo ${config.name}`}
-            className="size-44 rounded-[2rem] drop-shadow-2xl ring-1 ring-white/20"
-            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+            className="size-44 rounded-[2rem] object-cover drop-shadow-2xl ring-1 ring-white/20"
+            fallback={
+              <div
+                className={cn(
+                  'flex size-44 items-center justify-center overflow-hidden rounded-[2rem] shadow-2xl ring-1 ring-white/20 transition',
+                  mint ? 'bg-white/85' : 'bg-white/10 backdrop-blur-md',
+                )}
+              >
+                <span className="text-7xl font-black" style={{ color: accent }}>
+                  {(config?.name || 'H').charAt(0).toUpperCase()}
+                </span>
+              </div>
+            }
           />
         ) : (
           <div
@@ -1052,12 +1093,21 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
         <header className={cn('sticky top-0 z-40 px-4 py-3 shadow-md', p.header)}>
           <div className="mx-auto flex max-w-md items-center justify-between gap-2">
             {/* Logo de l'hôtel (paramétrable dans Paramètres du dashboard) —
-                fallback élégant : initiale de l'hôtel si aucun logo chargé */}
+                fallback élégant : initiale de l'hôtel si aucun logo chargé ou
+                si le fichier est introuvable (redéploiement conteneur) */}
             {config.logoUrl ? (
-              <img
-                src={config.logoUrl}
+              <SafeImg
+                srcs={[config.logoUrl]}
                 alt={`Logo ${config.name}`}
                 className="size-14 shrink-0 rounded-xl border border-white/15 bg-white/70 object-contain p-1"
+                fallback={
+                  <span
+                    aria-hidden
+                    className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2F3EA8] to-[#1E2A8C] text-base font-black text-white ring-1 ring-white/25"
+                  >
+                    {(config.name || 'H').charAt(0).toUpperCase()}
+                  </span>
+                }
               />
             ) : (
               <span
@@ -4322,8 +4372,8 @@ function ServiceRequests({ qrToken, location, onBack }: { qrToken: string; locat
     image: string
   }> = [
     { id: 'massage_relaxant', apiTreatment: 'massage', label: 'Massage relaxant', duration: 60, price: 25000, image: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=400&h=300&q=80&auto=format&fit=crop' },
-    { id: 'massage_profond', apiTreatment: 'massage', label: 'Massage profond', duration: 90, price: 35000, image: 'https://images.unsplash.com/photo-1600334089648-b0d9d30ff848?w=400&h=300&q=80&auto=format&fit=crop' },
-    { id: 'soin_visage', apiTreatment: 'facial', label: 'Soin du visage', duration: 45, price: 20000, image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed2d88f?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'massage_profond', apiTreatment: 'massage', label: 'Massage profond', duration: 90, price: 35000, image: 'https://images.unsplash.com/photo-1600334129128-685c5582fd35?w=400&h=300&q=80&auto=format&fit=crop' },
+    { id: 'soin_visage', apiTreatment: 'facial', label: 'Soin du visage', duration: 45, price: 20000, image: 'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=400&h=300&q=80&auto=format&fit=crop' },
     { id: 'gommage_corps', apiTreatment: 'other', label: 'Gommage corps', duration: 30, price: 15000, image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=400&h=300&q=80&auto=format&fit=crop' },
     { id: 'enveloppement_algues', apiTreatment: 'other', label: 'Enveloppement algues', duration: 45, price: 18000, image: 'https://images.unsplash.com/photo-1519823551278-64ac92734fb1?w=400&h=300&q=80&auto=format&fit=crop' },
   ]
@@ -7775,7 +7825,7 @@ const VISITOR_CATS: Array<{ id: string; label: string; short: string; emoji: str
   { id: 'restaurant', label: 'Restaurant & Gastronomie', short: 'Restaurant', emoji: '🍽️', img: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=800&h=500&fit=crop' },
   { id: 'pool', label: 'Piscine & Détente', short: 'Piscine', emoji: '🏊', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&h=500&fit=crop' },
   { id: 'spa', label: 'Spa & Bien-être', short: 'Spa', emoji: '💆', img: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=800&h=500&fit=crop' },
-  { id: 'sport', label: 'Sport & Loisirs', short: 'Sport', emoji: '🏋️', img: 'https://images.unsplash.com/photo-1534438327276-14e5300c3f48?w=800&h=500&fit=crop' },
+  { id: 'sport', label: 'Sport & Loisirs', short: 'Sport', emoji: '🏋️', img: 'https://images.unsplash.com/photo-1571902943202-507ec2618e8f?w=800&h=500&fit=crop' },
   { id: 'events', label: 'Événements & Réceptions', short: 'Événements', emoji: '🎉', img: 'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?w=800&h=500&fit=crop' },
   { id: 'services', label: 'Autres services', short: 'Services', emoji: '🛎️', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&h=500&fit=crop' },
 ]
@@ -7855,9 +7905,23 @@ function VisitorMode({ config, location, qrToken }: {
       {/* En-tête sticky — médaillon + nom hôtel */}
       <header className="sticky top-0 z-10 border-b border-[#ECE4D4] bg-[#FAF6EF]/90 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-lg font-black text-white shadow-md shadow-[#A855F7]/25">
-            {hotelInitial}
-          </div>
+          {/* Logo de l'hôtel (Paramètres) — médaillon initiale si absent/introuvable */}
+          {config.logoUrl ? (
+            <SafeImg
+              srcs={[config.logoUrl]}
+              alt={`Logo ${config.name}`}
+              className="size-11 shrink-0 rounded-2xl bg-white object-cover shadow-md shadow-[#A855F7]/25 ring-1 ring-[#7C3AED]/20"
+              fallback={
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-lg font-black text-white shadow-md shadow-[#A855F7]/25">
+                  {hotelInitial}
+                </div>
+              }
+            />
+          ) : (
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-lg font-black text-white shadow-md shadow-[#A855F7]/25">
+              {hotelInitial}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate font-serif text-base font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
               {config.name ?? 'Bienvenue'}
@@ -7918,7 +7982,12 @@ function VisitorMode({ config, location, qrToken }: {
                   className="relative block w-full text-left"
                   aria-expanded={isOpen}
                 >
-                  <img src={cat.img} alt={cat.label} className="h-32 w-full object-cover" loading="lazy" />
+                  <SafeImg
+                    srcs={[cat.img]}
+                    alt={cat.label}
+                    className="h-32 w-full object-cover"
+                    fallback={<div className="h-32 w-full bg-gradient-to-br from-[#7C3AED]/80 via-[#5B21B6] to-[#241634]" />}
+                  />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#241634]/85 via-[#241634]/30 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
                     <div className="min-w-0">
@@ -7942,11 +8011,15 @@ function VisitorMode({ config, location, qrToken }: {
                     )}
                     {items.map((item) => (
                       <div key={item.id} className="flex gap-3 rounded-2xl border border-[#F0E9DB] bg-white p-3">
-                        <img
-                          src={item.image ?? cat.img}
+                        <SafeImg
+                          srcs={[item.image, cat.img]}
                           alt={item.title}
                           className="size-16 shrink-0 rounded-xl object-cover"
-                          loading="lazy"
+                          fallback={
+                            <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-[#F1EADC] text-xl" aria-hidden>
+                              🛎️
+                            </div>
+                          }
                         />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-bold leading-tight text-[#241634]">{item.title}</p>
@@ -8628,10 +8701,19 @@ function EditorialHome({ config, location, qrToken, lang, weather, greeting, set
         <BellRing className="size-5 text-white" />
       </button>
 
-      {/* Logo centré */}
+      {/* Logo centré — initiale/sparkle si le fichier logo est introuvable */}
       <div className="mb-6 flex justify-center">
         {config.logoUrl ? (
-          <img src={config.logoUrl} alt={config.name} className="size-16 rounded-full object-cover ring-1 ring-white/20" />
+          <SafeImg
+            srcs={[config.logoUrl]}
+            alt={config.name}
+            className="size-16 rounded-full object-cover ring-1 ring-white/20"
+            fallback={
+              <div className="flex size-16 items-center justify-center rounded-full bg-white/[0.04] ring-1 ring-white/10">
+                <Sparkles className="size-7 text-[#B01E23]" />
+              </div>
+            }
+          />
         ) : (
           <div className="flex size-16 items-center justify-center rounded-full bg-white/[0.04] ring-1 ring-white/10">
             <Sparkles className="size-7 text-[#B01E23]" />
@@ -8952,10 +9034,15 @@ function BeautyHome({ config, location, qrToken, lang, weather, greeting, setVie
       <span className="pointer-events-none absolute right-10 bottom-44 text-sm text-[#0D0D0D]/25" aria-hidden>✦</span>
       <span className="pointer-events-none absolute left-10 bottom-24 text-[10px] text-[#0D0D0D]/20" aria-hidden>✦</span>
 
-      {/* Logo centré ✦ [hotelName] ✦ */}
+      {/* Logo centré ✦ [hotelName] ✦ — masqué proprement si introuvable */}
       <div className="text-center">
         {config.logoUrl && (
-          <img src={config.logoUrl} alt={config.name} className="mx-auto mb-3 size-12 rounded-full object-cover ring-1 ring-[#0D0D0D]/15" />
+          <SafeImg
+            srcs={[config.logoUrl]}
+            alt={config.name}
+            className="mx-auto mb-3 size-12 rounded-full object-cover ring-1 ring-[#0D0D0D]/15"
+            fallback={<span className="hidden" aria-hidden />}
+          />
         )}
         <p className="tpl-bty-logo text-base font-bold tracking-[0.25em] text-[#0D0D0D]">
           ✦ {config.name} ✦
