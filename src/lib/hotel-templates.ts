@@ -1,22 +1,26 @@
 // ============================================================
-// Hôtel — Templates de Design (4 applications mobiles)
+// Hôtel — Templates de Design (5 applications mobiles)
 // ------------------------------------------------------------
-// 4 templates visuels pour la PWA client (QR scan) :
-//   • classic   — Design historique restauré (qrTheme: classic/mint)
-//   • editorial — Éditorial Luxe : mode sombre #0F0F0F, rouge #B01E23,
-//                 Playfair Display, cartes circulaires, glassmorphism
-//   • artisan   — Artisan Chaleureux : crème #F6F1EC, cramoisi #A93226,
-//                 marketplace 2 colonnes, bottom tab bar
-//   • beauty    — Beauty Élégance : crème #E8E4DC, noir #0D0D0D,
-//                 Playfair + motifs ✦ (sparkles), underscore "_",
-//                 barre noire pleine largeur, navigation pilule noire
+// 5 templates visuels pour la PWA client (QR scan) :
+//   • classic     — Design historique restauré (qrTheme: classic/mint)
+//   • editorial   — Éditorial Luxe : mode sombre #0F0F0F, rouge #B01E23,
+//                   Playfair Display, cartes circulaires, glassmorphism
+//   • artisan     — Artisan Chaleureux : crème #F6F1EC, cramoisi #A93226,
+//                   marketplace 2 colonnes, bottom tab bar
+//   • beauty      — Beauty Élégance : crème #E8E4DC, noir #0D0D0D,
+//                   Playfair + motifs ✦ (sparkles), underscore "_",
+//                   barre noire pleine largeur, navigation pilule noire
+//   • roomservice — Room Service Élégance : crème #FAF6EF, violet #7C3AED,
+//                   Georgia serif, même design que la page visiteur
+//                   (cartes images accordéon, chips, CTA contacter l'hôtel,
+//                   mode sombre violet nuit #160D26)
 //
 // Chaque template définit des variables CSS (--tpl-*) appliquées
 // au wrapper racine de la PWA. Le sélecteur de design dans le
-// dashboard (SettingsTab) propose les 4 options.
+// dashboard (SettingsTab) propose les 5 options.
 // ============================================================
 
-export type DesignTemplate = 'classic' | 'editorial' | 'artisan' | 'beauty'
+export type DesignTemplate = 'classic' | 'editorial' | 'artisan' | 'beauty' | 'roomservice'
 
 export interface TemplateConfig {
   id: DesignTemplate
@@ -114,6 +118,27 @@ export const HOTEL_TEMPLATES: TemplateConfig[] = [
       '--tpl-font-body': "'Inter', system-ui, sans-serif",
     },
     preview: { bg: '#E8E4DC', accent: '#0D0D0D', text: '#0D0D0D', card: '#0D0D0D' },
+  },
+  {
+    id: 'roomservice',
+    label: 'Room Service',
+    description: "Crème #FAF6EF, violet #7C3AED. Le même design que la page visiteur : Georgia serif, chips arrondis, cartes images avec accordéon, CTA contacter l'hôtel. Mode sombre violet nuit.",
+    fontTitle: 'Georgia, "Times New Roman", serif',
+    fontBody: "'Inter', system-ui, sans-serif",
+    cssVars: {
+      '--tpl-bg': '#FAF6EF',
+      '--tpl-bg-gradient': 'linear-gradient(180deg, #FAF6EF, #F5EFE4, #FAF6EF)',
+      '--tpl-card': '#FFFFFF',
+      '--tpl-card-border': 'rgba(124, 58, 237, 0.10)',
+      '--tpl-text': '#241634',
+      '--tpl-text-soft': 'rgba(36, 22, 52, 0.6)',
+      '--tpl-accent': '#7C3AED',
+      '--tpl-accent-hover': '#6D28D9',
+      '--tpl-shadow': '0 4px 20px rgba(36, 22, 52, 0.06)',
+      '--tpl-font-title': 'Georgia, "Times New Roman", serif',
+      '--tpl-font-body': "'Inter', system-ui, sans-serif",
+    },
+    preview: { bg: '#FAF6EF', accent: '#7C3AED', text: '#241634', card: '#FFFFFF' },
   },
 ]
 

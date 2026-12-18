@@ -6676,7 +6676,7 @@ function SettingsTab() {
             <Sparkles className="size-3.5" /> Design de l&apos;application
           </p>
           <p className="mb-3 text-[10px] text-[#1A1A1A]/40">Choisissez le style visuel de l&apos;application client (QR code).</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {HOTEL_TEMPLATES.map((tpl) => (
               <button
                 key={tpl.id}
