@@ -23,7 +23,7 @@ import {
   Menu, Search, CloudSun, PanelLeftClose, PanelLeftOpen, Home,
   Sun, Moon, KeyRound, Copy, CheckCircle2, Handshake, BadgePercent, Wine, Phone,
   Zap, Wifi, TrendingUp, CalendarHeart, CalendarPlus, CalendarCheck, Users as UsersIcon,
-  Sparkles,
+  Sparkles, Hotel, Download, Info,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -340,6 +340,7 @@ const LOC_LABELS: Record<string, string> = {
   pool: 'Piscine',
   bar: 'Bar',
   spa: 'Spa',
+  visitor: 'Visiteur',
 }
 
 const ALERT_TYPE_INFO: Record<string, { label: string; color: string }> = {
@@ -395,6 +396,7 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   dnd: 'Ne pas déranger (activé)', dnd_off: 'Ne pas déranger (désactivé)',
   call_server: 'Appel serveur', call_barman: 'Appel barman',
   minibar_restock: 'Réassort minibar', partner_booking: 'Réservation partenaire',
+  info: 'Question visiteur',
   other: 'Autre',
 }
 
@@ -3489,6 +3491,386 @@ function MenuTab({ items, onRefresh }: { items: HotelMenuItem[]; onRefresh: () =
 // QR Codes Tab (Locations)
 // ============================================================
 
+// ============================================================
+// VisitorQRTab — Onglet « QR Hôtel » (Accueil Visiteurs)
+// ------------------------------------------------------------
+// 1 QR global par hôtel : à afficher à l'entrée / réception /
+// ascenseurs. Le visiteur découvre l'hôtel (rubriques infos,
+// plan interactif, événements) et peut poser une question →
+// demande type 'info' (badge Visiteur dans Demandes, annoncée
+// par Aminata côté staff). Inclut l'éditeur du contenu des
+// 6 rubriques : restaurant | pool | spa | sport | events | services
+// ============================================================
+
+interface VisitorSection {
+  id: string
+  category: string
+  title: string
+  body: string | null
+  schedule: string | null
+  price: string | null
+  floorHint: string | null
+  image: string | null
+  sortOrder: number
+  active: boolean
+}
+
+const VISITOR_CAT_LABELS: Record<string, string> = {
+  restaurant: 'Restaurant & Gastronomie',
+  pool: 'Piscine & Détente',
+  spa: 'Spa & Bien-être',
+  sport: 'Sport & Loisirs',
+  events: 'Événements & Réceptions',
+  services: 'Autres services',
+}
+
+const VISITOR_CAT_ORDER = ['restaurant', 'pool', 'spa', 'sport', 'events', 'services']
+
+function VisitorQRTab({ visitorLoc, onRefresh }: { visitorLoc: HotelLocation | undefined; onRefresh: () => void }) {
+  const { toast } = useToast()
+  const [sections, setSections] = useState<VisitorSection[]>([])
+  const [creatingQr, setCreatingQr] = useState(false)
+  const [dlgOpen, setDlgOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({ category: 'restaurant', title: '', body: '', schedule: '', price: '', floorHint: '', image: '', sortOrder: '0', active: true })
+
+  const loadSections = useCallback(() => {
+    fetch('/api/hotel/info-sections', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok) setSections(j.data?.sections ?? []) })
+      .catch(() => { /* silent */ })
+  }, [])
+
+  useEffect(() => { loadSections() }, [loadSections])
+
+  // Création du QR Accueil Visiteurs (location type 'visitor')
+  const handleCreateQr = async () => {
+    setCreatingQr(true)
+    try {
+      const res = await fetch('/api/hotel/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loc: 'visitor', ref: 'ACCUEIL', label: 'Accueil visiteurs' }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'QR Hôtel créé', description: "À afficher à l'entrée, à la réception et près des ascenseurs" })
+        onRefresh()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Création impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+    setCreatingQr(false)
+  }
+
+  const openAdd = () => {
+    setEditingId(null)
+    setForm({ category: 'restaurant', title: '', body: '', schedule: '', price: '', floorHint: '', image: '', sortOrder: '0', active: true })
+    setDlgOpen(true)
+  }
+
+  const openEdit = (s: VisitorSection) => {
+    setEditingId(s.id)
+    setForm({
+      category: s.category, title: s.title, body: s.body ?? '', schedule: s.schedule ?? '',
+      price: s.price ?? '', floorHint: s.floorHint ?? '', image: s.image ?? '',
+      sortOrder: String(s.sortOrder), active: s.active,
+    })
+    setDlgOpen(true)
+  }
+
+  const handleSave = async () => {
+    if (!form.title.trim()) {
+      toast({ title: 'Titre requis', description: 'Ex : Restaurant principal, Petit-déjeuner…' })
+      return
+    }
+    setBusy(true)
+    try {
+      const payload: Record<string, unknown> = {
+        category: form.category,
+        title: form.title.trim(),
+        body: form.body.trim() || null,
+        schedule: form.schedule.trim() || null,
+        price: form.price.trim() || null,
+        floorHint: form.floorHint.trim() || null,
+        image: form.image.trim() || null,
+        sortOrder: parseInt(form.sortOrder, 10) || 0,
+        active: form.active,
+      }
+      const res = await fetch(
+        editingId ? `/api/hotel/info-sections?id=${editingId}` : '/api/hotel/info-sections',
+        {
+          method: editingId ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+      )
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: editingId ? 'Rubrique mise à jour' : 'Rubrique créée' })
+        setDlgOpen(false)
+        loadSections()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Enregistrement impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+    setBusy(false)
+  }
+
+  const handleDeleteSection = async (id: string) => {
+    if (!confirm('Supprimer cette rubrique ?')) return
+    try {
+      const res = await fetch(`/api/hotel/info-sections?id=${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Rubrique supprimée' })
+        loadSections()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  const scanUrl = visitorLoc ? `https://feedback.qrbags.com/?hotel=${visitorLoc.qrToken}` : null
+  const qrBig = scanUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(scanUrl)}` : null
+
+  return (
+    <div className="space-y-4">
+      {/* ---------- Bloc QR Accueil Visiteurs ---------- */}
+      {!visitorLoc ? (
+        <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+          <Hotel className="mx-auto size-12 text-[#7C3AED]" />
+          <p className="mt-3 text-sm font-bold text-[#1D2B64]">QR Accueil Visiteurs</p>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#8A94B8]">
+            Un QR code global à afficher à l&apos;entrée, à la réception et près des ascenseurs.
+            Les visiteurs découvrent l&apos;hôtel (restaurant, piscine, spa, sport, événements,
+            services), visualisent le plan interactif et peuvent poser une question à votre équipe.
+          </p>
+          <Button className="mt-4 bg-[#7C3AED] hover:bg-[#6D28D9]" onClick={handleCreateQr} disabled={creatingQr}>
+            {creatingQr ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+            Créer le QR Accueil Visiteurs
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-[280px_1fr]">
+          {/* Carte QR (fond sombre, cohérente avec les autres QR) */}
+          <div className="rounded-2xl bg-[#0F172A] p-5 text-center shadow-lg">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">QR Accueil Visiteurs</p>
+            {qrBig && (
+              <img src={qrBig} alt="QR Accueil Visiteurs" className="mx-auto mt-3 size-52 rounded-2xl bg-white p-2" />
+            )}
+            <p className="mt-3 break-all rounded-xl bg-white/[0.06] p-2 text-[9px] text-white/50">{scanUrl}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                onClick={() => { navigator.clipboard?.writeText(scanUrl ?? ''); toast({ title: 'Lien copié', description: scanUrl ?? '' }) }}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-[11px] font-bold text-white/80 transition hover:bg-white/20"
+              >
+                <Copy className="size-3.5" /> Copier
+              </button>
+              <a
+                href={qrBig ?? '#'}
+                download="qr-hotel-visiteurs.png"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-[11px] font-bold text-white/80 transition hover:bg-white/20"
+              >
+                <Download className="size-3.5" /> PNG
+              </a>
+            </div>
+            <p className="mt-3 text-[10px] leading-relaxed text-white/40">À afficher à l&apos;entrée, réception et ascenseurs</p>
+          </div>
+          {/* Carte info */}
+          <div className="rounded-2xl bg-white p-5 shadow-sm">
+            <p className="text-sm font-bold text-[#1D2B64]">Page « Accueil Visiteurs »</p>
+            <p className="mt-1 text-xs leading-relaxed text-[#8A94B8]">
+              Le visiteur scanne et découvre&nbsp;: rubriques d&apos;informations, événements publics,
+              plan interactif (même modèle que le mode chambre) et formulaire «&nbsp;Une question&nbsp;?&nbsp;».
+            </p>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-[#F5F3FF] p-3">
+                <p className="text-lg font-black text-[#7C3AED]">{sections.filter((s) => s.active).length}</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#8A94B8]">Rubriques</p>
+              </div>
+              <div className="rounded-xl bg-[#F5F3FF] p-3">
+                <p className="text-lg font-black text-[#7C3AED]">6</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#8A94B8]">Catégories</p>
+              </div>
+              <div className="rounded-xl bg-[#F5F3FF] p-3">
+                <p className="text-lg font-black text-[#7C3AED]">24h/24</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#8A94B8]">Disponible</p>
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border border-[#A855F7]/20 bg-[#F5F3FF]/60 p-3">
+              <p className="flex items-start gap-2 text-[11px] leading-relaxed text-[#1D2B64]">
+                <BellRing className="mt-0.5 size-3.5 shrink-0 text-[#7C3AED]" />
+                Les questions visiteurs arrivent dans l&apos;onglet <b>Demandes</b> avec le badge
+                {' '}<b>Visiteur</b> et sont annoncées par Aminata côté personnel.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- Éditeur du contenu des rubriques ---------- */}
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-[#1D2B64]">Contenu de la page visiteur</p>
+            <p className="text-[11px] text-[#8A94B8]">Informations affichées dans les 6 rubriques du QR Hôtel</p>
+          </div>
+          <Button size="sm" className="bg-[#7C3AED] hover:bg-[#6D28D9]" onClick={openAdd}>
+            <Plus className="size-4" /> Ajouter
+          </Button>
+        </div>
+
+        {sections.length === 0 ? (
+          <div className="rounded-xl bg-[#F8FAFC] p-6 text-center">
+            <Info className="mx-auto size-8 text-[#94A3B8]/50" />
+            <p className="mt-2 text-xs text-[#8A94B8]">
+              Aucune rubrique pour le moment — ajoutez vos infos (restaurant, spa, sport…) pour alimenter la page visiteur.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {VISITOR_CAT_ORDER.map((catId) => {
+              const items = sections.filter((s) => s.category === catId)
+              if (items.length === 0) return null
+              return (
+                <div key={catId}>
+                  <p className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-[#7C3AED]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#7C3AED]" />
+                    {VISITOR_CAT_LABELS[catId]} ({items.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {items.map((s) => (
+                      <div
+                        key={s.id}
+                        className={cn(
+                          'flex items-center gap-3 rounded-xl border border-[#E2E8F0] p-2.5 transition hover:border-[#A855F7]/40',
+                          !s.active && 'opacity-50',
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-[#1D2B64]">
+                            {s.title}
+                            {!s.active && <span className="ml-2 rounded bg-[#94A3B8]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#64748B]">Masquée</span>}
+                          </p>
+                          <p className="truncate text-[10px] text-[#8A94B8]">
+                            {[s.schedule, s.floorHint, s.price].filter(Boolean).join(' · ') || 'Aucun détail'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[9px] font-bold text-[#64748B]">#{s.sortOrder}</span>
+                        <button
+                          onClick={() => openEdit(s)}
+                          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#64748B] transition hover:bg-[#7C3AED] hover:text-white"
+                          title="Modifier"
+                        >
+                          <Pencil className="size-3" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSection(s.id)}
+                          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#64748B] transition hover:bg-[#DC2626] hover:text-white"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ---------- Dialog création / édition rubrique ---------- */}
+      <Dialog open={dlgOpen} onOpenChange={setDlgOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[#1D2B64]">{editingId ? 'Modifier la rubrique' : 'Nouvelle rubrique'}</DialogTitle>
+            <DialogDescription>
+              Cette information sera affichée sur la page Accueil Visiteurs du QR Hôtel.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-1">
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Catégorie *</Label>
+              <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {VISITOR_CAT_ORDER.map((c) => (
+                    <SelectItem key={c} value={c}>{VISITOR_CAT_LABELS[c]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Titre *</Label>
+              <Input
+                value={form.title}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                placeholder="Ex : Restaurant principal · Petit-déjeuner · Pool bar"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Description (optionnel)</Label>
+              <Textarea
+                value={form.body}
+                onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))}
+                placeholder="Ex : Cuisine sénégalaise et internationale, buffet varié…"
+                rows={3}
+                className="mt-1"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Horaires</Label>
+                <Input value={form.schedule} onChange={(e) => setForm((f) => ({ ...f, schedule: e.target.value }))} placeholder="06h - 10h30" className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Tarif</Label>
+                <Input value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="15 000 FCFA · Gratuit" className="mt-1" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Localisation</Label>
+                <Input value={form.floorHint} onChange={(e) => setForm((f) => ({ ...f, floorHint: e.target.value }))} placeholder="Rez-de-chaussée, aile est" className="mt-1" />
+              </div>
+              <div>
+                <Label className="text-xs font-semibold text-[#1A1A1A]/70">Ordre d&apos;affichage</Label>
+                <Input type="number" value={form.sortOrder} onChange={(e) => setForm((f) => ({ ...f, sortOrder: e.target.value }))} className="mt-1" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Photo (URL, optionnel)</Label>
+              <Input value={form.image} onChange={(e) => setForm((f) => ({ ...f, image: e.target.value }))} placeholder="https://…" className="mt-1" />
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] px-3 py-2.5">
+              <Label className="text-xs font-semibold text-[#1A1A1A]/70">Visible sur la page visiteur</Label>
+              <Switch checked={form.active} onCheckedChange={(v) => setForm((f) => ({ ...f, active: v }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDlgOpen(false)}>Annuler</Button>
+            <Button className="bg-[#7C3AED] hover:bg-[#6D28D9]" onClick={handleSave} disabled={busy}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {editingId ? 'Enregistrer' : 'Créer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
 function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRefresh: () => void }) {
   const { toast } = useToast()
   const [locFilter, setLocFilter] = useState<string>('room')
@@ -3517,9 +3899,10 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
     { id: 'room', label: 'Chambres', icon: BedDouble },
     { id: 'restaurant', label: 'Tables Restaurant', icon: UtensilsCrossed },
     { id: 'pool', label: 'Transats Piscine', icon: Waves },
+    { id: 'visitor', label: 'QR Hôtel', icon: Hotel },
   ]
 
-  const locLabels: Record<string, string> = { room: 'Chambre', restaurant: 'Table', pool: 'Transat' }
+  const locLabels: Record<string, string> = { room: 'Chambre', restaurant: 'Table', pool: 'Transat', visitor: 'QR Hôtel' }
 
   // ---------------------------------------------------------------
   // Helpers dates séjour — formatage FR + détection expiration.
@@ -3709,12 +4092,19 @@ function QRCodesTab({ locations, onRefresh }: { locations: HotelLocation[]; onRe
             </button>
           ))}
         </div>
-        <Button size="sm" className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={openAdd}>
-          <Plus className="size-4" /> Créer {locLabels[locFilter]}
-        </Button>
+        {locFilter !== 'visitor' && (
+          <Button size="sm" className="bg-[#2F3EA8] hover:bg-[#24349A]" onClick={openAdd}>
+            <Plus className="size-4" /> Créer {locLabels[locFilter]}
+          </Button>
+        )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Onglet « QR Hôtel » — contenu dédié (QR global + éditeur de rubriques) */}
+      {locFilter === 'visitor' && (
+        <VisitorQRTab visitorLoc={locations.find((l) => l.loc === 'visitor')} onRefresh={onRefresh} />
+      )}
+
+      <div className={cn('grid gap-3 sm:grid-cols-2 lg:grid-cols-3', locFilter === 'visitor' && 'hidden')}>
         {filtered.length === 0 ? (
           <div className="col-span-full rounded-xl bg-white p-8 text-center shadow-sm">
             <QrCode className="mx-auto size-12 text-[#1A1A1A]/20" />

@@ -185,6 +185,50 @@ async function main() {
     console.log(`✓ ${existingPool} transat(s) piscine existe(nt) déjà`)
   }
 
+  // 6b. QR Hôtel — Accueil Visiteurs (location type 'visitor')
+  const existingVisitor = await db.hotelLocation.count({ where: { hotelId, loc: 'visitor' } })
+  if (existingVisitor === 0) {
+    await db.hotelLocation.create({
+      data: { hotelId, qrToken: genQrToken('visitor'), loc: 'visitor', ref: 'ACCUEIL', label: 'Accueil visiteurs', status: 'active' },
+    })
+    console.log('✓ QR Hôtel (Accueil Visiteurs) créé')
+  } else {
+    console.log('✓ QR Hôtel (Accueil Visiteurs) existe déjà')
+  }
+
+  // 6c. Rubriques visiteur (contenu de la page Accueil Visiteurs)
+  const existingSections = await db.hotelInfoSection.count({ where: { hotelId } })
+  if (existingSections === 0) {
+    const U = (id) => `https://images.unsplash.com/${id}?w=400&h=400&fit=crop`
+    const sections = [
+      // Restaurant & Gastronomie
+      { category: 'restaurant', title: 'Restaurant principal', body: 'Cuisine sénégalaise et internationale — buffet varié et carte à la journée.', schedule: '12h00 - 14h30 / 19h00 - 22h30', floorHint: 'Rez-de-chaussée, aile est', image: U('photo-1414235077428-338989a2e8c0'), sortOrder: 1 },
+      { category: 'restaurant', title: 'Petit-déjeuner', body: 'Buffet complet : viennoiseries, fruits frais, œufs, jus locaux (bissap, gingembre).', schedule: '7h00 - 10h30', price: 'Inclus', floorHint: 'Rez-de-chaussée', image: U('photo-1533089860892-a7c6f0a88666'), sortOrder: 2 },
+      { category: 'restaurant', title: 'Bar & cocktails', body: 'Cocktails signature, rhums arrangés et tapas au bord de la piscine.', schedule: '17h00 - 23h00', floorHint: 'Rez-de-chaussée, piscine', image: U('photo-1514362545857-3bc16c4c7d1b'), sortOrder: 3 },
+      // Piscine & Détente
+      { category: 'pool', title: 'Accès piscine', body: 'Piscine extérieure avec transats et parasols — serviettes fournies.', schedule: '7h00 - 19h00', price: 'Gratuit résidents', floorHint: 'Aile ouest', image: U('photo-1571896349842-33c89424de2d'), sortOrder: 1 },
+      { category: 'pool', title: 'Pool bar', body: 'Boissons fraîches, cocktails et snacks servis sur votre transat.', schedule: '10h00 - 19h00', floorHint: 'Bord de piscine', image: U('photo-1551024709-8f4befd17044'), sortOrder: 2 },
+      // Spa & Bien-être
+      { category: 'spa', title: 'Massages & soins', body: 'Massages relaxants, soins du visage et gommages — sur rendez-vous.', schedule: '9h00 - 18h00 sur RDV', price: 'À partir de 15 000 FCFA', floorHint: '1er étage, aile sud', image: U('photo-1544161515-4ab6ce6db874'), sortOrder: 1 },
+      { category: 'spa', title: 'Hammam & salon de beauté', body: 'Hammam traditionnel, coiffure et manucure.', schedule: '9h00 - 18h00', floorHint: '1er étage, aile sud', image: U('photo-1540555700478-4be289fbecef'), sortOrder: 2 },
+      // Sport & Loisirs
+      { category: 'sport', title: 'Salle de sport', body: 'Cardio, musculation et espace étirements — accès libre.', schedule: '6h00 - 22h00', price: 'Gratuit', floorHint: '2e étage', image: U('photo-1534438327276-14e5300c3f48'), sortOrder: 1 },
+      { category: 'sport', title: 'Tennis & activités', body: 'Terrain de tennis, ping-pong et animations en soirée.', schedule: '8h00 - 20h00', price: '10 000 FCFA / heure', floorHint: 'Jardin, derrière la piscine', image: U('photo-1554068865-24cecd4e34b8'), sortOrder: 2 },
+      // Événements & Réceptions
+      { category: 'events', title: 'Salles de conférence', body: '3 salles modulables de 20 à 250 places — équipement audiovisuel complet.', schedule: 'Sur réservation', floorHint: 'RDC et 1er étage', image: U('photo-1517502884422-41eaead166d4'), sortOrder: 1 },
+      { category: 'events', title: 'Mariages & réceptions', body: 'Organisation de mariages, anniversaires et séminaires — devis sur mesure.', schedule: 'Sur devis', floorHint: 'Jardin & salle de réception', image: U('photo-1519671482749-fd09be7ccebf'), sortOrder: 2 },
+      // Autres services
+      { category: 'services', title: 'Parking & navette', body: 'Parking gratuit surveillé 24h/24 et navette aéroport sur réservation.', schedule: '24h/24', price: 'Navette : 15 000 FCFA', floorHint: 'Entrée principale', image: U('photo-1449965406630-24c415653d64'), sortOrder: 1 },
+      { category: 'services', title: 'Conciergerie & excursions', body: 'Location de voiture, excursions (Lac Rose, Gorée…) et services de conciergerie.', schedule: '7h00 - 22h00', floorHint: 'Réception', image: U('photo-1533613220915-609f661a6fe1'), sortOrder: 2 },
+    ]
+    for (const s of sections) {
+      await db.hotelInfoSection.create({ data: { hotelId, ...s } })
+    }
+    console.log(`✓ ${sections.length} rubriques visiteur créées`)
+  } else {
+    console.log(`✓ ${existingSections} rubrique(s) visiteur existe(nt) déjà`)
+  }
+
   // 7. Menu items (15 plats)
   const existingMenu = await db.hotelMenuItem.count({ where: { hotelId } })
   if (existingMenu === 0) {

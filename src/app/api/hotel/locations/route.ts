@@ -24,7 +24,7 @@ import { requireHotelStaff, unauthorized } from '@/lib/guards'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const VALID_LOCS = new Set(['room', 'restaurant', 'pool', 'bar', 'spa'])
+const VALID_LOCS = new Set(['room', 'restaurant', 'pool', 'bar', 'spa', 'visitor'])
 
 /** Génère un token QR unique (cuid-like, 24 chars). */
 function genQrToken(): string {

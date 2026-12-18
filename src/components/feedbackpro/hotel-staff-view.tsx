@@ -298,6 +298,7 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   call_barman: 'Appel barman',
   minibar_restock: 'Réassort minibar',
   partner_booking: 'Réservation partenaire',
+  info: 'Question visiteur',
   other: 'Autre',
 }
 

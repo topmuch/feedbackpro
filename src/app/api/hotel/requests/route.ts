@@ -40,6 +40,7 @@ const VALID_TYPES = new Set([
   // --- Spécifiques (compat version locale) ---
   'minibar_restock',  // Réassort minibar en chambre
   'partner_booking',  // Réservation / devis chez un partenaire local
+  'info',             // Question visiteur (QR Hôtel — page Accueil Visiteurs)
   'other',
 ])
 

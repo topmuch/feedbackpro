@@ -3244,3 +3244,27 @@ model HotelEventParticipation {
   @@index([eventId])
   @@index([hotelId])
 }
+
+// --- QR Hôtel (visiteurs) — rubriques d'informations éditables ---
+// Contenu affiché sur la page "Accueil Visiteurs" (QR global à
+// l'entrée / réception / ascenseurs). 6 catégories :
+// restaurant | pool | spa | sport | events | services
+model HotelInfoSection {
+  id        String   @id @default(cuid())
+  hotelId   String                          // = User.id
+  category  String                          // restaurant | pool | spa | sport | events | services
+  title     String                          // "Restaurant principal", "Petit-déjeuner"…
+  body      String?                         // description détaillée
+  schedule  String?                         // "06h - 10h30" horaires d'ouverture
+  price     String?                         // "15 000 FCFA" | "Gratuit"
+  floorHint String?                         // "Rez-de-chaussée, aile est"
+  image     String?                         // URL photo (unsplash ou upload)
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([hotelId])
+  @@index([category])
+}
+

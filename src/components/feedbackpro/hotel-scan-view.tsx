@@ -1016,6 +1016,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
     : loc === 'pool' ? (location.label ?? `${t('pool')} ${location.ref}`)
     : loc === 'bar' ? `${t('bar')} ${location.ref}`
     : loc === 'spa' ? t('spa')
+    : loc === 'visitor' ? 'Accueil'
     : ''
 
   // --- Template de design (4 applications mobiles) ---
@@ -1142,6 +1143,7 @@ export function HotelScanView({ qrToken, onExit }: { qrToken: string; onExit: ()
           {loc === 'spa' && (view === 'ai_concierge'
             ? <AIConciergeView qrToken={qrToken} assistantName={config.assistantName ?? null} onBack={() => setView('home')} />
             : <SpaMode config={config} location={location} qrToken={qrToken} />)}
+          {loc === 'visitor' && <VisitorMode config={config} location={location} qrToken={qrToken} />}
         </main>
 
         {/* Sticky footer: onglets mint (mode chambre) ou Réception / Conciergerie / Urgence
@@ -5138,6 +5140,7 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
   housekeeping: 'Ménage', spa: 'Spa', restaurant_booking: 'Réservation',
   concierge: 'Conciergerie', wakeup: 'Réveil', laundry: 'Blanchisserie',
   dnd: 'Ne pas déranger', dnd_off: 'Fin DND', other: 'Autre',
+  info: 'Question visiteur',
 }
 
 // ============================================================
@@ -7725,6 +7728,384 @@ const NAV_DESTINATIONS: NavDestination[] = [
 ]
 
 // ============================================================
+// VisitorMode — Page « Accueil Visiteurs » (QR Hôtel)
+// ------------------------------------------------------------
+// QR global affiché à l'entrée / réception / ascenseurs. Le
+// visiteur (non client) scanne et découvre l'hôtel : rubriques
+// infos (restaurant, piscine, spa, sport, événements, services),
+// plan interactif + « Une question ? » (demande d'infos → dashboard
+// Demandes, badge Visiteur, annoncée par Aminata côté staff).
+//
+// Design luxe dédié : crème/blanc + accents violet — indépendant
+// des 4 templates chambre. Pas de PIN, pas de séjour.
+// ============================================================
+
+/** Palette locale du design visiteur (compatible Palette pour le plan SVG). */
+const VISITOR_PALETTE: Palette = {
+  page: 'bg-[#FAF6EF]',
+  header: 'bg-[#FAF6EF]/90 backdrop-blur border-b border-[#ECE4D4]',
+  card: 'bg-white border border-[#EDE6DA] shadow-sm',
+  cardSoft: 'bg-[#F4EEE2]',
+  textMain: 'text-[#241634]',
+  textSoft: 'text-[#6E655B]',
+  textFaint: 'text-[#A39780]',
+  input: 'bg-white border-[#E3DACA]',
+  chip: 'bg-[#F1EADC] text-[#241634]',
+  chipOn: 'bg-[#7C3AED] text-white',
+  footer: 'bg-white border-t border-[#ECE4D4]',
+  overlayFrom: 'from-[#241634]',
+  divider: 'border-[#ECE4D4]',
+  btnTurquoise: 'bg-[#7C3AED] text-white',
+  btnDark: 'bg-[#241634] text-white',
+  btnOutline: 'border border-[#D8CFC0] text-[#241634]',
+}
+
+interface VisitorInfoItem {
+  id: string
+  category: string
+  title: string
+  body: string | null
+  schedule: string | null
+  price: string | null
+  floorHint: string | null
+  image: string | null
+}
+
+const VISITOR_CATS: Array<{ id: string; label: string; short: string; emoji: string; img: string }> = [
+  { id: 'restaurant', label: 'Restaurant & Gastronomie', short: 'Restaurant', emoji: '🍽️', img: 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=800&h=500&fit=crop' },
+  { id: 'pool', label: 'Piscine & Détente', short: 'Piscine', emoji: '🏊', img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&h=500&fit=crop' },
+  { id: 'spa', label: 'Spa & Bien-être', short: 'Spa', emoji: '💆', img: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=800&h=500&fit=crop' },
+  { id: 'sport', label: 'Sport & Loisirs', short: 'Sport', emoji: '🏋️', img: 'https://images.unsplash.com/photo-1534438327276-14e5300c3f48?w=800&h=500&fit=crop' },
+  { id: 'events', label: 'Événements & Réceptions', short: 'Événements', emoji: '🎉', img: 'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?w=800&h=500&fit=crop' },
+  { id: 'services', label: 'Autres services', short: 'Services', emoji: '🛎️', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&h=500&fit=crop' },
+]
+
+function VisitorMode({ config, location, qrToken }: {
+  config: HotelConfig
+  location: HotelLocationInfo
+  qrToken: string
+}) {
+  const [sections, setSections] = useState<VisitorInfoItem[]>([])
+  const [events, setEvents] = useState<HotelEventItem[]>([])
+  const [openCat, setOpenCat] = useState<string | null>(null)
+  const [qForm, setQForm] = useState({ name: '', phone: '', message: '' })
+  const [qBusy, setQBusy] = useState(false)
+  const [qSentRef, setQSentRef] = useState<string | null>(null)
+  const [qError, setQError] = useState<string | null>(null)
+
+  // Chargement : rubriques d'infos + événements publics
+  useEffect(() => {
+    fetch(`/api/hotel/info-sections?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && Array.isArray(j.data?.sections)) setSections(j.data.sections.filter((s: VisitorInfoItem & { active: boolean }) => s.active)) })
+      .catch(() => { /* silent */ })
+    fetch(`/api/hotel/events?qrToken=${encodeURIComponent(qrToken)}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && Array.isArray(j.data?.events)) setEvents(j.data.events) })
+      .catch(() => { /* silent */ })
+  }, [qrToken])
+
+  /** Clic sur un chip → ouvre la rubrique + scroll doux. */
+  const goToCat = (id: string) => {
+    setOpenCat(id)
+    window.setTimeout(() => {
+      document.getElementById(`vis-cat-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 80)
+  }
+
+  /** Envoi « Une question ? » → demande type 'info' (badge Visiteur dashboard). */
+  const sendQuestion = async () => {
+    if (qForm.message.trim().length === 0) {
+      setQError('Écrivez votre question avant d\'envoyer.')
+      return
+    }
+    setQBusy(true)
+    setQError(null)
+    try {
+      const res = await fetch('/api/hotel/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          qrToken,
+          type: 'info',
+          guestName: qForm.name.trim() || undefined,
+          guestPhone: qForm.phone.trim() || undefined,
+          details: qForm.message.trim(),
+        }),
+      })
+      const json = await res.json()
+      if (json?.ok) {
+        setQSentRef(json.data?.request?.requestRef ?? 'DEM')
+        try { parler('Merci. Votre question a été transmise à notre équipe.') } catch { /* ignore */ }
+      } else {
+        setQError(json?.error ?? 'Envoi impossible — réessayez.')
+      }
+    } catch {
+      setQError('Erreur réseau — vérifiez votre connexion.')
+    }
+    setQBusy(false)
+  }
+
+  const hotelInitial = (config.name ?? 'H').trim()[0]?.toUpperCase() ?? 'H'
+  const hasGps = typeof config.lat === 'number' && typeof config.lng === 'number' && config.lat !== null && config.lng !== null
+  const mapsUrl = hasGps ? `https://www.google.com/maps/dir/?api=1&destination=${config.lat},${config.lng}` : null
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF6EF]">
+      {/* En-tête sticky — médaillon + nom hôtel */}
+      <header className="sticky top-0 z-10 border-b border-[#ECE4D4] bg-[#FAF6EF]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED] text-lg font-black text-white shadow-md shadow-[#A855F7]/25">
+            {hotelInitial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-serif text-base font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+              {config.name ?? 'Bienvenue'}
+            </p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#A39780]">Accueil visiteurs</p>
+          </div>
+          <span className="rounded-full bg-[#7C3AED]/10 px-2.5 py-1 text-[10px] font-bold text-[#7C3AED]">QR Hôtel</span>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-md px-4 pb-16">
+        {/* Hero — Que souhaitez-vous découvrir ? */}
+        <section className="pb-4 pt-6">
+          <h1 className="font-serif text-3xl font-bold leading-tight text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+            Que souhaitez-vous
+            <br />
+            découvrir&nbsp;<span className="text-[#7C3AED]">?</span>
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-[#6E655B]">
+            Découvrez les restaurants, la piscine, le spa et tous les services de l&apos;hôtel.
+          </p>
+          {/* Chips catégories */}
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {VISITOR_CATS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => goToCat(c.id)}
+                className={cn(
+                  'flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold transition-all active:scale-95',
+                  openCat === c.id ? 'bg-[#7C3AED] text-white shadow-md shadow-[#7C3AED]/25' : 'bg-white text-[#241634] shadow-sm border border-[#EDE6DA]',
+                )}
+              >
+                <span aria-hidden>{c.emoji}</span> {c.short}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => document.getElementById('vis-plan')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#241634] shadow-sm border border-[#EDE6DA] transition-all active:scale-95"
+            >
+              <span aria-hidden>🗺️</span> Plan
+            </button>
+          </div>
+        </section>
+
+        {/* Rubriques — cartes image + accordéon */}
+        <section className="space-y-4">
+          {VISITOR_CATS.map((cat) => {
+            const items = sections.filter((s) => s.category === cat.id)
+            const isOpen = openCat === cat.id
+            return (
+              <div key={cat.id} id={`vis-cat-${cat.id}`} className="overflow-hidden rounded-3xl bg-white shadow-sm border border-[#EDE6DA]">
+                {/* En-tête image */}
+                <button
+                  type="button"
+                  onClick={() => setOpenCat(isOpen ? null : cat.id)}
+                  className="relative block w-full text-left"
+                  aria-expanded={isOpen}
+                >
+                  <img src={cat.img} alt={cat.label} className="h-32 w-full object-cover" loading="lazy" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#241634]/85 via-[#241634]/30 to-transparent" />
+                  <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-widest text-white/70">{`0${VISITOR_CATS.findIndex((c) => c.id === cat.id) + 1}`}</p>
+                      <h2 className="truncate font-serif text-lg font-bold text-white" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+                        {cat.emoji} {cat.label}
+                      </h2>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur">
+                      {items.length > 0 ? `${items.length} infos` : 'À découvrir'}
+                    </span>
+                  </div>
+                </button>
+                {/* Contenu accordéon */}
+                {isOpen && (
+                  <div className="space-y-3 p-4">
+                    {items.length === 0 && (
+                      <p className="rounded-2xl bg-[#F4EEE2] px-4 py-3 text-xs text-[#6E655B]">
+                        Contenu en préparation — renseignez-vous à la réception.
+                      </p>
+                    )}
+                    {items.map((item) => (
+                      <div key={item.id} className="flex gap-3 rounded-2xl border border-[#F0E9DB] bg-white p-3">
+                        <img
+                          src={item.image ?? cat.img}
+                          alt={item.title}
+                          className="size-16 shrink-0 rounded-xl object-cover"
+                          loading="lazy"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold leading-tight text-[#241634]">{item.title}</p>
+                          {item.schedule && (
+                            <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-[#7C3AED]">
+                              <Clock className="size-3" /> {item.schedule}
+                            </p>
+                          )}
+                          {item.floorHint && (
+                            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#6E655B]">
+                              <MapPin className="size-3" /> {item.floorHint}
+                            </p>
+                          )}
+                          {item.body && <p className="mt-1.5 text-[11px] leading-relaxed text-[#6E655B]">{item.body}</p>}
+                          {item.price && (
+                            <p className="mt-1.5 inline-block rounded-full bg-[#7C3AED]/10 px-2.5 py-0.5 text-[10px] font-black text-[#7C3AED]">{item.price}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </section>
+
+        {/* Événements à venir (public) */}
+        {events.length > 0 && (
+          <section className="mt-6" id="vis-events">
+            <h2 className="mb-3 flex items-center gap-2 font-serif text-lg font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+              🎊 Événements à venir
+            </h2>
+            <div className="space-y-2.5">
+              {events.slice(0, 5).map((ev) => {
+                const d = new Date(ev.eventDate)
+                return (
+                  <div key={ev.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm border border-[#EDE6DA]">
+                    <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl bg-[#7C3AED] text-white">
+                      <span className="text-[9px] font-bold uppercase leading-none">{d.toLocaleDateString('fr-FR', { month: 'short' })}</span>
+                      <span className="text-base font-black leading-tight">{d.getDate()}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#241634]">{ev.emoji} {ev.title}</p>
+                      <p className="text-[10px] text-[#6E655B]">
+                        {d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                        {ev.location ? ` · ${ev.location}` : ''}
+                        {ev.price > 0 ? ` · ${ev.price} FCFA` : ' · Gratuit'}
+                      </p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Plan de l'hôtel — même modèle que le mode chambre (Où suis-je ?) */}
+        <section className="mt-6" id="vis-plan">
+          <h2 className="mb-3 flex items-center gap-2 font-serif text-lg font-bold text-[#241634]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+            🗺️ Plan de l&apos;hôtel
+          </h2>
+          <div className="rounded-3xl bg-white p-3 shadow-sm border border-[#EDE6DA]">
+            <HotelMapInteractive location={location} p={VISITOR_PALETTE} />
+            {/* Adresse + Google Maps */}
+            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-[#F4EEE2] p-3">
+              <MapPin className="size-4 shrink-0 text-[#7C3AED]" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-[#241634]">{config.address ?? 'Adresse non renseignée'}</p>
+                <p className="text-[10px] text-[#A39780]">Touchez un lieu sur le plan pour l&apos;itinéraire</p>
+              </div>
+              {mapsUrl && (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-[#7C3AED] px-3 py-2 text-[10px] font-bold text-white shadow-md shadow-[#7C3AED]/25"
+                >
+                  <Navigation className="size-3.5" /> Maps
+                </a>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Une question ? — formulaire visiteur */}
+        <section className="mt-6" id="vis-question">
+          <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#7C3AED] to-[#5B21B6] p-5 shadow-lg shadow-[#7C3AED]/20">
+            <h2 className="font-serif text-xl font-bold text-white" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+              Une question&nbsp;?
+            </h2>
+            <p className="mt-1 text-xs text-white/80">Notre équipe est disponible pour vous renseigner.</p>
+
+            {qSentRef ? (
+              /* État succès */
+              <div className="mt-4 rounded-2xl bg-white/10 p-4 text-center backdrop-blur">
+                <CheckCircle2 className="mx-auto size-10 text-white" />
+                <p className="mt-2 text-sm font-bold text-white">Question envoyée&nbsp;!</p>
+                <p className="mt-1 text-[11px] text-white/80">
+                  Référence <span className="font-black">{qSentRef}</span> — notre équipe vous répond très vite.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setQSentRef(null); setQForm({ name: '', phone: '', message: '' }) }}
+                  className="mt-3 rounded-xl bg-white/15 px-4 py-2 text-[11px] font-bold text-white"
+                >
+                  Poser une autre question
+                </button>
+              </div>
+            ) : (
+              /* Formulaire */
+              <div className="mt-4 space-y-2.5">
+                <input
+                  value={qForm.name}
+                  onChange={(e) => setQForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Votre nom (optionnel)"
+                  className="w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/40"
+                />
+                <input
+                  value={qForm.phone}
+                  onChange={(e) => setQForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="Votre téléphone (optionnel)"
+                  inputMode="tel"
+                  className="w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/40"
+                />
+                <textarea
+                  value={qForm.message}
+                  onChange={(e) => setQForm((f) => ({ ...f, message: e.target.value }))}
+                  placeholder="Votre question…"
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/40"
+                />
+                {qError && <p className="text-[11px] font-semibold text-[#FBCFE8]">{qError}</p>}
+                <button
+                  type="button"
+                  onClick={sendQuestion}
+                  disabled={qBusy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-black text-[#5B21B6] shadow-md transition-all active:scale-[0.98] disabled:opacity-60"
+                >
+                  {qBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                  {qBusy ? 'Envoi…' : 'Envoyer ma question'}
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Pied — réception */}
+        <p className="mt-6 text-center text-[10px] leading-relaxed text-[#A39780]">
+          {config.name ?? 'Hôtel'} · Accueil visiteurs
+          <br />
+          Une équipe vous accueille à la réception 24h/24
+        </p>
+      </main>
+    </div>
+  )
+}
+
+// ============================================================
 // HotelMapInteractive — Plan SVG de l'hôtel avec position client
 // ------------------------------------------------------------
 // Plan vue de dessus simplifié : réception, restaurant, piscine,
@@ -7752,6 +8133,7 @@ function clientPosFor(loc: string): { x: number; y: number } {
     case 'pool': return { x: 245, y: 70 }
     case 'bar': return { x: 175, y: 115 }
     case 'spa': return { x: 55, y: 70 }
+    case 'visitor': return { x: 45, y: 140 } // visiteur → à la réception
     default: return { x: 110, y: 70 } // room
   }
 }
