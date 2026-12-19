@@ -16,7 +16,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing, X } from 'lucide-react'
+import { Volume2, VolumeX, Clock, Check, Loader2, AlertTriangle, Maximize, Minimize, ChefHat, Flame, BellRing, X, Sun, Moon, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type WallOrder = {
@@ -64,6 +64,12 @@ function parseItems(raw: string | Array<{ name: string; qty: number }>): Array<{
   try { return JSON.parse(raw) } catch { return [] }
 }
 
+/** Date + heure : « 16/01 · 14:32 » */
+function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  return `${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} · ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 export default function HotelWallboardKitchen() {
   const [data, setData] = useState<WallboardData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -74,6 +80,8 @@ export default function HotelWallboardKitchen() {
   })
   const [notification, setNotification] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // Mode sombre / clair — persisté localement (TV cuisine)
+  const [dark, setDark] = useState(false)
   const seenIdsRef = useRef<Set<string>>(new Set())
   const prevStatusesRef = useRef<Map<string, string>>(new Map())
   const firstPollRef = useRef(true)
@@ -178,6 +186,15 @@ export default function HotelWallboardKitchen() {
     setLoading(false)
   }, [playDing, announce])
 
+  // Suppression définitive de la commande (bouton corbeille)
+  const deleteOrder = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement cette commande ?')) return
+    try {
+      await fetch(`/api/hotel/orders/${id}`, { method: 'DELETE' })
+      poll()
+    } catch { /* ignore */ }
+  }
+
   useEffect(() => {
     // poll() is async (fetch.then) — setState happens asynchronously
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -188,13 +205,27 @@ export default function HotelWallboardKitchen() {
 
   useEffect(() => {
     // Premier affichage après paint (setState async — règle set-state-in-effect)
-    const raf = requestAnimationFrame(() => setClock(new Date()))
+    const raf = requestAnimationFrame(() => {
+      setClock(new Date())
+      // Thème persisté appliqué après le montage (évite le mismatch d'hydratation)
+      try {
+        if (localStorage.getItem('hotel_wallboard_theme') === 'dark') setDark(true)
+      } catch { /* ignore */ }
+    })
     const t = setInterval(() => setClock(new Date()), 1000)
     return () => {
       cancelAnimationFrame(raf)
       clearInterval(t)
     }
   }, [])
+
+  const toggleTheme = () => {
+    setDark((v) => {
+      const next = !v
+      try { localStorage.setItem('hotel_wallboard_theme', next ? 'dark' : 'light') } catch { /* ignore */ }
+      return next
+    })
+  }
 
   const toggleSound = () => {
     const v = !soundOn
@@ -216,7 +247,7 @@ export default function HotelWallboardKitchen() {
 
   return (
     // dash-rounded : restaure les arrondis Tailwind (le thème global les écrase à 0px)
-    <div className="dash-rounded min-h-screen bg-[#F3EFFA] text-[#1D2B64]">
+    <div className={cn('dash-rounded min-h-screen', dark ? 'bg-[#120A24] text-[#EDE9F7]' : 'bg-[#F3EFFA] text-[#1D2B64]')}>
       {/* Bannière de notification flottante — style glassmorphique violet */}
       {notification && (
         <div className="fixed left-1/2 top-24 z-50 -translate-x-1/2 rounded-2xl border border-[#A855F7]/30 bg-[#1A0B2E]/90 px-6 py-2.5 text-sm font-bold text-white shadow-xl shadow-[#A855F7]/20 backdrop-blur-xl">
@@ -292,6 +323,17 @@ export default function HotelWallboardKitchen() {
                 <button onClick={toggleFullscreen} className="flex size-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 transition hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white" title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}>
                   {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
                 </button>
+                {/* Mode sombre / clair */}
+                <button
+                  onClick={toggleTheme}
+                  className={cn(
+                    'flex size-10 items-center justify-center rounded-xl border transition',
+                    dark ? 'border-[#EAB308]/40 bg-[#EAB308]/20 text-[#FACC15] hover:bg-[#EAB308]/30' : 'border-white/10 bg-white/5 text-white/70 hover:border-[#EAB308]/30 hover:bg-[#EAB308]/10 hover:text-[#FACC15]',
+                  )}
+                  title={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                >
+                  {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+                </button>
                 <button onClick={toggleSound} className={cn(
                   'flex size-10 items-center justify-center rounded-xl border transition',
                   soundOn ? 'border-[#A855F7]/40 bg-[#7C3AED] text-white' : 'border-white/10 bg-white/5 text-white/70 hover:border-[#A855F7]/30 hover:bg-[#A855F7]/10 hover:text-white',
@@ -317,11 +359,14 @@ export default function HotelWallboardKitchen() {
             <Loader2 className="size-10 animate-spin text-[#7C3AED]" />
           </div>
         ) : allDisplayOrders.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-[#A855F7]/10 bg-white py-20 text-[#8A94B8] shadow-sm">
+          <div className={cn(
+            'flex flex-col items-center justify-center rounded-2xl border py-20',
+            dark ? 'border-[#A855F7]/25 bg-[#1E1235] text-white/50' : 'border-[#A855F7]/10 bg-white text-[#8A94B8] shadow-sm',
+          )}>
             <span className="flex size-20 items-center justify-center rounded-full bg-[#F1E8FB]">
               <Check className="size-10 text-[#7C3AED]" />
             </span>
-            <p className="mt-4 text-2xl font-extrabold text-[#1D2B64]">Aucune commande en cours</p>
+            <p className={cn('mt-4 text-2xl font-extrabold', dark ? 'text-white' : 'text-[#1D2B64]')}>Aucune commande en cours</p>
             <p className="text-sm">Les nouvelles commandes apparaîtront ici automatiquement</p>
           </div>
         ) : (
@@ -335,19 +380,26 @@ export default function HotelWallboardKitchen() {
               return (
                 <div
                   key={o.id}
-                  className="overflow-hidden rounded-2xl bg-white text-[#1D2B64] shadow-md transition hover:shadow-xl"
+                  className={cn(
+                    'overflow-hidden rounded-2xl shadow-md transition hover:shadow-xl',
+                    dark ? 'border border-[#A855F7]/20 bg-[#1E1235] text-[#EDE9F7]' : 'bg-white text-[#1D2B64]',
+                  )}
                   style={{ borderTop: `5px solid ${borderColor}` }}
                 >
-                  <div className="flex items-center justify-between gap-2 bg-[#F3EFFA] px-4 py-2.5">
+                  <div className={cn('flex items-center justify-between gap-2 px-4 py-2.5', dark ? 'bg-[#160E2B]' : 'bg-[#F3EFFA]')}>
                     <div className="min-w-0">
                       <p className="text-sm font-extrabold">{o.orderRef}</p>
-                      <p className="text-xs font-semibold text-[#8A94B8]">{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</p>
+                      <p className={cn('text-xs font-semibold', dark ? 'text-white/50' : 'text-[#8A94B8]')}>{LOC_LABELS[o.loc] ?? o.loc} {o.locRef}</p>
+                      {/* Date et heure de la commande */}
+                      <p className={cn('text-[10px] font-semibold tabular-nums', dark ? 'text-white/40' : 'text-[#8A94B8]')}>
+                        {formatDateTime(o.createdAt)}
+                      </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white" style={{ backgroundColor: borderColor }}>
                         {statusLabel}
                       </span>
-                      <div className={`text-right ${isLate ? 'animate-pulse text-[#DC2626]' : 'text-[#1D2B64]'}`}>
+                      <div className={`text-right ${isLate ? 'animate-pulse text-[#DC2626]' : ''}`}>
                         <p className="flex items-center gap-1 text-lg font-extrabold tabular-nums leading-none">
                           <Clock className="size-3.5" />
                           {elapsed.label}
@@ -409,6 +461,15 @@ export default function HotelWallboardKitchen() {
                       <X className="size-4" />
                       Annuler
                     </button>
+                    {/* Suppression définitive */}
+                    <button
+                      onClick={() => deleteOrder(o.id)}
+                      title="Supprimer définitivement cette commande"
+                      aria-label="Supprimer cette commande"
+                      className="flex size-[46px] shrink-0 items-center justify-center rounded-lg border border-[#DC2626]/40 bg-transparent text-[#DC2626] transition hover:bg-[#DC2626] hover:text-white active:scale-[0.99]"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
                   </div>
                 </div>
               )
@@ -417,7 +478,7 @@ export default function HotelWallboardKitchen() {
         )}
       </main>
 
-      <footer className="pb-6 text-center text-[11px] font-semibold text-[#8A94B8]">
+      <footer className={cn('pb-6 text-center text-[11px] font-semibold', dark ? 'text-white/40' : 'text-[#8A94B8]')}>
         HotelHub · Wallboard Cuisine · mise à jour automatique toutes les 5 s
       </footer>
     </div>

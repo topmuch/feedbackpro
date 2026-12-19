@@ -48,3 +48,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const updated = await db.hotelServiceRequest.update({ where: { id }, data })
   return ok({ request: updated })
 }
+
+// DELETE — suppression définitive d'une demande (tenant isolation)
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+  const { hotelId } = ctx
+  const { id } = await params
+
+  const existing = await db.hotelServiceRequest.findFirst({ where: { id, hotelId } })
+  if (!existing) return fail('Demande introuvable', 404)
+
+  await db.hotelServiceRequest.delete({ where: { id } })
+  return ok({ deleted: true, id })
+}

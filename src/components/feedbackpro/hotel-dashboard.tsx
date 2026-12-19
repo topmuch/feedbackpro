@@ -542,6 +542,12 @@ function timeAgo(iso: string): string {
   return `Il y a ${Math.floor(hrs / 24)}j`
 }
 
+/** Date + heure complète : « 16/01 à 14:32 » */
+function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  return `${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 function formatFCFA(amount: number): string {
   return amount.toLocaleString('fr-FR') + ' FCFA'
 }
@@ -841,6 +847,57 @@ export default function HotelDashboard() {
         loadData()
       } else {
         toast({ title: 'Erreur', description: json?.error ?? 'Échec', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  // --- Suppression d'une commande ---
+  const deleteOrder = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement cette commande ?')) return
+    try {
+      const res = await fetch(`/api/hotel/orders/${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Commande supprimée' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  // --- Suppression d'une demande ---
+  const deleteRequest = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement cette demande ?')) return
+    try {
+      const res = await fetch(`/api/hotel/requests/${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Demande supprimée' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
+      }
+    } catch {
+      toast({ title: 'Erreur réseau', variant: 'destructive' })
+    }
+  }
+
+  // --- Suppression d'un signalement ---
+  const deleteIncident = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement ce signalement ?')) return
+    try {
+      const res = await fetch(`/api/hotel/incidents/${id}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json?.ok) {
+        toast({ title: 'Signalement supprimé' })
+        loadData()
+      } else {
+        toast({ title: 'Erreur', description: json?.error ?? 'Suppression impossible', variant: 'destructive' })
       }
     } catch {
       toast({ title: 'Erreur réseau', variant: 'destructive' })
@@ -1290,10 +1347,10 @@ export default function HotelDashboard() {
                   onNavigate={setActiveNav}
                 />
               )}
-              {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} />}
-              {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} />}
+              {activeNav === 'orders' && <OrdersTab orders={orders} onUpdateStatus={updateOrderStatus} onDelete={deleteOrder} />}
+              {activeNav === 'requests' && <RequestsTab requests={requests} staff={staff} onUpdateStatus={updateRequestStatus} onAssign={assignRequest} onDelete={deleteRequest} />}
               {activeNav === 'servercalls' && <ServerCallsTab alerts={alerts} onAck={updateAlertStatus} />}
-              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} />}
+              {activeNav === 'incidents' && <IncidentsTab incidents={incidents} staff={staff} onUpdateStatus={updateIncidentStatus} onAssign={assignIncident} onDelete={deleteIncident} />}
               {activeNav === 'feedback' && <FeedbackTab feedback={feedback} />}
               {activeNav === 'voicereviews' && <VoiceReviewsTab capsules={capsules} onRefresh={loadData} />}
               {activeNav === 'menu' && <MenuTab items={menuItems} onRefresh={loadData} />}
@@ -1814,7 +1871,7 @@ function KpiCard({ label, value, delta, icon: Icon, color, points, sub }: {
 // Orders Tab
 // ============================================================
 
-function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateStatus: (id: string, status: string) => void }) {
+function OrdersTab({ orders, onUpdateStatus, onDelete }: { orders: HotelOrder[]; onUpdateStatus: (id: string, status: string) => void; onDelete: (id: string) => void }) {
   const [filter, setFilter] = useState<string>('all')
   const [detailOrder, setDetailOrder] = useState<HotelOrder | null>(null)
   const filtered = filter === 'all' ? orders : orders.filter((o) => o.status === filter)
@@ -1883,7 +1940,7 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                             </Badge>
                           )}
                         </div>
-                        <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(o.createdAt)}</p>
+                        <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(o.createdAt)} · {formatDateTime(o.createdAt)}</p>
                       </td>
                       <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">
                         {LOC_LABELS[o.loc] ?? o.loc} {o.locRef}
@@ -1921,6 +1978,14 @@ function OrdersTab({ orders, onUpdateStatus }: { orders: HotelOrder[]; onUpdateS
                               Servie
                             </Button>
                           )}
+                          <Button
+                            size="sm" variant="ghost"
+                            className="h-7 gap-1 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/10 hover:text-[#B91C1C]"
+                            onClick={() => onDelete(o.id)}
+                            title="Supprimer cette commande"
+                          >
+                            <Trash2 className="size-3" /> Supprimer
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -2073,11 +2138,12 @@ function AssignDialog({ open, title, staff, current, onClose, onConfirm }: {
 // Requests Tab
 // ============================================================
 
-function RequestsTab({ requests, staff, onUpdateStatus, onAssign }: {
+function RequestsTab({ requests, staff, onUpdateStatus, onAssign, onDelete }: {
   requests: HotelServiceRequest[]
   staff: HotelStaff[]
   onUpdateStatus: (id: string, status: string) => void
   onAssign: (id: string, assignedTo: string | null) => void
+  onDelete: (id: string) => void
 }) {
   const [detailRequest, setDetailRequest] = useState<HotelServiceRequest | null>(null)
   const [assignRequest, setAssignRequest] = useState<HotelServiceRequest | null>(null)
@@ -2104,7 +2170,10 @@ function RequestsTab({ requests, staff, onUpdateStatus, onAssign }: {
               const st = REQUEST_STATUS_INFO[r.status] ?? { label: r.status, color: '#999' }
               return (
                 <tr key={r.id} className="border-t border-[#EAE5DC]/50">
-                  <td className="px-3 py-2.5 text-xs font-bold text-[#1D2B64]">{r.requestRef}</td>
+                  <td className="px-3 py-2.5">
+                    <p className="text-xs font-bold text-[#1D2B64]">{r.requestRef}</p>
+                    <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(r.createdAt)} · {formatDateTime(r.createdAt)}</p>
+                  </td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{REQUEST_TYPE_LABELS[r.type] ?? r.type}</td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{r.guestName ?? '—'}</td>
                   <td className="max-w-44 truncate px-3 py-2.5 text-xs text-[#1A1A1A]/60" title={r.details ?? ''}>
@@ -2141,6 +2210,14 @@ function RequestsTab({ requests, staff, onUpdateStatus, onAssign }: {
                       {r.status === 'resolved' && (
                         <Check className="ml-auto size-4 text-[#059669]" />
                       )}
+                      <Button
+                        size="sm" variant="ghost"
+                        className="h-7 gap-1 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/10 hover:text-[#B91C1C]"
+                        onClick={() => onDelete(r.id)}
+                        title="Supprimer cette demande"
+                      >
+                        <Trash2 className="size-3" /> Supprimer
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -2204,11 +2281,12 @@ function RequestsTab({ requests, staff, onUpdateStatus, onAssign }: {
 // Incidents Tab
 // ============================================================
 
-function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
+function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign, onDelete }: {
   incidents: HotelIncident[]
   staff: HotelStaff[]
   onUpdateStatus: (id: string, status: string) => void
   onAssign: (id: string, assignedTo: string | null) => void
+  onDelete: (id: string) => void
 }) {
   const [detailIncident, setDetailIncident] = useState<HotelIncident | null>(null)
   const [assignIncident, setAssignIncident] = useState<HotelIncident | null>(null)
@@ -2235,7 +2313,10 @@ function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
               const st = REQUEST_STATUS_INFO[i.status] ?? { label: i.status, color: '#999' }
               return (
                 <tr key={i.id} className="border-t border-[#EAE5DC]/50">
-                  <td className="px-3 py-2.5 text-xs font-bold text-[#1D2B64]">{i.incidentRef}</td>
+                  <td className="px-3 py-2.5">
+                    <p className="text-xs font-bold text-[#1D2B64]">{i.incidentRef}</p>
+                    <p className="text-[10px] text-[#1A1A1A]/40">{timeAgo(i.createdAt)} · {formatDateTime(i.createdAt)}</p>
+                  </td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{INCIDENT_TYPE_LABELS[i.type] ?? i.type}</td>
                   <td className="px-3 py-2.5 text-xs text-[#1A1A1A]/70">{i.loc ? `${LOC_LABELS[i.loc] ?? i.loc} ${i.locRef ?? ''}` : '—'}</td>
                   <td className="max-w-44 truncate px-3 py-2.5 text-xs text-[#1A1A1A]/60" title={i.description ?? ''}>{i.description ?? '—'}</td>
@@ -2270,6 +2351,14 @@ function IncidentsTab({ incidents, staff, onUpdateStatus, onAssign }: {
                       {i.status === 'resolved' && (
                         <Check className="ml-auto size-4 text-[#059669]" />
                       )}
+                      <Button
+                        size="sm" variant="ghost"
+                        className="h-7 gap-1 px-2 text-[10px] text-[#DC2626] hover:bg-[#DC2626]/10 hover:text-[#B91C1C]"
+                        onClick={() => onDelete(i.id)}
+                        title="Supprimer ce signalement"
+                      >
+                        <Trash2 className="size-3" /> Supprimer
+                      </Button>
                     </div>
                   </td>
                 </tr>

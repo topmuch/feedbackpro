@@ -1,7 +1,7 @@
 // ============================================================
 // /api/hotel/orders/[id]
 // ------------------------------------------------------------
-// Hôtellerie Connectée — Mise à jour du statut d'une commande
+// Hôtellerie Connectée — Mise à jour / suppression d'une commande
 //
 // PATCH (guarded requireHotelStaff)
 //   Body : { status }
@@ -9,6 +9,9 @@
 //   - Sets preparedAt quand status devient "preparing"
 //   - Sets readyAt    quand status devient "ready"
 //   - Sets servedAt   quand status devient "served"
+//
+// DELETE (guarded requireHotelStaff)
+//   Supprime définitivement la commande (tenant isolation).
 // ============================================================
 
 import { NextRequest } from 'next/server'
@@ -109,4 +112,26 @@ export async function PATCH(
       servedAt: updated.servedAt ? updated.servedAt.toISOString() : null,
     },
   })
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+
+  const { id } = await params
+  if (!id) return fail('ID manquant', 400)
+
+  const current = await db.hotelOrder.findUnique({ where: { id } })
+  if (!current) return fail('Commande introuvable', 404)
+
+  // Tenant isolation : l'ordre doit appartenir à l'hôtel du staff connecté.
+  if (current.hotelId !== ctx.hotelId) {
+    return fail('Commande introuvable', 404)
+  }
+
+  await db.hotelOrder.delete({ where: { id } })
+  return ok({ deleted: true, id })
 }

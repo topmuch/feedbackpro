@@ -48,3 +48,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const updated = await db.hotelIncident.update({ where: { id }, data })
   return ok({ incident: updated })
 }
+
+// DELETE — suppression définitive d'un signalement (tenant isolation)
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireHotelStaff(req)
+  if (!ctx) return unauthorized()
+  const { hotelId } = ctx
+  const { id } = await params
+
+  const existing = await db.hotelIncident.findFirst({ where: { id, hotelId } })
+  if (!existing) return fail('Incident introuvable', 404)
+
+  await db.hotelIncident.delete({ where: { id } })
+  return ok({ deleted: true, id })
+}

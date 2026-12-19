@@ -31,7 +31,7 @@ import {
   Volume2, VolumeX, Loader2, LayoutDashboard,
   UtensilsCrossed, Bell, AlertTriangle, MessageCircle, Star,
   Maximize, Minimize, BellRing, Check,
-  CalendarCheck,
+  CalendarCheck, Sun, Moon, Trash2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -222,6 +222,12 @@ function timeAgo(iso: string): string {
   return `${Math.floor(mins / 60)}h${(mins % 60).toString().padStart(2, '0')}`
 }
 
+/** Date + heure : « 16/01 · 14:32 » */
+function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  return `${d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} · ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 function formatFCFA(n: number): string {
   return n.toLocaleString('fr-FR') + ' FCFA'
 }
@@ -231,11 +237,12 @@ function formatFCFA(n: number): string {
 // ============================================================
 
 /** En-tête de section — carré d'icône coloré + label majuscule + badge rouge si actif. */
-function SectionHead({ icon: Icon, color, label, count }: {
+function SectionHead({ icon: Icon, color, label, count, dark }: {
   icon: React.ElementType
   color: string
   label: string
   count?: number
+  dark?: boolean
 }) {
   const active = typeof count === 'number' && count > 0
   return (
@@ -246,7 +253,7 @@ function SectionHead({ icon: Icon, color, label, count }: {
       >
         <Icon className="size-4" />
       </span>
-      <h2 className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wider text-[#1D2B64]">{label}</h2>
+      <h2 className={cn('min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wider', dark ? 'text-white' : 'text-[#1D2B64]')}>{label}</h2>
       {active && (
         <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#EF4444] px-1.5 text-[10px] font-black leading-none text-white shadow-sm shadow-[#EF4444]/40">
           {count}
@@ -257,12 +264,18 @@ function SectionHead({ icon: Icon, color, label, count }: {
 }
 
 /** Carte section — blanche sur fond lavande, teintée ambre si élément actif. */
-function SectionCard({ children, highlight }: { children: React.ReactNode; highlight?: boolean }) {
+function SectionCard({ children, highlight, dark }: { children: React.ReactNode; highlight?: boolean; dark?: boolean }) {
   return (
     <section
       className={cn(
         'space-y-2.5 rounded-2xl border p-4 shadow-sm transition-colors',
-        highlight ? 'border-[#F59E0B]/50 bg-[#FFF8EB] ring-2 ring-[#F59E0B]/25' : 'border-[#A855F7]/10 bg-white',
+        highlight
+          ? dark
+            ? 'border-[#F59E0B]/60 bg-[#3A2A10] ring-2 ring-[#F59E0B]/30'
+            : 'border-[#F59E0B]/50 bg-[#FFF8EB] ring-2 ring-[#F59E0B]/25'
+          : dark
+            ? 'border-[#A855F7]/25 bg-[#1E1235]'
+            : 'border-[#A855F7]/10 bg-white',
       )}
     >
       {children}
@@ -271,12 +284,18 @@ function SectionCard({ children, highlight }: { children: React.ReactNode; highl
 }
 
 /** Ligne d'activité — carte claire, teintée ambre si l'élément est nouveau/pending. */
-function ActivityRow({ children, highlight }: { children: React.ReactNode; highlight?: boolean }) {
+function ActivityRow({ children, highlight, dark }: { children: React.ReactNode; highlight?: boolean; dark?: boolean }) {
   return (
     <div
       className={cn(
         'flex items-center gap-3 rounded-xl border px-3 py-2 transition-colors',
-        highlight ? 'border-[#F59E0B]/45 bg-[#FFF6E0]' : 'border-[#ECE1F8] bg-[#FAF7FD]',
+        highlight
+          ? dark
+            ? 'border-[#F59E0B]/50 bg-[#4A3512]'
+            : 'border-[#F59E0B]/45 bg-[#FFF6E0]'
+          : dark
+            ? 'border-[#A855F7]/20 bg-[#2A1B47]'
+            : 'border-[#ECE1F8] bg-[#FAF7FD]',
       )}
     >
       {children}
@@ -285,10 +304,10 @@ function ActivityRow({ children, highlight }: { children: React.ReactNode; highl
 }
 
 /** État vide — bordure pointillée violette discrète. */
-function EmptyState({ text }: { text: string }) {
+function EmptyState({ text, dark }: { text: string; dark?: boolean }) {
   return (
     <div className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#A855F7]/25 px-3 py-4">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-[#8A94B8]">{text}</p>
+      <p className={cn('text-[10px] font-bold uppercase tracking-widest', dark ? 'text-white/40' : 'text-[#8A94B8]')}>{text}</p>
     </div>
   )
 }
@@ -344,6 +363,8 @@ export default function HotelWallboardAdmin() {
   })
   const [notification, setNotification] = useState<string | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  // Mode sombre / clair — persisté localement (TV réception)
+  const [dark, setDark] = useState(false)
   const [escalations, setEscalations] = useState<Array<{ id: string; type: string; ref: string; title: string; loc: string | null; locRef: string | null; minutesWaiting: number }>>([])
   const escalatedAnnouncedRef = useRef<Set<string>>(new Set())
   const seenOrderIdsRef = useRef<Set<string>>(new Set())
@@ -495,13 +516,27 @@ export default function HotelWallboardAdmin() {
 
   useEffect(() => {
     // Premier affichage après paint (setState async — règle set-state-in-effect)
-    const raf = requestAnimationFrame(() => setClock(new Date()))
+    const raf = requestAnimationFrame(() => {
+      setClock(new Date())
+      // Thème persisté appliqué après le montage (évite le mismatch d'hydratation)
+      try {
+        if (localStorage.getItem('hotel_wallboard_theme') === 'dark') setDark(true)
+      } catch { /* ignore */ }
+    })
     const t = setInterval(() => setClock(new Date()), 1000)
     return () => {
       cancelAnimationFrame(raf)
       clearInterval(t)
     }
   }, [])
+
+  const toggleTheme = () => {
+    setDark((v) => {
+      const next = !v
+      try { localStorage.setItem('hotel_wallboard_theme', next ? 'dark' : 'light') } catch { /* ignore */ }
+      return next
+    })
+  }
 
   const toggleSound = () => {
     const v = !soundOn
@@ -522,9 +557,32 @@ export default function HotelWallboardAdmin() {
     } catch { /* ignore */ }
   }, [poll])
 
+  // --- Suppression définitive : commande / demande / signalement ---
+  const deleteWallOrder = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement cette commande ?')) return
+    try {
+      await fetch(`/api/hotel/orders/${id}`, { method: 'DELETE' })
+      poll()
+    } catch { /* ignore */ }
+  }
+  const deleteWallRequest = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement cette demande ?')) return
+    try {
+      await fetch(`/api/hotel/requests/${id}`, { method: 'DELETE' })
+      poll()
+    } catch { /* ignore */ }
+  }
+  const deleteWallIncident = async (id: string) => {
+    if (!window.confirm('Supprimer définitivement ce signalement ?')) return
+    try {
+      await fetch(`/api/hotel/incidents/${id}`, { method: 'DELETE' })
+      poll()
+    } catch { /* ignore */ }
+  }
+
   if (loading) {
     return (
-      <div className="dash-rounded flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F3EFFA]">
+      <div className={cn('dash-rounded flex min-h-screen flex-col items-center justify-center gap-4', dark ? 'bg-[#120A24]' : 'bg-[#F3EFFA]')}>
         <div className="flex items-center gap-3 rounded-2xl border border-[#A855F7]/15 bg-[#1A0B2E]/80 px-6 py-3 shadow-lg shadow-[#A855F7]/20 backdrop-blur-xl">
           <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#A855F7] to-[#7C3AED]">
             <Loader2 className="size-5 animate-spin text-white" />
@@ -540,7 +598,7 @@ export default function HotelWallboardAdmin() {
   return (
     // dash-rounded : globals.css force --radius-* à 0px (thème dashboards) ;
     // ce wrapper restaure les arrondis des cartes.
-    <div className="dash-rounded flex min-h-screen flex-col bg-[#F3EFFA] text-[#1D2B64]">
+    <div className={cn('dash-rounded flex min-h-screen flex-col', dark ? 'bg-[#120A24] text-[#EDE9F7]' : 'bg-[#F3EFFA] text-[#1D2B64]')}>
 
       {/* ================= Bannière escalade — tâches > 10 min sans réaction ================= */}
       {escalations.length > 0 && (
@@ -615,6 +673,18 @@ export default function HotelWallboardAdmin() {
               >
                 {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
               </button>
+              {/* Mode sombre / clair */}
+              <button
+                onClick={toggleTheme}
+                className={cn(
+                  'flex size-10 items-center justify-center rounded-xl border transition',
+                  dark ? 'border-[#EAB308]/40 bg-[#EAB308]/20 text-[#FACC15] hover:bg-[#EAB308]/30' : 'border-white/10 bg-white/5 text-white/70 hover:border-[#EAB308]/30 hover:bg-[#EAB308]/10 hover:text-[#FACC15]',
+                )}
+                title={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+                aria-label={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              >
+                {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+              </button>
               <button
                 onClick={toggleSound}
                 className={cn(
@@ -650,17 +720,17 @@ export default function HotelWallboardAdmin() {
         {/* ---------- Colonne gauche ---------- */}
         <div className="space-y-4">
           {/* Notifications client (appels serveur / barman / réception / urgence) */}
-          <SectionCard highlight={!!data && (data.newAlerts ?? 0) > 0}>
-            <SectionHead icon={BellRing} color={COLOR_TURQUOISE} label="Notifications client" count={data?.newAlerts ?? 0} />
+          <SectionCard dark={dark} highlight={!!data && (data.newAlerts ?? 0) > 0}>
+            <SectionHead dark={dark} icon={BellRing} color={COLOR_TURQUOISE} label="Notifications client" count={data?.newAlerts ?? 0} />
             <div className="space-y-2">
               {(data?.recentAlerts ?? []).slice(0, 8).map((a) => {
                 const info = ALERT_TYPE_INFO[a.type] ?? { label: a.type, color: '#999' }
                 const isNew = a.status === 'new'
                 return (
-                  <ActivityRow key={a.id} highlight={isNew}>
+                  <ActivityRow key={a.id} dark={dark} highlight={isNew}>
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: info.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2 truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
+                      <p className={cn('flex flex-wrap items-center gap-2 truncate text-xs font-extrabold uppercase tracking-wide', dark ? 'text-white' : 'text-[#1D2B64]')}>
                         {info.label} · {LOC_LABELS[a.loc ?? ''] ?? a.loc} {a.locRef}
                         {isNew && (
                           <span className="animate-pulse rounded-full bg-[#F59E0B] px-1.5 py-0.5 text-[9px] font-black tracking-widest text-white">
@@ -668,7 +738,7 @@ export default function HotelWallboardAdmin() {
                           </span>
                         )}
                       </p>
-                      <p className="text-[10px] font-semibold text-[#8A94B8]">{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
+                      <p className={cn('text-[10px] font-semibold', dark ? 'text-white/50' : 'text-[#8A94B8]')}>{a.guestName ?? 'Client'} · {timeAgo(a.createdAt)}</p>
                     </div>
                     {isNew ? (
                       <button
@@ -684,56 +754,76 @@ export default function HotelWallboardAdmin() {
                   </ActivityRow>
                 )
               })}
-              {(data?.recentAlerts ?? []).length === 0 && <EmptyState text="Aucune notification client" />}
+              {(data?.recentAlerts ?? []).length === 0 && <EmptyState dark={dark} text="Aucune notification client" />}
             </div>
           </SectionCard>
 
           {/* Commandes */}
-          <SectionCard>
-            <SectionHead icon={UtensilsCrossed} color={COLOR_CORAIL} label="Commandes récentes" />
+          <SectionCard dark={dark}>
+            <SectionHead dark={dark} icon={UtensilsCrossed} color={COLOR_CORAIL} label="Commandes récentes" />
             <div className="space-y-2">
               {(data?.recentOrders ?? []).slice(0, 8).map((o) => {
                 const st = ORDER_STATUS[o.status] ?? { label: o.status, color: '#999' }
                 return (
-                  <ActivityRow key={o.id} highlight={o.status === 'pending'}>
+                  <ActivityRow key={o.id} dark={dark} highlight={o.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
+                      <p className={cn('truncate text-xs font-extrabold uppercase tracking-wide', dark ? 'text-white' : 'text-[#1D2B64]')}>
                         {o.orderRef} · {LOC_LABELS[o.loc] ?? o.loc} {o.locRef}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{o.guestName ?? '—'} · {timeAgo(o.createdAt)}</p>
+                      <p className={cn('truncate text-[10px] font-semibold tabular-nums', dark ? 'text-white/50' : 'text-[#8A94B8]')}>
+                        {o.guestName ?? '—'} · {timeAgo(o.createdAt)} · {formatDateTime(o.createdAt)}
+                      </p>
                     </div>
                     <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
-                    <span className="w-24 shrink-0 text-right text-xs font-black tabular-nums text-[#1D2B64]">{formatFCFA(o.total)}</span>
+                    <span className={cn('w-24 shrink-0 text-right text-xs font-black tabular-nums', dark ? 'text-white' : 'text-[#1D2B64]')}>{formatFCFA(o.total)}</span>
+                    <button
+                      onClick={() => deleteWallOrder(o.id)}
+                      title="Supprimer définitivement cette commande"
+                      aria-label="Supprimer cette commande"
+                      className="shrink-0 rounded-lg p-1.5 text-[#DC2626] transition hover:bg-[#DC2626] hover:text-white"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </ActivityRow>
                 )
               })}
-              {(data?.recentOrders ?? []).length === 0 && <EmptyState text="Aucune commande" />}
+              {(data?.recentOrders ?? []).length === 0 && <EmptyState dark={dark} text="Aucune commande" />}
             </div>
           </SectionCard>
 
           {/* Demandes de service */}
-          <SectionCard>
-            <SectionHead icon={Bell} color={COLOR_VIOLET} label="Demandes de service" />
+          <SectionCard dark={dark}>
+            <SectionHead dark={dark} icon={Bell} color={COLOR_VIOLET} label="Demandes de service" />
             <div className="space-y-2">
               {(data?.recentRequests ?? []).slice(0, 6).map((r) => {
                 const st = REQUEST_STATUS[r.status] ?? { label: r.status, color: '#999' }
                 return (
-                  <ActivityRow key={r.id} highlight={r.status === 'pending'}>
+                  <ActivityRow key={r.id} dark={dark} highlight={r.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{r.requestRef} · {REQUEST_TYPE_LABELS[r.type] ?? r.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)}</p>
+                      <p className={cn('truncate text-xs font-extrabold uppercase tracking-wide', dark ? 'text-white' : 'text-[#1D2B64]')}>{r.requestRef} · {REQUEST_TYPE_LABELS[r.type] ?? r.type}</p>
+                      <p className={cn('truncate text-[10px] font-semibold tabular-nums', dark ? 'text-white/50' : 'text-[#8A94B8]')}>
+                        {r.guestName ?? '—'} · {r.details ?? '—'} · {timeAgo(r.createdAt)} · {formatDateTime(r.createdAt)}
+                      </p>
                     </div>
                     <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
+                    <button
+                      onClick={() => deleteWallRequest(r.id)}
+                      title="Supprimer définitivement cette demande"
+                      aria-label="Supprimer cette demande"
+                      className="shrink-0 rounded-lg p-1.5 text-[#DC2626] transition hover:bg-[#DC2626] hover:text-white"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </ActivityRow>
                 )
               })}
-              {(data?.recentRequests ?? []).length === 0 && <EmptyState text="Aucune demande" />}
+              {(data?.recentRequests ?? []).length === 0 && <EmptyState dark={dark} text="Aucune demande" />}
             </div>
           </SectionCard>
         </div>
@@ -741,65 +831,75 @@ export default function HotelWallboardAdmin() {
         {/* ---------- Colonne droite ---------- */}
         <div className="space-y-4">
           {/* Signalements */}
-          <SectionCard highlight={!!data && (data.unresolvedIncidents ?? 0) > 0}>
-            <SectionHead icon={AlertTriangle} color={COLOR_RED} label="Signalements" count={data?.unresolvedIncidents ?? 0} />
+          <SectionCard dark={dark} highlight={!!data && (data.unresolvedIncidents ?? 0) > 0}>
+            <SectionHead dark={dark} icon={AlertTriangle} color={COLOR_RED} label="Signalements" count={data?.unresolvedIncidents ?? 0} />
             <div className="space-y-2">
               {(data?.recentIncidents ?? []).slice(0, 6).map((i) => {
                 const st = REQUEST_STATUS[i.status] ?? { label: i.status, color: '#999' }
                 return (
-                  <ActivityRow key={i.id} highlight={i.status === 'pending'}>
+                  <ActivityRow key={i.id} dark={dark} highlight={i.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">{i.incidentRef} · {INCIDENT_TYPE_LABELS[i.type] ?? i.type}</p>
-                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">{i.description ?? '—'} · {timeAgo(i.createdAt)}</p>
+                      <p className={cn('truncate text-xs font-extrabold uppercase tracking-wide', dark ? 'text-white' : 'text-[#1D2B64]')}>{i.incidentRef} · {INCIDENT_TYPE_LABELS[i.type] ?? i.type}</p>
+                      <p className={cn('truncate text-[10px] font-semibold tabular-nums', dark ? 'text-white/50' : 'text-[#8A94B8]')}>
+                        {i.description ?? '—'} · {timeAgo(i.createdAt)} · {formatDateTime(i.createdAt)}
+                      </p>
                     </div>
                     <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider" style={{ color: ON_LIGHT[st.color] ?? st.color, backgroundColor: `${st.color}1f` }}>
                       {st.label}
                     </span>
+                    <button
+                      onClick={() => deleteWallIncident(i.id)}
+                      title="Supprimer définitivement ce signalement"
+                      aria-label="Supprimer ce signalement"
+                      className="shrink-0 rounded-lg p-1.5 text-[#DC2626] transition hover:bg-[#DC2626] hover:text-white"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   </ActivityRow>
                 )
               })}
-              {(data?.recentIncidents ?? []).length === 0 && <EmptyState text="Aucun incident" />}
+              {(data?.recentIncidents ?? []).length === 0 && <EmptyState dark={dark} text="Aucun incident" />}
             </div>
           </SectionCard>
 
           {/* Conciergerie */}
-          <SectionCard highlight={!!data && (data.unreadConciergeMessages ?? 0) > 0}>
-            <SectionHead icon={MessageCircle} color={COLOR_PINK} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} />
+          <SectionCard dark={dark} highlight={!!data && (data.unreadConciergeMessages ?? 0) > 0}>
+            <SectionHead dark={dark} icon={MessageCircle} color={COLOR_PINK} label="Conciergerie" count={data?.unreadConciergeMessages ?? 0} />
             <div className="space-y-2">
               {(data?.recentMessages ?? []).slice(0, 6).map((m) => (
-                <ActivityRow key={m.id} highlight={!m.read}>
+                <ActivityRow key={m.id} dark={dark} highlight={!m.read}>
                   <span className={cn('size-2.5 shrink-0 rounded-full', m.read ? 'bg-[#C4B5FD]' : 'bg-[#7C3AED]')} aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-[#1D2B64]">{m.message}</p>
-                    <p className="text-[10px] font-semibold text-[#8A94B8]">{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
+                    <p className={cn('text-xs font-bold', dark ? 'text-white' : 'text-[#1D2B64]')}>{m.message}</p>
+                    <p className={cn('text-[10px] font-semibold', dark ? 'text-white/50' : 'text-[#8A94B8]')}>{m.guestName ?? 'Invité'} · {timeAgo(m.createdAt)}</p>
                   </div>
                   {!m.read && (
-                    <span className="shrink-0 rounded-full bg-[#7C3AED]/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#6D28D9]">
+                    <span className="shrink-0 rounded-full bg-[#7C3AED]/25 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-[#C084FC]">
                       Non lu
                     </span>
                   )}
                 </ActivityRow>
               ))}
-              {(data?.recentMessages ?? []).length === 0 && <EmptyState text="Aucun message" />}
+              {(data?.recentMessages ?? []).length === 0 && <EmptyState dark={dark} text="Aucun message" />}
             </div>
           </SectionCard>
 
           {/* Réservations restaurant — passent par le wallboard (réception / maître d'hôtel) */}
-          <SectionCard highlight={(data?.pendingBookings ?? 0) > 0}>
-            <SectionHead icon={CalendarCheck} color={COLOR_EMERALD} label="Réservations restaurant" count={data?.pendingBookings ?? 0} />
+          <SectionCard dark={dark} highlight={(data?.pendingBookings ?? 0) > 0}>
+            <SectionHead dark={dark} icon={CalendarCheck} color={COLOR_EMERALD} label="Réservations restaurant" count={data?.pendingBookings ?? 0} />
             <div className="space-y-2">
               {(data?.recentBookings ?? []).slice(0, 6).map((b) => {
                 const st = BOOKING_STATUS[b.status] ?? { label: b.status, color: '#999' }
                 return (
-                  <ActivityRow key={b.id} highlight={b.status === 'pending'}>
+                  <ActivityRow key={b.id} dark={dark} highlight={b.status === 'pending'}>
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold uppercase tracking-wide text-[#1D2B64]">
+                      <p className={cn('truncate text-xs font-extrabold uppercase tracking-wide', dark ? 'text-white' : 'text-[#1D2B64]')}>
                         {b.bookingRef} · {b.guestName} · {b.partySize} couv.
                         {b.roomNumber ? ` · Ch. ${b.roomNumber}` : ''}
                       </p>
-                      <p className="truncate text-[10px] font-semibold text-[#8A94B8]">
+                      <p className={cn('truncate text-[10px] font-semibold', dark ? 'text-white/50' : 'text-[#8A94B8]')}>
                         {b.preferredDate} · {b.preferredTime}{b.specialRequest ? ` · ${b.specialRequest}` : ''} · {timeAgo(b.createdAt)}
                       </p>
                     </div>
@@ -809,13 +909,13 @@ export default function HotelWallboardAdmin() {
                   </ActivityRow>
                 )
               })}
-              {(data?.recentBookings ?? []).length === 0 && <EmptyState text="Aucune réservation" />}
+              {(data?.recentBookings ?? []).length === 0 && <EmptyState dark={dark} text="Aucune réservation" />}
             </div>
           </SectionCard>
 
           {/* Statistiques du jour — récapitulatif */}
-          <SectionCard>
-            <SectionHead icon={Star} color={COLOR_GOLD} label="Aujourd'hui" />
+          <SectionCard dark={dark}>
+            <SectionHead dark={dark} icon={Star} color={COLOR_GOLD} label="Aujourd'hui" />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
                 { label: 'Commandes', value: data?.todayStats?.ordersToday ?? 0 },
@@ -823,9 +923,12 @@ export default function HotelWallboardAdmin() {
                 { label: 'Incidents', value: data?.todayStats?.incidentsToday ?? 0 },
                 { label: 'Avis', value: data?.todayStats?.feedbacksToday ?? 0 },
               ].map(({ label, value }) => (
-                <div key={label} className="flex flex-col items-center gap-1 rounded-xl bg-[#FAF7FD] px-2 py-3 ring-1 ring-[#A855F7]/15">
-                  <span className="text-xl font-black tabular-nums text-[#1D2B64]">{value}</span>
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.18em] text-[#8A94B8]">{label}</span>
+                <div key={label} className={cn(
+                  'flex flex-col items-center gap-1 rounded-xl px-2 py-3 ring-1',
+                  dark ? 'bg-[#2A1B47] ring-[#A855F7]/25' : 'bg-[#FAF7FD] ring-[#A855F7]/15',
+                )}>
+                  <span className={cn('text-xl font-black tabular-nums', dark ? 'text-white' : 'text-[#1D2B64]')}>{value}</span>
+                  <span className={cn('text-[9px] font-extrabold uppercase tracking-[0.18em]', dark ? 'text-white/45' : 'text-[#8A94B8]')}>{label}</span>
                 </div>
               ))}
             </div>

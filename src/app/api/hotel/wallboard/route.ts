@@ -21,9 +21,9 @@
 //         avgStars,              // moyenne stars des feedbacks 24h
 //         revenueToday,          // sum total des commandes served today
 //       },
-//       recentOrders,            // 10 dernières commandes
-//       recentRequests,          // 10 dernières demandes
-//       recentIncidents,         // 10 derniers incidents
+//       recentOrders,            // 10 dernières commandes DU JOUR
+//       recentRequests,          // 10 dernières demandes DU JOUR
+//       recentIncidents,         // 10 derniers incidents DU JOUR
 //       recentMessages,          // 10 derniers messages conciergerie
 //       recentAlerts,            // 12 dernières alertes client (appels, notifications)
 //       recentBookings,          // 10 dernières réservations restaurant
@@ -84,14 +84,16 @@ export async function GET(req: NextRequest) {
     recentBookingsRaw,
     pendingBookings,
   ] = await Promise.all([
-    db.hotelOrder.count({ where: { ...hotelFilter, status: 'pending' } }),
-    db.hotelOrder.count({ where: { ...hotelFilter, status: 'preparing' } }),
-    db.hotelOrder.count({ where: { ...hotelFilter, status: 'ready' } }),
+    // Compteurs actifs alignés sur le JOUR (comme les listes TV) :
+    // les commandes/demandes/incidents des jours précédents disparaissent du wallboard.
+    db.hotelOrder.count({ where: { ...hotelFilter, status: 'pending', createdAt: { gte: startOfToday } } }),
+    db.hotelOrder.count({ where: { ...hotelFilter, status: 'preparing', createdAt: { gte: startOfToday } } }),
+    db.hotelOrder.count({ where: { ...hotelFilter, status: 'ready', createdAt: { gte: startOfToday } } }),
     db.hotelServiceRequest.count({
-      where: { ...hotelFilter, status: { in: ['pending', 'in_progress'] } },
+      where: { ...hotelFilter, status: { in: ['pending', 'in_progress'] }, createdAt: { gte: startOfToday } },
     }),
     db.hotelIncident.count({
-      where: { ...hotelFilter, status: { in: ['pending', 'in_progress'] } },
+      where: { ...hotelFilter, status: { in: ['pending', 'in_progress'] }, createdAt: { gte: startOfToday } },
     }),
     db.hotelConciergeMessage.count({
       where: { ...hotelFilter, read: false },
@@ -120,18 +122,21 @@ export async function GET(req: NextRequest) {
       },
       select: { total: true },
     }),
+    // Commandes / demandes / incidents — filtrées AU JOURDUI :
+    // les éléments des jours précédents disparaissent du wallboard
+    // (écran TV « live du jour »).
     db.hotelOrder.findMany({
-      where: hotelFilter,
+      where: { ...hotelFilter, createdAt: { gte: startOfToday } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     }),
     db.hotelServiceRequest.findMany({
-      where: hotelFilter,
+      where: { ...hotelFilter, createdAt: { gte: startOfToday } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     }),
     db.hotelIncident.findMany({
-      where: hotelFilter,
+      where: { ...hotelFilter, createdAt: { gte: startOfToday } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     }),
@@ -171,6 +176,9 @@ export async function GET(req: NextRequest) {
       : 0
 
   const revenueToday = revenueTodayRaw.reduce((s, o) => s + o.total, 0)
+
+  // NB : recentOrders / recentRequests / recentIncidents sont déjà
+  // filtrées sur le jour courant (cf. requêtes findMany ci-dessus).
 
   // --- Sérialisation des listes récentes ---
   const recentOrders = recentOrdersRaw.map((o) => ({
